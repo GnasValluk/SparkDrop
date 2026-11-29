@@ -43,31 +43,43 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "meshgate {}\n\
-         \n\
-         Usage:\n\
-           meshgate nettest --server [--port {DEFAULT_PORT}]\n\
-           meshgate nettest --client <host:port> [--seconds {DEFAULT_SECONDS}]\n\
-           meshgate --version\n\
-         \n\
-         nettest measures raw TCP throughput between two machines. Run the\n\
-         server on one device and the client on the other.",
+        "meshgate {}
+
+Usage:
+  meshgate nettest --server [--port {DEFAULT_PORT}]
+  meshgate nettest --client <host:port> [--seconds {DEFAULT_SECONDS}]
+  meshgate --version
+
+nettest measures raw TCP throughput between two machines. Run the
+server on one device and the client on the other.",
         env!("CARGO_PKG_VERSION")
     );
 }
 
 fn nettest(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.is_empty() || args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_nettest_help();
+        return Ok(());
+    }
+
     if args.iter().any(|arg| arg == "--server") {
-        let port = flag_value(args, "--port")
-            .map(str::parse::<u16>)
-            .transpose()?
-            .unwrap_or(DEFAULT_PORT);
+        let port = match flag_value(args, "--port") {
+            Some(value) => value.parse::<u16>()?,
+            None if args.iter().any(|arg| arg == "--port") => {
+                return Err("--port needs a number".into());
+            }
+            None => DEFAULT_PORT,
+        };
         run_server(port)
-    } else if let Some(address) = flag_value(args, "--client") {
-        let seconds = flag_value(args, "--seconds")
-            .map(str::parse::<u64>)
-            .transpose()?
-            .unwrap_or(DEFAULT_SECONDS);
+    } else if args.iter().any(|arg| arg == "--client") {
+        let address = flag_value(args, "--client").ok_or("--client needs <host:port>")?;
+        let seconds = match flag_value(args, "--seconds") {
+            Some(value) => value.parse::<u64>()?,
+            None if args.iter().any(|arg| arg == "--seconds") => {
+                return Err("--seconds needs a number".into());
+            }
+            None => DEFAULT_SECONDS,
+        };
         if seconds == 0 {
             return Err("--seconds must be greater than zero".into());
         }
@@ -76,6 +88,24 @@ fn nettest(args: &[String]) -> Result<(), Box<dyn Error>> {
     } else {
         Err("nettest needs either --server or --client <host:port>".into())
     }
+}
+
+fn print_nettest_help() {
+    println!(
+        "meshgate nettest {}
+
+Raw TCP throughput baseline. Start the server first, then point the
+client at its address.
+
+Usage:
+  meshgate nettest --server [--port {DEFAULT_PORT}]
+  meshgate nettest --client <host:port> [--seconds {DEFAULT_SECONDS}]
+
+Examples:
+  meshgate nettest --server
+  meshgate nettest --client 192.168.1.20:47200 --seconds 30",
+        env!("CARGO_PKG_VERSION")
+    );
 }
 
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
