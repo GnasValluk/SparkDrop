@@ -17,7 +17,7 @@
   </defs>
   <rect width="1024" height="1024" rx="224" fill="url(#bg)" />
   <rect width="1024" height="1024" rx="224" fill="url(#halo)" />
-  <g transform="translate(281.6 281.6) scale(0.9)">
+  <g transform="translate(209.9 209.9) scale(1.18)">
   <defs>
     <linearGradient id="hex" x1="96" y1="72" x2="424" y2="456" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#4247A8" />
@@ -44,7 +44,7 @@
   <g clip-path="url(#clip)">
     <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="url(#sheen)" />
   </g>
-  
+
     <g stroke="url(#mesh)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none">
       <path d="M256 148 L364 256 L256 364 L148 256 Z" />
       <path d="M256 256 L256 148 M256 256 L364 256 M256 256 L256 364 M256 256 L148 256" />

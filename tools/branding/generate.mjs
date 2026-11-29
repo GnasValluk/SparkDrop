@@ -91,8 +91,12 @@ function mark({ dark = false } = {}) {
 `;
 }
 
-writeFileSync(join(out, "logo-mark.svg"), mark());
-writeFileSync(join(out, "logo-mark-dark.svg"), mark({ dark: true }));
+const write = (name, svg) =>
+  writeFileSync(join(out, name), svg.replace(/[ \t]+$/gm, ""));
+
+write("logo-mark.svg", mark());
+
+write("logo-mark-dark.svg", mark({ dark: true }));
 
 const wordmark = ({ dark = false } = {}) => {
   const ink = dark ? "#F4F6FF" : INDIGO;
@@ -105,8 +109,8 @@ const wordmark = ({ dark = false } = {}) => {
 `;
 };
 
-writeFileSync(join(out, "logo-wordmark.svg"), wordmark());
-writeFileSync(join(out, "logo-wordmark-dark.svg"), wordmark({ dark: true }));
+write("logo-wordmark.svg", wordmark());
+write("logo-wordmark-dark.svg", wordmark({ dark: true }));
 
 const appIcon = () => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Meshgate app icon">
   <defs>
@@ -132,6 +136,6 @@ const appIcon = () => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" heig
 </svg>
 `;
 
-writeFileSync(join(out, "app-icon.svg"), appIcon());
+write("app-icon.svg", appIcon());
 
 console.log(`Wrote brand assets to ${out}`);
