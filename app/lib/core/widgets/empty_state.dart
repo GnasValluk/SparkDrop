@@ -1,0 +1,62 @@
+import 'package:flutter/material.dart';
+
+import '../theme/tokens.dart';
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MeshPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: MeshSpacing.xxl,
+          vertical: MeshSpacing.huge,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: palette.surfaceSunken,
+                shape: BoxShape.circle,
+                border: Border.all(color: palette.border),
+              ),
+              child: Icon(icon, size: 28, color: palette.textTertiary),
+            ),
+            const SizedBox(height: MeshSpacing.xl),
+            Text(title, style: text.titleMedium, textAlign: TextAlign.center),
+            const SizedBox(height: MeshSpacing.sm),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Text(
+                body,
+                style: text.bodyMedium?.copyWith(color: palette.textSecondary),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (action != null) ...[
+              const SizedBox(height: MeshSpacing.xl),
+              action!,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

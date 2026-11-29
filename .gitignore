@@ -1,0 +1,51 @@
+# Rust
+/target/
+/core/target/
+**/*.rs.bk
+*.pdb
+
+# Flutter / Dart
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/build/
+app/.packages
+app/**/GeneratedPluginRegistrant.*
+app/**/generated_plugin_registrant.*
+app/ios/Flutter/Generated.xcconfig
+app/ios/Flutter/flutter_export_environment.sh
+app/macos/Flutter/ephemeral/
+app/windows/flutter/ephemeral/
+app/linux/flutter/ephemeral/
+app/android/.gradle/
+app/android/local.properties
+app/android/key.properties
+app/**/*.iml
+
+# Localization output is generated at build time by `flutter gen-l10n`
+# but committed so CI can analyze without codegen surprises.
+# app/lib/l10n/generated/
+
+# IDE
+.idea/
+.vscode/
+*.code-workspace
+*.suo
+*.user
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local environment
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs and local data
+*.log
+/tmp/
+/scratch/
+/bench-data/

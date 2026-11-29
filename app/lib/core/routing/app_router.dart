@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:meshgate/core/demo/demo_data.dart';
+import 'package:meshgate/core/theme/tokens.dart';
+import 'package:meshgate/features/devices/presentation/devices_screen.dart';
+import 'package:meshgate/features/diagnostics/presentation/diagnostics_screen.dart';
+import 'package:meshgate/features/history/presentation/history_screen.dart';
+import 'package:meshgate/features/home/presentation/home_screen.dart';
+import 'package:meshgate/features/send/presentation/send_screen.dart';
+import 'package:meshgate/features/settings/presentation/settings_screen.dart';
+import 'package:meshgate/features/shell/app_shell.dart';
+import 'package:meshgate/features/transfers/presentation/transfers_screen.dart';
+
+final appRouter = GoRouter(
+  initialLocation: '/',
+  routes: [
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) =>
+          AppShell(navigationShell: navigationShell),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/',
+              name: 'nearby',
+              builder: (context, state) => const HomeScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/transfers',
+              name: 'transfers',
+              builder: (context, state) => const TransfersScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/history',
+              name: 'history',
+              builder: (context, state) => const HistoryScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/devices',
+              name: 'devices',
+              builder: (context, state) => const DevicesScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/settings',
+              name: 'settings',
+              builder: (context, state) => const SettingsScreen(),
+            ),
+          ],
+        ),
+      ],
+    ),
+    GoRoute(
+      path: '/send',
+      name: 'send',
+      pageBuilder: (context, state) => _fadePage(
+        state: state,
+        child: SendScreen(
+          deviceId: state.uri.queryParameters['device'] ?? demoDevices.first.id,
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/diagnostics',
+      name: 'diagnostics',
+      pageBuilder: (context, state) =>
+          _fadePage(state: state, child: const DiagnosticsScreen()),
+    ),
+  ],
+);
+
+CustomTransitionPage<void> _fadePage({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    transitionDuration: MeshMotion.page,
+    reverseTransitionDuration: MeshMotion.base,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: MeshMotion.emphasized,
+        reverseCurve: MeshMotion.accelerate,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.02),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}

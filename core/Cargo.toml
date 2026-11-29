@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Proprietary"
+authors = ["Meshgate"]
+repository = "https://github.com/GnasValluk/Meshgate"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "warn"
+unimplemented = "warn"
+
+[workspace.dependencies]
+# Only dependencies used by the current milestone live here. M1–M5 add
+# tokio, rustls, rcgen, mdns-sd, blake3, zstd, postcard, rusqlite and tracing
+# as their crates start using them.
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+# Internal crates
+meshgate-net = { path = "crates/meshgate-net" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.bench]
+lto = "thin"
+codegen-units = 1

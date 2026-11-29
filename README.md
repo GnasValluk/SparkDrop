@@ -1,0 +1,144 @@
+<p align="center">
+  <img src="assets/branding/logo-wordmark.png" width="440" alt="Meshgate" />
+</p>
+
+<p align="center"><strong>Nhanh · Riêng tư · Cục bộ</strong><br/>
+Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội bộ — không cloud, không tài khoản, không giới hạn dung lượng.</p>
+
+---
+
+## Tình trạng
+
+**Giai đoạn:** M0 — nền móng và đo chuẩn.
+Repo đã có khung Rust workspace, app Flutter, design system, brand assets và CI. Các tính năng truyền file sẽ lần lượt vào theo lộ trình trong [`plan.md`](plan.md).
+
+| Hạng mục | Trạng thái |
+|---|---|
+| Cargo workspace + 6 crate | ✅ |
+| Protocol frame + test | ✅ |
+| `meshgate nettest` (TCP thô) | ✅ |
+| Flutter shell + theme + logo động | ✅ |
+| UI/UX plan, brand, kiến trúc | ✅ |
+| mDNS, TLS, engine, resume | ⏳ M1–M5 |
+| Android/iOS build | ⏳ M7–M8 |
+
+## Vì sao Meshgate
+
+- **Tốc độ LAN:** mục tiêu ≥ 90% băng thông TCP thô giữa hai máy desktop.
+- **File khổng lồ:** 100 GB, hàng triệu file nhỏ, resume sau khi rớt mạng.
+- **Riêng tư:** TLS 1.3 mutual, fingerprint pinning, không có server trung gian.
+- **Bốn nền tảng:** Windows, macOS, Android, iOS — cùng một lõi Rust.
+
+## Kiến trúc trong 30 giây
+
+```
+Flutter (UI)  ──flutter_rust_bridge──  Rust core
+                                        ├─ proto    frame / manifest
+                                        ├─ net      discovery / TLS
+                                        ├─ engine   chunk / resume / hash
+                                        ├─ store    SQLite
+                                        ├─ api      facade cho FFI
+                                        └─ cli      nettest / harness
+```
+
+Quy tắc bất biến: **Flutter không bao giờ đọc/ghi byte nội dung file.** Chỉ đường dẫn hoặc file descriptor đi qua FFI.
+
+## Cấu trúc repo
+
+```
+Meshgate/
+├─ app/                  Flutter (Windows, macOS, Android, iOS)
+│  ├─ lib/core/          theme, tokens, motion, widgets
+│  ├─ lib/features/      home, send, transfers, history, devices, settings
+│  ├─ lib/l10n/          vi + en
+│  └─ assets/            fonts, branding
+├─ core/                 Cargo workspace
+│  └─ crates/            proto · net · engine · store · api · cli
+├─ assets/branding/      logo SVG/PNG, app icon
+├─ docs/                 ui-ux-plan · brand · protocol · architecture
+├─ tools/                branding generator, bench, fuzz
+├─ scripts/              setup / check / run
+├─ .github/workflows/    CI
+└─ plan.md               kế hoạch sản phẩm đầy đủ
+```
+
+## Bắt đầu
+
+### Yêu cầu
+
+| Công cụ | Phiên bản | Ghi chú |
+|---|---|---|
+| Flutter | ≥ 3.41 (Dart ≥ 3.11) | `flutter doctor` |
+| Rust | stable ≥ 1.85 | `rustup` |
+| Visual Studio Build Tools | 2022 + Desktop C++ | Windows desktop |
+| Android SDK | API 36 + Build Tools | Android |
+| Xcode | 16+ | iOS/macOS (chỉ trên macOS) |
+
+### Cài đặt
+
+```powershell
+# Windows (PowerShell)
+./scripts/setup.ps1      # kiểm tra toolchain, pub get, cargo fetch
+./scripts/check.ps1      # fmt + clippy + test + flutter analyze + test
+./scripts/run.ps1        # chạy app Windows
+```
+
+```bash
+# macOS / Linux
+make setup
+make check
+make run
+```
+
+### Lệnh thường dùng
+
+```bash
+# Rust
+cd core
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo run -p meshgate-cli -- nettest --server
+
+# Flutter
+cd app
+flutter analyze
+flutter test
+flutter run -d windows
+flutter gen-l10n
+```
+
+### Đo băng thông thô
+
+Trên máy A:
+
+```bash
+cargo run -p meshgate-cli -- nettest --server
+```
+
+Trên máy B:
+
+```bash
+cargo run -p meshgate-cli -- nettest --client 192.168.1.20:47200 --seconds 10
+```
+
+Ghi kết quả vào [`docs/benchmarks.md`](docs/benchmarks.md). Mọi KPI phần trăm đều tính trên phép đo này.
+
+## Tài liệu
+
+| Tài liệu | Nội dung |
+|---|---|
+| [`plan.md`](plan.md) | Kế hoạch sản phẩm, KPI, lộ trình M0–M10 |
+| [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, màn hình, accessibility |
+| [`docs/brand.md`](docs/brand.md) | Logo, màu, khoảng trống an toàn |
+| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v1 |
+| [`docs/architecture.md`](docs/architecture.md) | Lớp, luồng dữ liệu, FFI, ADR |
+| [`docs/benchmarks.md`](docs/benchmarks.md) | Kết quả đo theo mốc |
+
+## Bảo mật
+
+Xem [`SECURITY.md`](SECURITY.md). Báo lỗi bảo mật qua kênh riêng, không mở issue công khai.
+
+## Giấy phép
+
+Repo riêng tư. Bản quyền © 2026. Mọi quyền được bảo lưu; chưa cấp giấy phép sử dụng/distribution.

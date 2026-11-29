@@ -1,0 +1,507 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:meshgate/core/theme/tokens.dart';
+import 'package:meshgate/core/widgets/aurora_background.dart';
+import 'package:meshgate/core/widgets/gradient_button.dart';
+import 'package:meshgate/core/widgets/mesh_card.dart';
+import 'package:meshgate/core/widgets/section_header.dart';
+import 'package:meshgate/core/widgets/status_pill.dart';
+import 'package:meshgate/l10n/generated/app_localizations.dart';
+
+class DiagnosticsScreen extends StatefulWidget {
+  const DiagnosticsScreen({super.key});
+
+  @override
+  State<DiagnosticsScreen> createState() => _DiagnosticsScreenState();
+}
+
+class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
+  static const _maxMbps = 1200.0;
+  double _result = 0;
+  bool _testing = false;
+
+  Future<void> _runTest() async {
+    setState(() {
+      _testing = true;
+      _result = 0;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 1600));
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      _result = 942;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = MeshPalette.of(context);
+
+    return Scaffold(
+      backgroundColor: palette.canvas,
+      body: AuroraBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              _TopBar(l10n: l10n),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(MeshSpacing.xxl),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1000),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          PageHeader(
+                            title: l10n.diagnosticsTitle,
+                            subtitle: l10n.diagnosticsSubtitle,
+                          ),
+                          const SizedBox(height: MeshSpacing.xxxl),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final wide = constraints.maxWidth >= 760;
+                              final gauge = MeshCard(
+                                padding: const EdgeInsets.all(MeshSpacing.xl),
+                                liftOnHover: false,
+                                child: Column(
+                                  children: [
+                                    SizedBox(
+                                      height: 190,
+                                      child: Stack(
+                                        alignment: Alignment.bottomCenter,
+                                        children: [
+                                          CustomPaint(
+                                            size: const Size(320, 190),
+                                            painter: _GaugePainter(
+                                              value: _result / _maxMbps,
+                                              palette: palette,
+                                              testing: _testing,
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 6,
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  _testing
+                                                      ? '…'
+                                                      : _result.toStringAsFixed(
+                                                          0,
+                                                        ),
+                                                  style: MeshType.mono(
+                                                    size: 38,
+                                                    weight: 600,
+                                                    color: palette.textPrimary,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  'MB/s',
+                                                  style: TextStyle(
+                                                    fontFamily: 'JetBrainsMono',
+                                                    fontSize: 11,
+                                                    letterSpacing: 1,
+                                                    color: palette.textTertiary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: MeshSpacing.md),
+                                    Text(
+                                      l10n.rawThroughput,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleSmall,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'TCP · 1 stream · 10 s',
+                                      style: MeshType.mono(
+                                        size: 10,
+                                        color: palette.textTertiary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+
+                              final stats = Column(
+                                children: [
+                                  _StatRow(
+                                    icon: Icons.lock_outline_rounded,
+                                    label: 'Cipher',
+                                    value: 'AES-256-GCM',
+                                    color: palette.success,
+                                  ),
+                                  const SizedBox(height: MeshSpacing.md),
+                                  _StatRow(
+                                    icon: Icons.router_outlined,
+                                    label: 'Interface',
+                                    value: 'Wi-Fi · Home-5G',
+                                    color: palette.brand,
+                                  ),
+                                  const SizedBox(height: MeshSpacing.md),
+                                  _StatRow(
+                                    icon: Icons.numbers_rounded,
+                                    label: 'Port',
+                                    value: '47200',
+                                    color: palette.accentText,
+                                  ),
+                                  const SizedBox(height: MeshSpacing.xl),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: GradientButton(
+                                      label: l10n.runTest,
+                                      icon: Icons.speed_rounded,
+                                      height: 46,
+                                      onPressed: _testing ? null : _runTest,
+                                    ),
+                                  ),
+                                ],
+                              );
+
+                              if (!wide) {
+                                return Column(
+                                  children: [
+                                    gauge,
+                                    const SizedBox(height: MeshSpacing.lg),
+                                    stats,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(flex: 5, child: gauge),
+                                  const SizedBox(width: MeshSpacing.xxl),
+                                  Expanded(flex: 4, child: stats),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: MeshSpacing.xxxl),
+                          SectionHeader(title: l10n.networkInterfaces),
+                          const SizedBox(height: MeshSpacing.md),
+                          MeshCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: MeshSpacing.lg,
+                            ),
+                            liftOnHover: false,
+                            child: Column(
+                              children: [
+                                _InterfaceRow(
+                                  name: 'Wi-Fi',
+                                  detail: '192.168.1.10 · fe80::1c2b',
+                                  active: true,
+                                ),
+                                const Divider(height: 1),
+                                _InterfaceRow(
+                                  name: 'Ethernet',
+                                  detail: '10.0.0.4',
+                                  active: true,
+                                ),
+                                const Divider(height: 1),
+                                _InterfaceRow(
+                                  name: 'Loopback',
+                                  detail: '127.0.0.1',
+                                  active: false,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: MeshSpacing.xxl),
+                          SectionHeader(
+                            title: l10n.logs,
+                            subtitle: l10n.logsHint,
+                            trailing: TextButton.icon(
+                              onPressed: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(l10n.demoNotice),
+                                    width: 420,
+                                  ),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.download_rounded,
+                                size: 16,
+                              ),
+                              label: Text(l10n.exportLogs),
+                            ),
+                          ),
+                          const SizedBox(height: MeshSpacing.md),
+                          MeshCard(
+                            padding: const EdgeInsets.all(MeshSpacing.lg),
+                            liftOnHover: false,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (final line in const [
+                                  'INFO  meshgate::net  listening on 0.0.0.0:47200',
+                                  'INFO  meshgate::discovery  mdns announced (4 peers)',
+                                  'DEBUG meshgate::tls  handshake ok · fingerprint a1b2c3d4',
+                                  'INFO  meshgate::store  schema v1 ready',
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 3,
+                                    ),
+                                    child: Text(
+                                      line,
+                                      style: MeshType.mono(
+                                        size: 11,
+                                        color: palette.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: MeshSpacing.huge),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MeshPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Container(
+      height: 68,
+      padding: const EdgeInsets.symmetric(horizontal: MeshSpacing.lg),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.border)),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: l10n.commonBack,
+            onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          const SizedBox(width: MeshSpacing.xs),
+          Text('Meshgate', style: text.bodySmall),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text('/', style: text.bodySmall),
+          ),
+          Text(l10n.diagnosticsTitle, style: text.labelLarge),
+          const Spacer(),
+          StatusPill(
+            label: 'v0.1.0 · M0',
+            dense: true,
+            color: palette.accentText,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatRow extends StatelessWidget {
+  const _StatRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MeshPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(MeshSpacing.md),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(MeshRadii.md),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(MeshRadii.xs),
+            ),
+            child: Icon(icon, size: 17, color: color),
+          ),
+          const SizedBox(width: MeshSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: text.labelSmall?.copyWith(color: palette.textTertiary),
+                ),
+                Text(
+                  value,
+                  style: MeshType.mono(size: 12, color: palette.textPrimary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InterfaceRow extends StatelessWidget {
+  const _InterfaceRow({
+    required this.name,
+    required this.detail,
+    required this.active,
+  });
+
+  final String name;
+  final String detail;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MeshPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: MeshSpacing.md),
+      child: Row(
+        children: [
+          Icon(
+            active ? Icons.wifi_rounded : Icons.loop_rounded,
+            size: 18,
+            color: active ? palette.accentText : palette.textTertiary,
+          ),
+          const SizedBox(width: MeshSpacing.md),
+          SizedBox(width: 100, child: Text(name, style: text.titleSmall)),
+          Expanded(
+            child: Text(
+              detail,
+              style: MeshType.mono(size: 11, color: palette.textSecondary),
+            ),
+          ),
+          StatusPill(
+            label: active ? 'UP' : 'DOWN',
+            dense: true,
+            color: active ? palette.success : palette.textTertiary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GaugePainter extends CustomPainter {
+  const _GaugePainter({
+    required this.value,
+    required this.palette,
+    required this.testing,
+  });
+
+  final double value;
+  final MeshPalette palette;
+  final bool testing;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = Offset(size.width / 2, size.height - 12);
+    final radius = math.min(size.width / 2, size.height) - 22;
+    final rect = Rect.fromCircle(center: centre, radius: radius);
+
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 14
+      ..strokeCap = StrokeCap.round
+      ..color = palette.border;
+    canvas.drawArc(rect, math.pi, math.pi, false, track);
+
+    final clamped = value.clamp(0.0, 1.0);
+    if (clamped > 0) {
+      final arc = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 14
+        ..strokeCap = StrokeCap.round
+        ..shader = const SweepGradient(
+          startAngle: math.pi,
+          endAngle: math.pi * 2,
+          colors: [
+            MeshColors.indigo500,
+            MeshColors.indigo400,
+            MeshColors.teal400,
+            MeshColors.teal300,
+          ],
+        ).createShader(rect);
+      canvas.drawArc(rect, math.pi, math.pi * clamped, false, arc);
+    }
+
+    for (var i = 0; i <= 8; i++) {
+      final angle = math.pi + math.pi * (i / 8);
+      final inner =
+          centre + Offset(math.cos(angle), math.sin(angle)) * (radius - 26);
+      final outer =
+          centre + Offset(math.cos(angle), math.sin(angle)) * (radius - 20);
+      canvas.drawLine(
+        inner,
+        outer,
+        Paint()
+          ..strokeWidth = 1
+          ..color = palette.borderStrong,
+      );
+    }
+
+    final needleAngle = math.pi + math.pi * clamped;
+    final tip =
+        centre +
+        Offset(math.cos(needleAngle), math.sin(needleAngle)) * (radius - 36);
+    canvas.drawLine(
+      centre,
+      tip,
+      Paint()
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round
+        ..color = testing ? palette.accent : palette.textPrimary,
+    );
+    canvas.drawCircle(centre, 5, Paint()..color = palette.textPrimary);
+    canvas.drawCircle(centre, 2, Paint()..color = palette.canvas);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GaugePainter oldDelegate) {
+    return oldDelegate.value != value ||
+        oldDelegate.palette != palette ||
+        oldDelegate.testing != testing;
+  }
+}

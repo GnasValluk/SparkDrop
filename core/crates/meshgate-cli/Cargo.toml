@@ -1,0 +1,19 @@
+[package]
+name = "meshgate-cli"
+description = "Command-line tools for testing and benchmarking Meshgate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "meshgate"
+path = "src/main.rs"
+
+[dependencies]
+meshgate-net.workspace = true
+
+[lints]
+workspace = true

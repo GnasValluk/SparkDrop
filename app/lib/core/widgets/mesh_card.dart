@@ -1,0 +1,76 @@
+import 'package:flutter/material.dart';
+
+import '../theme/tokens.dart';
+
+/// Surface card with Fluent-like layered elevation and a subtle hover lift.
+class MeshCard extends StatefulWidget {
+  const MeshCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(MeshSpacing.xxl),
+    this.onTap,
+    this.gradient,
+    this.color,
+    this.borderColor,
+    this.radius = MeshRadii.lg,
+    this.liftOnHover = true,
+    this.clip = false,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  final Gradient? gradient;
+  final Color? color;
+  final Color? borderColor;
+  final double radius;
+  final bool liftOnHover;
+  final bool clip;
+
+  @override
+  State<MeshCard> createState() => _MeshCardState();
+}
+
+class _MeshCardState extends State<MeshCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MeshPalette.of(context);
+    final interactive = widget.onTap != null;
+    final lifted = _hovered && widget.liftOnHover && interactive;
+
+    final decoration = BoxDecoration(
+      color: widget.gradient == null ? (widget.color ?? palette.surface) : null,
+      gradient: widget.gradient,
+      borderRadius: BorderRadius.circular(widget.radius),
+      border: Border.all(color: widget.borderColor ?? palette.border),
+      boxShadow: palette.isDark
+          ? null
+          : (lifted ? MeshShadows.e2 : MeshShadows.e1),
+    );
+
+    return MouseRegion(
+      cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: MeshMotion.fast,
+        curve: MeshMotion.standard,
+        transform: Matrix4.translationValues(0, lifted ? -2 : 0, 0),
+        decoration: decoration,
+        clipBehavior: widget.clip ? Clip.antiAlias : Clip.none,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: widget.onTap,
+            borderRadius: BorderRadius.circular(widget.radius),
+            splashColor: palette.accent.withValues(alpha: 0.06),
+            highlightColor: Colors.transparent,
+            child: Padding(padding: widget.padding, child: widget.child),
+          ),
+        ),
+      ),
+    );
+  }
+}

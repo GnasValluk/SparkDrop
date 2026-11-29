@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Meshgate">
+  <defs>
+    <linearGradient id="hex" x1="96" y1="72" x2="424" y2="456" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4247A8" />
+      <stop offset="0.55" stop-color="#2B2D6E" />
+      <stop offset="1" stop-color="#1E204E" />
+    </linearGradient>
+    <linearGradient id="sheen" x1="256" y1="60" x2="256" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="mesh" x1="148" y1="148" x2="364" y2="364" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7CF6E2" />
+      <stop offset="0.5" stop-color="#35E0C5" />
+      <stop offset="1" stop-color="#25C7AF" />
+    </linearGradient>
+    <radialGradient id="glow" cx="256" cy="256" r="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#35E0C5" stop-opacity="0.35" />
+      <stop offset="1" stop-color="#35E0C5" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="clip"><path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" /></clipPath>
+  </defs>
+  <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="url(#glow)" opacity="0.9" />
+  <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="url(#hex)" />
+  <g clip-path="url(#clip)">
+    <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="url(#sheen)" />
+  </g>
+  
+    <g stroke="url(#mesh)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M256 148 L364 256 L256 364 L148 256 Z" />
+      <path d="M256 256 L256 148 M256 256 L364 256 M256 256 L256 364 M256 256 L148 256" />
+    </g>
+    <g fill="url(#mesh)">
+      <circle cx="256" cy="148" r="19" />
+      <circle cx="364" cy="256" r="19" />
+      <circle cx="256" cy="364" r="19" />
+      <circle cx="148" cy="256" r="19" />
+    </g>
+    <circle cx="256" cy="256" r="25" fill="#EAFFFB" stroke="url(#mesh)" stroke-width="13" />
+  <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="none" stroke="#35E0C5" stroke-opacity="0.28" stroke-width="3" />
+</svg>
