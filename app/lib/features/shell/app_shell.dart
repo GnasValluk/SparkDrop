@@ -382,6 +382,13 @@ class _DesktopTopBar extends StatelessWidget {
           Text(title, style: text.labelLarge),
           const Spacer(),
           if (showStatus) ...[
+            StatusPill(
+              label: 'DEMO',
+              icon: Icons.science_outlined,
+              color: palette.warning,
+              dense: true,
+            ),
+            const SizedBox(width: MeshSpacing.sm),
             StatusPill(label: l10n.networkScanning, pulse: true, dense: true),
             const SizedBox(width: MeshSpacing.md),
           ],
@@ -429,6 +436,13 @@ class _MobileTopBar extends StatelessWidget {
             ).textTheme.titleMedium?.copyWith(letterSpacing: -0.4),
           ),
           const Spacer(),
+          StatusPill(
+            label: 'DEMO',
+            icon: Icons.science_outlined,
+            color: palette.warning,
+            dense: true,
+          ),
+          const SizedBox(width: MeshSpacing.sm),
           if (showStatus) ...[
             StatusPill(label: l10n.networkScanning, pulse: true, dense: true),
             const SizedBox(width: MeshSpacing.sm),
