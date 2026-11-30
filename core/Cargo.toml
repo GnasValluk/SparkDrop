@@ -22,12 +22,41 @@ todo = "warn"
 unimplemented = "warn"
 
 [workspace.dependencies]
-# Only dependencies used by the current milestone live here. M1–M5 add
-# tokio, rustls, rcgen, mdns-sd, blake3, zstd, postcard, rusqlite and tracing
-# as their crates start using them.
+# Only dependencies used by the current milestone live here. M2–M5 add
+# mdns-sd, zstd, rusqlite and tracing as their crates start using them.
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+postcard = { version = "1", features = ["use-std"] }
+blake3 = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "io-util",
+    "fs",
+    "time",
+    "sync",
+] }
+rustls = { version = "0.23", default-features = false, features = [
+    "ring",
+    "std",
+    "logging",
+    "tls12",
+] }
+tokio-rustls = { version = "0.26", default-features = false, features = [
+    "ring",
+    "logging",
+    "tls12",
+] }
+rcgen = { version = "0.13", default-features = false, features = [
+    "crypto",
+    "ring",
+] }
+tempfile = "3"
 # Internal crates
+meshgate-proto = { path = "crates/meshgate-proto" }
+meshgate-engine = { path = "crates/meshgate-engine" }
 meshgate-net = { path = "crates/meshgate-net" }
 
 [profile.release]

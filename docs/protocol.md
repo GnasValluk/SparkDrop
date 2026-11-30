@@ -1,7 +1,26 @@
 # Meshgate Protocol — v1 (draft)
 
-> Trạng thái: **draft**, sẽ được chốt ở M1. Mã nguồn thực thi: `core/crates/meshgate-proto`.
-> Mọi thay đổi phá tương thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability flag.
+> Trạng thái: **draft**, phần control + một file đã chạy ở M1. Mã nguồn thực thi:
+> `core/crates/meshgate-proto`. Mọi thay đổi phá tương thích phải tăng
+> `PROTOCOL_VERSION` hoặc thêm capability flag.
+
+## 0. Trạng thái triển khai
+
+| Phần | Trạng thái |
+|---|---|
+| Frame header + giới hạn payload | ✅ M0 |
+| Control message (postcard) | ✅ M1 |
+| HELLO/HELLO_ACK, OFFER/ACCEPT/REJECT | ✅ M1 |
+| CHUNK + BLAKE3, FILE_DONE, SESSION_DONE/RESULT | ✅ M1 |
+| Mutual TLS 1.3 + fingerprint pinning | ✅ M1 |
+| Nhiều kết nối dữ liệu, `session_token` | ⏳ M2 |
+| Manifest theo trang, batch | ⏳ M3 |
+| RESUME_QUERY/RESUME_STATE | ⏳ M4 |
+| PAUSE/RESUME/CANCEL, heartbeat | ⏳ M4 |
+| mDNS/UDP discovery, QR pairing | ⏳ M5 |
+
+Ở M1, chunk đi trên chính kết nối control và `session_token` trong `ACCEPT`
+chưa được dùng; M2 sẽ tách N kết nối dữ liệu và bắt buộc token.
 
 ## 1. Tổng quan
 

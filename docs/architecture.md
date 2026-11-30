@@ -112,7 +112,7 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 ## 8. Bảo mật
 
 - TLS 1.3 mutual, fingerprint pinning; trust store là nguồn quyết định.
-- Path policy tập trung ở `meshgate-engine::paths` (M3), có property test.
+- Path policy tập trung ở `meshgate-engine::paths` (M1), có unit test traversal/tên Windows.
 - Giới hạn tài nguyên ở mọi biên: frame, manifest, kết nối, đề nghị.
 - Không tự mở file nhận; không chạy shell; không theo symlink.
 - Fuzz parser trước mỗi release; CI chạy `cargo-fuzz` theo lịch.
@@ -123,7 +123,7 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 |---|---|---|
 | Unit | trong từng crate | mỗi PR |
 | Property | `meshgate-engine`, `meshgate-proto` | mỗi PR |
-| Integration loopback | `core/tests/` (M2) | mỗi PR |
+| Integration loopback | `core/crates/meshgate-net/tests/` (M1) | mỗi PR |
 | Fuzz | `tools/fuzz/` | nightly |
 | Benchmark | `meshgate-cli nettest` + B1–B6 | thủ công/theo mốc |
 | UI | `app/test/`, integration_test | mỗi PR |

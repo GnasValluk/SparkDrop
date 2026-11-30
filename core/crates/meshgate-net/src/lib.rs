@@ -1,12 +1,60 @@
-//! Networking primitives: discovery, addresses and (from M5) TLS sessions.
+//! Networking primitives: addresses, mutual TLS, framing and the M1 session.
 //!
-//! v0.1 only contains the address model and constants; transport code lands in
-//! milestones M1–M5. Keeping the model here lets the CLI and UI agree on one
-//! representation from day one.
+//! Discovery and multi-connection scheduling land in M2/M5. The types here are
+//! shared by the CLI today and by the FFI facade later, so the address model
+//! stays free of UI concerns.
+
+pub mod framed;
+pub mod session;
+pub mod tls;
 
 use std::{fmt, net::SocketAddr, str::FromStr};
 
+use meshgate_proto::ErrorCode;
 use thiserror::Error;
+
+pub use session::{
+    ConfirmFn, DEFAULT_MAX_BYTES, FILE_ID, FLAG_LAST, Progress, ReceiveOptions, ReceiveReport,
+    SendOptions, SendReport, parse_peer, receive_once, send_file,
+};
+pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerprint};
+
+/// Everything that can go wrong on the network, disk or protocol boundary.
+#[derive(Debug, Error)]
+pub enum NetError {
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("TLS error: {0}")]
+    Tls(#[from] rustls::Error),
+    #[error("frame error: {0}")]
+    Frame(#[from] meshgate_proto::FrameError),
+    #[error("control message error: {0}")]
+    Message(#[from] meshgate_proto::MessageError),
+    #[error("path error: {0}")]
+    Path(#[from] meshgate_engine::PathError),
+    #[error("address error: {0}")]
+    Addr(#[from] AddrError),
+    #[error("certificate error: {0}")]
+    Certificate(String),
+    #[error("peer rejected the transfer ({code}): {message}")]
+    Rejected { code: ErrorCode, message: String },
+    #[error("peer error ({code}): {message}")]
+    Peer { code: ErrorCode, message: String },
+    #[error("protocol violation: {0}")]
+    Protocol(String),
+    #[error("file digest mismatch: expected {expected}, got {got}")]
+    DigestMismatch { expected: String, got: String },
+    #[error("destination already exists: {0}")]
+    DestinationExists(String),
+    #[error("sender is not a regular file: {0}")]
+    NotAFile(String),
+    #[error("path has no file name: {0}")]
+    MissingFileName(String),
+    #[error("invalid fingerprint: {0}")]
+    InvalidFingerprint(String),
+    #[error("identity file is corrupt: {0}")]
+    Identity(String),
+}
 
 /// Default control-plane port. The actual port is announced after binding.
 pub const DEFAULT_PORT: u16 = 47_200;

@@ -1,7 +1,15 @@
-//! Transfer engine: chunk sizing, scheduling and resume state.
+//! Transfer engine: chunk sizing, integrity, path policy, scheduling and
+//! resume state.
 //!
-//! Milestone M2 adds the scheduler and M4 adds durable resume. This module
-//! starts with the pure, testable sizing rules from `docs/protocol.md` §4.6.
+//! M1 ships the pure building blocks: chunk sizing (`docs/protocol.md` §4.6),
+//! BLAKE3 integrity rules, and the receive-side path policy. M2 adds the
+//! scheduler and M4 adds durable resume.
+
+pub mod hash;
+pub mod paths;
+
+pub use hash::{HASH_LEN, chunk_hash, file_digest, file_digest_from_chunk_hashes};
+pub use paths::{PathError, part_path, safe_join, state_path, validate_rel_path};
 
 /// Files smaller than this are batched together.
 pub const BATCH_THRESHOLD: u64 = 256 * 1024;

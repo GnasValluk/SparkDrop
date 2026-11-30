@@ -1,18 +1,29 @@
-//! `meshgate` CLI: a thin harness for protocol tests and throughput baselines.
+//! `meshgate` CLI: a thin harness for protocol tests, manual transfers and
+//! throughput baselines.
 //!
-//! Today it ships `nettest`, the raw-TCP reference used to calibrate KPI
-//! percentages in `docs/benchmarks.md`. Transfer commands arrive with M1.
+//! Commands:
+//! - `nettest` — raw-TCP reference used to calibrate KPI percentages.
+//! - `send` / `receive` — one-file, mutual-TLS transfer (M1).
 
 use std::{
+    env,
     error::Error,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
+    path::PathBuf,
     process::ExitCode,
     str::FromStr,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
-use meshgate_net::{DEFAULT_PORT, PeerAddr};
+use meshgate_net::{
+    ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_PORT, Identity, PeerAddr, Progress, ReceiveOptions,
+    ReceiveReport, SendOptions, hex_fingerprint, parse_fingerprint, receive_once, send_file,
+};
 
 const BUFFER_SIZE: usize = 1024 * 1024;
 const DEFAULT_SECONDS: u64 = 10;
@@ -21,6 +32,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("nettest") => nettest(&args[1..]),
+        Some("send") => run_send(&args[1..]),
+        Some("receive") => run_receive(&args[1..]),
         Some("--version" | "-V") => {
             println!("meshgate {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -48,12 +61,330 @@ fn print_help() {
 Usage:
   meshgate nettest --server [--port {DEFAULT_PORT}]
   meshgate nettest --client <host:port> [--seconds {DEFAULT_SECONDS}]
+  meshgate send <host:port> <file> [--fingerprint <hex> | --insecure]
+  meshgate receive [--port {DEFAULT_PORT}] [--out <dir>] [--yes]
   meshgate --version
 
-nettest measures raw TCP throughput between two machines. Run the
-server on one device and the client on the other.",
+nettest measures raw TCP throughput between two machines.
+send/receive move one file over mutual TLS with BLAKE3 verification.
+
+Common flags:
+  --name <name>         device name shown to the peer
+  --identity <path>     identity file (default: platform app-data directory)
+  --fingerprint <hex>   pin the peer certificate (SHA-256, 64 hex characters)
+
+Identity fingerprint is printed by `receive`; pass it to `send`.
+Use --insecure only for first contact or isolated lab networks.",
         env!("CARGO_PKG_VERSION")
     );
+}
+
+fn print_transfer_help(command: &str) {
+    match command {
+        "send" => println!(
+            "meshgate send <host:port> <file> [options]
+
+Options:
+  --fingerprint <hex>   receiver certificate fingerprint (required unless --insecure)
+  --insecure            do not pin the receiver certificate
+  --name <name>         device name shown to the receiver
+  --identity <path>     identity file to load or create"
+        ),
+        _ => println!(
+            "meshgate receive [options]
+
+Options:
+  --port <port>         listen port (default {DEFAULT_PORT})
+  --out <dir>           destination directory (default: current directory)
+  --overwrite           replace a file that already exists
+  --yes                 accept offers without prompting
+  --max-bytes <bytes>   reject offers above this size (default {DEFAULT_MAX_BYTES})
+  --fingerprint <hex>   pin the sender certificate
+  --name <name>         device name shown to the sender
+  --identity <path>     identity file to load or create"
+        ),
+    }
+}
+
+fn next_value(args: &[String], index: &mut usize, flag: &str) -> Result<String, Box<dyn Error>> {
+    *index += 1;
+    args.get(*index)
+        .cloned()
+        .ok_or_else(|| format!("{flag} needs a value").into())
+}
+
+fn unknown_flag(flag: &str) -> Box<dyn Error> {
+    format!("unknown option: {flag}").into()
+}
+
+fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_transfer_help("send");
+        return Ok(());
+    }
+
+    let mut address: Option<String> = None;
+    let mut file: Option<String> = None;
+    let mut fingerprint = None;
+    let mut insecure = false;
+    let mut device_name = default_device_name();
+    let mut identity_path = default_identity_path();
+
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--fingerprint" | "--fp" => {
+                let value = next_value(args, &mut index, "--fingerprint")?;
+                fingerprint = Some(parse_fingerprint(&value)?);
+            }
+            "--insecure" => insecure = true,
+            "--name" => device_name = next_value(args, &mut index, "--name")?,
+            "--identity" => {
+                identity_path = PathBuf::from(next_value(args, &mut index, "--identity")?)
+            }
+            flag if flag.starts_with('-') => return Err(unknown_flag(flag)),
+            value => {
+                if address.is_none() {
+                    address = Some(value.to_owned());
+                } else if file.is_none() {
+                    file = Some(value.to_owned());
+                } else {
+                    return Err("send accepts exactly one address and one file".into());
+                }
+            }
+        }
+        index += 1;
+    }
+
+    let address = PeerAddr::from_str(
+        address
+            .as_deref()
+            .ok_or("send needs <host:port> and <file>")?,
+    )?;
+    let file = PathBuf::from(file.ok_or("send needs <file>")?);
+    if fingerprint.is_none() && !insecure {
+        return Err(
+            "receiver fingerprint is required; pass --fingerprint <hex> or --insecure".into(),
+        );
+    }
+
+    let identity = Identity::load_or_create(&identity_path)?;
+    println!("identity: {}", hex_fingerprint(identity.fingerprint()));
+    if insecure {
+        eprintln!("warning: --insecure, the receiver certificate is not pinned");
+    }
+
+    let progress = Arc::new(AtomicU64::new(0));
+    let runtime = runtime()?;
+    let report = runtime.block_on(async {
+        let ticker = start_progress(Arc::clone(&progress));
+        let mut options = SendOptions::new(device_name);
+        options.expected_fingerprint = fingerprint;
+        options.progress = Some(progress);
+        let result = send_file(&address, &file, &identity, options).await;
+        ticker.abort();
+        result
+    })?;
+    eprintln!();
+
+    println!(
+        "sent {} in {:.2}s ({}/s)",
+        human_bytes(report.bytes),
+        report.elapsed.as_secs_f64(),
+        rate(report.bytes, report.elapsed)
+    );
+    println!("receiver: {}", hex_fingerprint(report.peer_fingerprint));
+    println!("digest: {}", hex_fingerprint(report.digest));
+    Ok(())
+}
+
+fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_transfer_help("receive");
+        return Ok(());
+    }
+
+    let mut port = DEFAULT_PORT;
+    let mut out_dir = env::current_dir()?;
+    let mut overwrite = false;
+    let mut auto_yes = false;
+    let mut max_bytes = DEFAULT_MAX_BYTES;
+    let mut fingerprint = None;
+    let mut device_name = default_device_name();
+    let mut identity_path = default_identity_path();
+
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--port" => {
+                let value = next_value(args, &mut index, "--port")?;
+                port = value.parse()?;
+            }
+            "--out" => out_dir = PathBuf::from(next_value(args, &mut index, "--out")?),
+            "--overwrite" => overwrite = true,
+            "--yes" => auto_yes = true,
+            "--max-bytes" => {
+                max_bytes = next_value(args, &mut index, "--max-bytes")?.parse()?;
+            }
+            "--fingerprint" | "--fp" => {
+                let value = next_value(args, &mut index, "--fingerprint")?;
+                fingerprint = Some(parse_fingerprint(&value)?);
+            }
+            "--name" => device_name = next_value(args, &mut index, "--name")?,
+            "--identity" => {
+                identity_path = PathBuf::from(next_value(args, &mut index, "--identity")?)
+            }
+            flag if flag.starts_with('-') => return Err(unknown_flag(flag)),
+            other => return Err(format!("unexpected argument: {other}").into()),
+        }
+        index += 1;
+    }
+
+    std::fs::create_dir_all(&out_dir)?;
+    let identity = Identity::load_or_create(&identity_path)?;
+    println!("identity: {}", hex_fingerprint(identity.fingerprint()));
+
+    let runtime = runtime()?;
+    let listener = runtime.block_on(async {
+        tokio::net::TcpListener::bind(("0.0.0.0", port))
+            .await
+            .map_err(|error| format!("failed to bind port {port}: {error}"))
+    })?;
+    println!("listening on {}", listener.local_addr()?);
+    println!("waiting for one sender... (Ctrl+C to stop)");
+
+    let confirm: ConfirmFn = if auto_yes {
+        Box::new(|_| true)
+    } else {
+        Box::new(|offer| {
+            println!();
+            println!("incoming: {}", offer.rel_path);
+            println!(
+                "size: {} ({} bytes)",
+                human_bytes(offer.estimated_bytes),
+                offer.estimated_bytes
+            );
+            print!("accept? [y/N] ");
+            let _ = std::io::stdout().flush();
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line).is_ok()
+                && matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+        })
+    };
+
+    let progress = Arc::new(AtomicU64::new(0));
+    let report: ReceiveReport = runtime.block_on(async {
+        let ticker = start_progress(Arc::clone(&progress));
+        let mut options = ReceiveOptions::auto_accept(device_name, out_dir);
+        options.expected_fingerprint = fingerprint;
+        options.overwrite = overwrite;
+        options.max_bytes = max_bytes;
+        options.confirm = confirm;
+        options.progress = Some(progress);
+        let result = receive_once(listener, &identity, options).await;
+        ticker.abort();
+        result
+    })?;
+    eprintln!();
+
+    println!(
+        "received {} in {:.2}s ({}/s)",
+        human_bytes(report.bytes),
+        report.elapsed.as_secs_f64(),
+        rate(report.bytes, report.elapsed)
+    );
+    println!("saved to: {}", report.path.display());
+    println!("sender: {}", hex_fingerprint(report.peer_fingerprint));
+    println!("digest: {}", hex_fingerprint(report.digest));
+    Ok(())
+}
+
+fn runtime() -> Result<tokio::runtime::Runtime, Box<dyn Error>> {
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?)
+}
+
+fn start_progress(progress: Progress) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let bytes = progress.load(Ordering::Relaxed);
+            eprint!("\r  {} transferred", human_bytes(bytes));
+        }
+    })
+}
+
+fn human_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < UNITS.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+fn rate(bytes: u64, elapsed: Duration) -> String {
+    let seconds = elapsed.as_secs_f64();
+    if seconds <= 0.0 {
+        return "0 B".to_owned();
+    }
+    human_bytes((bytes as f64 / seconds) as u64)
+}
+
+fn default_device_name() -> String {
+    env::var("MESHGATE_DEVICE_NAME")
+        .ok()
+        .or_else(|| env::var("COMPUTERNAME").ok())
+        .or_else(|| env::var("HOSTNAME").ok())
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| "Meshgate device".to_owned())
+}
+
+fn default_identity_path() -> PathBuf {
+    if let Some(path) = env::var_os("MESHGATE_IDENTITY") {
+        return PathBuf::from(path);
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Some(app_data) = env::var_os("APPDATA") {
+        return PathBuf::from(app_data)
+            .join("Meshgate")
+            .join("identity.bin");
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Some(home) = env::var_os("HOME") {
+        return PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("Meshgate")
+            .join("identity.bin");
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Some(data_home) = env::var_os("XDG_DATA_HOME") {
+            return PathBuf::from(data_home)
+                .join("meshgate")
+                .join("identity.bin");
+        }
+        if let Some(home) = env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("meshgate")
+                .join("identity.bin");
+        }
+    }
+
+    PathBuf::from("meshgate-identity.bin")
 }
 
 fn nettest(args: &[String]) -> Result<(), Box<dyn Error>> {
