@@ -87,6 +87,7 @@ fn print_transfer_help(command: &str) {
 Options:
   --fingerprint <hex>   receiver certificate fingerprint (required unless --insecure)
   --insecure            do not pin the receiver certificate
+  --streams <n>         fixed number of data connections (default: adaptive, start 2, max 8)
   --name <name>         device name shown to the receiver
   --identity <path>     identity file to load or create"
         ),
@@ -127,6 +128,7 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut file: Option<String> = None;
     let mut fingerprint = None;
     let mut insecure = false;
+    let mut streams = None;
     let mut device_name = default_device_name();
     let mut identity_path = default_identity_path();
 
@@ -138,6 +140,9 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
                 fingerprint = Some(parse_fingerprint(&value)?);
             }
             "--insecure" => insecure = true,
+            "--streams" => {
+                streams = Some(next_value(args, &mut index, "--streams")?.parse::<usize>()?);
+            }
             "--name" => device_name = next_value(args, &mut index, "--name")?,
             "--identity" => {
                 identity_path = PathBuf::from(next_value(args, &mut index, "--identity")?)
@@ -181,6 +186,7 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
         let mut options = SendOptions::new(device_name);
         options.expected_fingerprint = fingerprint;
         options.progress = Some(progress);
+        options.streams = streams;
         let result = send_file(&address, &file, &identity, options).await;
         ticker.abort();
         result
@@ -188,10 +194,11 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
     eprintln!();
 
     println!(
-        "sent {} in {:.2}s ({}/s)",
+        "sent {} in {:.2}s ({}/s) over {} stream(s)",
         human_bytes(report.bytes),
         report.elapsed.as_secs_f64(),
-        rate(report.bytes, report.elapsed)
+        rate(report.bytes, report.elapsed),
+        report.streams
     );
     println!("receiver: {}", hex_fingerprint(report.peer_fingerprint));
     println!("digest: {}", hex_fingerprint(report.digest));

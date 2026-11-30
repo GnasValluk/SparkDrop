@@ -7,9 +7,11 @@
 
 pub mod hash;
 pub mod paths;
+pub mod scheduler;
 
 pub use hash::{HASH_LEN, chunk_hash, file_digest, file_digest_from_chunk_hashes};
 pub use paths::{PathError, part_path, safe_join, state_path, validate_rel_path};
+pub use scheduler::{AdaptiveStreams, ChunkLayout, InFlight, StreamDecision};
 
 /// Files smaller than this are batched together.
 pub const BATCH_THRESHOLD: u64 = 256 * 1024;

@@ -1,8 +1,8 @@
-# Meshgate Protocol — v1 (draft)
+# Meshgate Protocol — v2 (draft)
 
-> Trạng thái: **draft**, phần control + một file đã chạy ở M1. Mã nguồn thực thi:
-> `core/crates/meshgate-proto`. Mọi thay đổi phá tương thích phải tăng
-> `PROTOCOL_VERSION` hoặc thêm capability flag.
+> Trạng thái: **draft**, phần control, đa kết nối dữ liệu và một file đã chạy ở
+> M2. Mã nguồn thực thi: `core/crates/meshgate-proto`. Mọi thay đổi phá tương
+> thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability flag.
 
 ## 0. Trạng thái triển khai
 
@@ -13,14 +13,17 @@
 | HELLO/HELLO_ACK, OFFER/ACCEPT/REJECT | ✅ M1 |
 | CHUNK + BLAKE3, FILE_DONE, SESSION_DONE/RESULT | ✅ M1 |
 | Mutual TLS 1.3 + fingerprint pinning | ✅ M1 |
-| Nhiều kết nối dữ liệu, `session_token` | ⏳ M2 |
+| Nhiều kết nối dữ liệu, `session_token`, DATA_HELLO/DATA_READY | ✅ M2 |
+| CHUNK_ACK gộp, giới hạn in-flight 2×chunk | ✅ M2 |
+| Hàng đợi chunk dùng chung + số luồng thích ứng | ✅ M2 |
 | Manifest theo trang, batch | ⏳ M3 |
 | RESUME_QUERY/RESUME_STATE | ⏳ M4 |
 | PAUSE/RESUME/CANCEL, heartbeat | ⏳ M4 |
 | mDNS/UDP discovery, QR pairing | ⏳ M5 |
 
-Ở M1, chunk đi trên chính kết nối control và `session_token` trong `ACCEPT`
-chưa được dùng; M2 sẽ tách N kết nối dữ liệu và bắt buộc token.
+M2 tách N kết nối dữ liệu khỏi kết nối control. Mỗi kết nối dữ liệu phải gửi
+đúng `session_token` trong `DATA_HELLO`, và phải dùng cùng chứng chỉ với kết
+nối control. `ACCEPT` chưa chứa `save_path`; bên nhận tự quyết định thư mục.
 
 ## 1. Tổng quan
 
@@ -45,9 +48,11 @@ Sender                                  Receiver
 
 - Transport: TCP, `TCP_NODELAY`, buffer 4 MiB nếu hệ điều hành cho phép.
 - TLS 1.3, cipher ưu tiên AES-256-GCM (có AES-NI), fallback ChaCha20-Poly1305.
-- Heartbeat control: `PING` mỗi 5 s; thiếu `PONG` 15 s → mất kết nối.
-- Reconnect: backoff 1, 2, 4 … 30 s trong 5 phút; sau đó `Paused` + lưu resume.
-- Kết nối data chỉ hợp lệ khi gửi đúng `session_token` trong 10 s đầu.
+- Heartbeat control: `PING` mỗi 5 s; thiếu `PONG` 15 s → mất kết nối (M4).
+- Reconnect: backoff 1, 2, 4 … 30 s trong 5 phút; sau đó `Paused` + lưu resume (M4).
+- Kết nối data chỉ hợp lệ khi gửi đúng `session_token` trong `DATA_HELLO` ở 10 s đầu; bên nhận trả `DATA_READY`.
+- M2 dùng 2 luồng dữ liệu lúc bắt đầu và thêm dần tới 8 (desktop) / 4 (mobile)
+  khi throughput tăng ≥ 10%; thử thêm mà không tăng thì bỏ luồng vừa thêm.
 
 ## 2. Mã hóa nhị phân
 
@@ -124,6 +129,8 @@ u8[] session_name
 u8   scanning            // 1 nếu vẫn đang quét
 u64  estimated_bytes     // 0 nếu chưa biết
 u64  estimated_items
+u32  chunk_size          // số byte mỗi chunk, 0 nếu file rỗng
+u64  chunk_count         // 0 nếu file rỗng
 ```
 
 Người nhận hiển thị hộp thoại ngay khi nhận OFFER; các số liệu cập nhật dần qua manifest.
@@ -178,12 +185,16 @@ u8[32] blake3(data)
 
 ### 5.3 CHUNK_ACK
 
-Gộp mỗi 8 chunk hoặc 250 ms:
+Gộp theo lô (tối đa 8 chunk hoặc 250 ms):
 
 ```text
 u32 ack_count
 { u32 file_id, u64 offset, u32 len } × ack_count
 ```
+
+M2 flush sớm hơn (2 chunk) để cửa sổ `2 × chunk_size` không bị chờ hết 250 ms.
+Mỗi kết nối dữ liệu có cửa sổ in-flight riêng; chunk chưa ACK khi kết nối rớt
+được đưa lại hàng đợi ở M4.
 
 Bitmap resume dùng offset chunk index thay vì byte offset.
 

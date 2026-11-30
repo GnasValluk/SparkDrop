@@ -1,5 +1,5 @@
-//! End-to-end M1 checks: mutual TLS, fingerprint pinning, chunk integrity and
-//! the on-disk result.
+//! End-to-end checks: mutual TLS, fingerprint pinning, multi-stream transfer,
+//! chunk integrity and the on-disk result.
 
 use std::time::Duration;
 
@@ -45,6 +45,7 @@ async fn transfers_one_file_over_mutual_tls() {
     let mut options = SendOptions::new("sender");
     options.expected_fingerprint = Some(receiver_fp);
     options.chunk_size = Some(64 * 1024);
+    options.streams = Some(4);
     let sent = tokio::time::timeout(
         Duration::from_secs(30),
         send_file(&addr, &source, &sender, options),
@@ -60,6 +61,7 @@ async fn transfers_one_file_over_mutual_tls() {
         .expect("receive");
 
     assert_eq!(sent.bytes, data.len() as u64);
+    assert_eq!(sent.streams, 4);
     assert_eq!(received.bytes, data.len() as u64);
     assert_eq!(sent.digest, received.digest);
     assert_eq!(sent.peer_fingerprint, receiver_fp);
@@ -97,6 +99,7 @@ async fn transfers_an_empty_file() {
     let received = server.await.expect("join").expect("receive");
 
     assert_eq!(sent.bytes, 0);
+    assert_eq!(sent.streams, 0);
     assert_eq!(received.bytes, 0);
     assert_eq!(std::fs::read(&received.path).expect("read file"), b"");
 }

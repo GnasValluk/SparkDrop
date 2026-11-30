@@ -21,14 +21,16 @@
 |---|---|---|---|---|
 | 1 | 10 s | — | — | — |
 
-## Kiểm thử chức năng M1 (loopback, không phải benchmark LAN)
+## Kiểm thử chức năng M1–M2 (loopback, không phải benchmark LAN)
 
 | Ngày | Build | Dữ liệu | Kết quả | Hash |
 |---|---|---|---|---|
-| 2026-11-30 | debug (`cargo build`) | 1 GiB một file, loopback | 253 MB/s, 4,24 s | SHA-256 khớp |
+| 2026-11-30 | debug (`cargo build`) | 1 GiB một file, loopback, 1 luồng (M1) | 253 MB/s, 4,24 s | SHA-256 khớp |
+| 2026-11-30 | debug (`cargo build`) | 1 GiB một file, loopback, `--streams 4` (M2) | 515 MB/s, 2,09 s | SHA-256 khớp |
+| 2026-11-30 | debug (`cargo build`) | 4 GiB một file, loopback, luồng thích ứng (M2) | 420 MB/s, 10,2 s, 4 luồng | SHA-256 khớp |
 
-> Số trên chỉ xác nhận pipeline TLS + chunk + ghi đĩa hoạt động; chưa dùng để
-> tính KPI. Benchmark LAN thật sẽ chạy bằng bản release giữa hai máy.
+> Số trên chỉ xác nhận pipeline TLS + đa luồng + chunk + ghi đĩa hoạt động; chưa
+> dùng để tính KPI. Benchmark LAN thật sẽ chạy bằng bản release giữa hai máy.
 
 ## KPI
 
@@ -68,5 +70,6 @@
 
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
+| 2026-11-30 | M2 | N kết nối dữ liệu + adaptive streams | Loopback 1 GiB 4 luồng: hash khớp, 515 MB/s (debug) |
 | 2026-11-30 | M1 | TLS mutual + CLI send/receive | Loopback 1 GiB: hash khớp, 253 MB/s (debug) |
 | — | M0 | Khung dự án | Chưa đo |

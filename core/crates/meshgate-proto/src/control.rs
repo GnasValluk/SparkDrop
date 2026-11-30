@@ -22,8 +22,9 @@ pub const CAP_ADAPTIVE_THREADS: u32 = 0x0008;
 /// Capability: QR-assisted pairing.
 pub const CAP_QR_PAIRING: u32 = 0x0010;
 
-/// Capabilities implemented by this build.
-pub const CAPABILITIES: u32 = CAP_RESUME | CAP_ADAPTIVE_THREADS;
+/// Capabilities implemented by this build. Resume lands in M4; do not
+/// advertise it until the state machine exists.
+pub const CAPABILITIES: u32 = CAP_ADAPTIVE_THREADS;
 
 /// Device form factor advertised in [`Hello`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,7 +53,7 @@ pub struct Hello {
     pub device_id: [u8; 16],
 }
 
-/// Offer summary. For v1/M1 the session carries exactly one file, so the
+/// Offer summary. For v2/M2 the session carries exactly one file, so the
 /// summary also names it; M3 replaces this with paged manifests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
@@ -65,6 +66,10 @@ pub struct Offer {
     pub rel_path: String,
     /// Unix mtime in seconds, or `0` when unknown.
     pub mtime: i64,
+    /// Bytes per chunk. Chunks are contiguous and equal-sized except the last.
+    pub chunk_size: u32,
+    /// Number of chunks; `0` for an empty file.
+    pub chunk_count: u64,
 }
 
 /// Conflict policy requested by the receiver.
@@ -98,6 +103,16 @@ pub struct FileDone {
 pub struct SessionDone {
     pub files: u64,
     pub bytes: u64,
+}
+
+/// One acknowledged chunk (`CHUNK_ACK`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChunkAckEntry {
+    pub file_id: u32,
+    /// Byte offset of the chunk inside the file.
+    pub offset: u64,
+    /// Number of data bytes in the chunk (the hash is not counted).
+    pub len: u32,
 }
 
 /// Receiver summary (`SESSION_RESULT`).
@@ -150,18 +165,43 @@ impl std::fmt::Display for ErrorCode {
 pub enum ControlMessage {
     Hello(Hello),
     HelloAck(Hello),
+    /// First message on a data connection: proves the sender saw `ACCEPT`.
+    DataHello {
+        session_token: [u8; 32],
+    },
+    DataReady,
     Offer(Offer),
     Accept(Accept),
-    Reject { code: ErrorCode, message: String },
+    Reject {
+        code: ErrorCode,
+        message: String,
+    },
     FileDone(FileDone),
+    /// Coalesced acknowledgements for chunks written by the receiver.
+    ChunkAck {
+        acks: Vec<ChunkAckEntry>,
+    },
     SessionDone(SessionDone),
     SessionResult(SessionResult),
-    Pause { session_id: String },
-    Resume { session_id: String },
-    Cancel { reason: String },
-    Error { code: ErrorCode, message: String },
-    Ping { nonce: u64 },
-    Pong { nonce: u64 },
+    Pause {
+        session_id: String,
+    },
+    Resume {
+        session_id: String,
+    },
+    Cancel {
+        reason: String,
+    },
+    Error {
+        code: ErrorCode,
+        message: String,
+    },
+    Ping {
+        nonce: u64,
+    },
+    Pong {
+        nonce: u64,
+    },
 }
 
 impl ControlMessage {
@@ -169,9 +209,12 @@ impl ControlMessage {
     #[must_use]
     pub const fn frame_type(&self) -> FrameType {
         match self {
-            Self::Hello(_) | Self::HelloAck(_) => FrameType::Hello,
+            Self::Hello(_) | Self::HelloAck(_) | Self::DataHello { .. } | Self::DataReady => {
+                FrameType::Hello
+            }
             Self::Offer(_) | Self::Accept(_) | Self::Reject { .. } => FrameType::Offer,
             Self::FileDone(_) => FrameType::FileDone,
+            Self::ChunkAck { .. } => FrameType::ChunkAck,
             Self::SessionDone(_) | Self::SessionResult(_) => FrameType::SessionDone,
             Self::Pause { .. } | Self::Resume { .. } => FrameType::Pause,
             Self::Cancel { .. } => FrameType::Cancel,
@@ -219,6 +262,10 @@ mod tests {
         vec![
             ControlMessage::Hello(hello("laptop")),
             ControlMessage::HelloAck(hello("phone")),
+            ControlMessage::DataHello {
+                session_token: [3; 32],
+            },
+            ControlMessage::DataReady,
             ControlMessage::Offer(Offer {
                 session_name: "photos".into(),
                 scanning: false,
@@ -226,6 +273,8 @@ mod tests {
                 estimated_items: 1,
                 rel_path: "photo.jpg".into(),
                 mtime: 1_700_000_000,
+                chunk_size: 4,
+                chunk_count: 11,
             }),
             ControlMessage::Accept(Accept {
                 session_token: [7; 32],
@@ -239,6 +288,13 @@ mod tests {
                 file_id: 1,
                 digest: [9; 32],
             }),
+            ControlMessage::ChunkAck {
+                acks: vec![ChunkAckEntry {
+                    file_id: 1,
+                    offset: 0,
+                    len: 4,
+                }],
+            },
             ControlMessage::SessionDone(SessionDone {
                 files: 1,
                 bytes: 42,

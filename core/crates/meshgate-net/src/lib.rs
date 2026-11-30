@@ -1,8 +1,9 @@
-//! Networking primitives: addresses, mutual TLS, framing and the M1 session.
+//! Networking primitives: addresses, mutual TLS, framing and the transfer
+//! session.
 //!
-//! Discovery and multi-connection scheduling land in M2/M5. The types here are
-//! shared by the CLI today and by the FFI facade later, so the address model
-//! stays free of UI concerns.
+//! Discovery and trust-store integration land in M5. The types here are shared
+//! by the CLI today and by the FFI facade later, so the address model stays free
+//! of UI concerns.
 
 pub mod framed;
 pub mod session;
@@ -14,8 +15,9 @@ use meshgate_proto::ErrorCode;
 use thiserror::Error;
 
 pub use session::{
-    ConfirmFn, DEFAULT_MAX_BYTES, FILE_ID, FLAG_LAST, Progress, ReceiveOptions, ReceiveReport,
-    SendOptions, SendReport, parse_peer, receive_once, send_file,
+    ConfirmFn, DEFAULT_MAX_BYTES, FILE_ID, FLAG_LAST, MAX_STREAMS_DESKTOP, MAX_STREAMS_MOBILE,
+    Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport, parse_peer, receive_once,
+    send_file,
 };
 pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerprint};
 

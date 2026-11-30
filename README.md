@@ -9,8 +9,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 
 ## Tình trạng
 
-**Giai đoạn:** M1 — truyền một file, một luồng.
-Đã có mutual TLS 1.3, ghim fingerprint, CLI `send`/`receive`, hash BLAKE3 theo chunk và test loopback. Đa luồng, resume, discovery và cầu nối Flutter lần lượt vào theo [`plan.md`](plan.md).
+**Giai đoạn:** M2 — đa luồng, chunk, ACK và backpressure.
+Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight và số luồng thích ứng. Manifest, resume, discovery và cầu nối Flutter lần lượt vào theo [`plan.md`](plan.md).
 
 | Hạng mục | Trạng thái |
 |---|---|
@@ -19,9 +19,10 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 | TLS 1.3 mutual + fingerprint pinning | ✅ |
 | `meshgate nettest` (TCP thô) | ✅ |
 | CLI `send` / `receive` một file + BLAKE3 | ✅ |
-| Engine: chunk sizing, hash, path policy | ✅ |
+| N kết nối dữ liệu + `session_token` + CHUNK_ACK | ✅ M2 |
+| Engine: chunk layout, in-flight, luồng thích ứng, path policy | ✅ M2 |
 | Flutter shell + theme + logo động | ✅ |
-| Đa luồng, manifest, batch, resume | ⏳ M2–M4 |
+| Manifest, batch, resume | ⏳ M3–M4 |
 | mDNS, pairing, trust store, FFI | ⏳ M5–M6 |
 | Android/iOS build | ⏳ M7–M8 |
 
@@ -127,9 +128,9 @@ cargo run -p meshgate-cli -- nettest --client 192.168.1.20:47200 --seconds 10
 
 Ghi kết quả vào [`docs/benchmarks.md`](docs/benchmarks.md). Mọi KPI phần trăm đều tính trên phép đo này.
 
-### Truyền một file (M1)
+### Truyền một file (M2)
 
-Máy nhận in ra fingerprint rồi chờ một kết nối:
+Máy nhận in ra fingerprint rồi chờ kết nối control và các kết nối dữ liệu:
 
 ```bash
 cargo run -p meshgate-cli -- receive --out ./received --identity ./recv-id.bin
@@ -139,11 +140,13 @@ Máy gửi dùng đúng fingerprint đó để ghim chứng chỉ:
 
 ```bash
 cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./file.bin \
-  --fingerprint <64-hex> --identity ./send-id.bin
+  --fingerprint <64-hex> --identity ./send-id.bin --streams 4
 ```
 
 - Bắt buộc ghim fingerprint; `--insecure` chỉ dành cho lab hoặc lần kết nối đầu.
-- M1 nhận đúng **một file** mỗi phiên, chưa có resume/đa luồng (M2–M4).
+- `--streams` cố định số kết nối dữ liệu; bỏ trống thì bắt đầu 2 và tự thêm tới
+  8 luồng (desktop) / 4 (mobile) khi throughput tăng ≥ 10%.
+- M2 nhận đúng **một file** mỗi phiên; resume và manifest theo trang ở M3–M4.
 - Identity được lưu tại `%APPDATA%\Meshgate\identity.bin` (Windows),
   `~/Library/Application Support/Meshgate/identity.bin` (macOS) hoặc
   `~/.local/share/meshgate/identity.bin` (Linux). M5 sẽ chuyển khóa vào key store hệ điều hành.
