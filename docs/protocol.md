@@ -1,8 +1,9 @@
-# Meshgate Protocol — v2 (draft)
+# Meshgate Protocol — v3 (draft)
 
-> Trạng thái: **draft**, phần control, đa kết nối dữ liệu và một file đã chạy ở
-> M2. Mã nguồn thực thi: `core/crates/meshgate-proto`. Mọi thay đổi phá tương
-> thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability flag.
+> Trạng thái: **draft**, phần control, đa kết nối dữ liệu, manifest theo trang
+> và batch đã chạy ở M3. Mã nguồn thực thi: `core/crates/meshgate-proto`. Mọi
+> thay đổi phá tương thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability
+> flag.
 
 ## 0. Trạng thái triển khai
 
@@ -16,14 +17,20 @@
 | Nhiều kết nối dữ liệu, `session_token`, DATA_HELLO/DATA_READY | ✅ M2 |
 | CHUNK_ACK gộp, giới hạn in-flight 2×chunk | ✅ M2 |
 | Hàng đợi chunk dùng chung + số luồng thích ứng | ✅ M2 |
-| Manifest theo trang, batch | ⏳ M3 |
+| Manifest theo trang, batch file nhỏ, thư mục, mtime | ✅ M3 |
 | RESUME_QUERY/RESUME_STATE | ⏳ M4 |
 | PAUSE/RESUME/CANCEL, heartbeat | ⏳ M4 |
 | mDNS/UDP discovery, QR pairing | ⏳ M5 |
 
 M2 tách N kết nối dữ liệu khỏi kết nối control. Mỗi kết nối dữ liệu phải gửi
 đúng `session_token` trong `DATA_HELLO`, và phải dùng cùng chứng chỉ với kết
-nối control. `ACCEPT` chưa chứa `save_path`; bên nhận tự quyết định thư mục.
+nối control. `ACCEPT` không chứa `save_path`; bên nhận tự quyết định thư mục.
+
+M3 gửi `OFFER` chỉ còn phần tóm tắt; danh sách file/thư mục đi sau trong các
+`MANIFEST_PAGE` song song với dữ liệu. File nhỏ hơn 256 KiB được gom vào
+`BATCH`, file lớn hơn dùng `CHUNK`. Bên nhận tạo cây thư mục, xử lý trùng tên
+theo `conflict_policy`, khôi phục `mtime` và kiểm tra dung lượng trống trước
+khi nhận.
 
 ## 1. Tổng quan
 
@@ -39,7 +46,7 @@ Sender                                  Receiver
   │── data[1..N]: TLS connect ──────────▶ │
   │── DATA_HELLO (session_token) ───────▶ │
   │── MANIFEST_PAGE ... ────────────────▶ │  parallel with data
-  │── CHUNK ... ────────────────────────▶ │
+  │── CHUNK / BATCH ... ────────────────▶ │
   │◀─ CHUNK_ACK ... ───────────────────── │
   │── FILE_DONE ────────────────────────▶ │
   │── SESSION_DONE ─────────────────────▶ │
@@ -81,11 +88,11 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 |---|---|---|---|
 | `0x01` | `HELLO` / `HELLO_ACK` | control | `u16 version`, `u32 caps`, device info (xem 3) |
 | `0x02` | `OFFER` / `ACCEPT` / `REJECT` | control | Offer summary / token + policy / error code |
-| `0x03` | `MANIFEST_PAGE` | control | Một trang manifest (zstd) |
+| `0x03` | `MANIFEST_PAGE` | control | Một trang manifest (postcard) |
 | `0x04` | `CHUNK` | data | Dữ liệu + 32 byte BLAKE3 |
 | `0x05` | `BATCH` | data | Nhiều file nhỏ + hash từng file |
 | `0x06` | `CHUNK_ACK` | data | Bitmap/offset đã nhận, gộp |
-| `0x07` | `FILE_DONE` | control | `file_id`, `file_digest` |
+| `0x07` | `FILE_DONE` / `FILES_DONE` | control | `file_id`, `file_digest` / danh sách |
 | `0x08` | `RESUME_QUERY` / `RESUME_STATE` | control | `session_id` / bitmap |
 | `0x09` | `PAUSE` / `RESUME` | control | `session_id` |
 | `0x0A` | `CANCEL` | control | `session_id`, lý do |
@@ -105,8 +112,8 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 ### 3.2 HELLO
 
 ```text
-u16  protocol_version = 1
-u16  min_supported_version = 1
+u16  protocol_version = 3
+u16  min_supported_version = 3
 u32  capabilities          // bitmask
 u8   platform              // 0 windows, 1 macos, 2 android, 3 ios, 4 unknown
 u16  name_len
@@ -115,7 +122,7 @@ u8[32] cert_fingerprint
 u8[16] device_id
 ```
 
-Capabilities v1: `0x0001` batch, `0x0002` zstd, `0x0004` resume, `0x0008` adaptive threads, `0x0010` QR pairing.
+Capabilities v3: `0x0001` batch, `0x0002` zstd, `0x0004` resume, `0x0008` adaptive threads, `0x0010` QR pairing. Bản M3 quảng bá `batch | adaptive threads`; `zstd`, `resume` và `QR` chưa bật.
 
 `HELLO_ACK` cùng cấu trúc, kèm `session_nonce` 16 byte.
 
@@ -128,37 +135,41 @@ u16  name_len
 u8[] session_name
 u8   scanning            // 1 nếu vẫn đang quét
 u64  estimated_bytes     // 0 nếu chưa biết
-u64  estimated_items
-u32  chunk_size          // số byte mỗi chunk, 0 nếu file rỗng
-u64  chunk_count         // 0 nếu file rỗng
+u64  estimated_items     // 0 nếu chưa biết
 ```
 
-Người nhận hiển thị hộp thoại ngay khi nhận OFFER; các số liệu cập nhật dần qua manifest.
+Người nhận hiển thị hộp thoại ngay khi nhận OFFER. Các con số chỉ là ước lượng;
+danh sách thật đến sau trong manifest và người nhận áp giới hạn tăng dần.
 
 ### 4.2 ACCEPT
 
 ```text
 u8[32] session_token
 u8     conflict_policy   // 0 ask, 1 skip, 2 overwrite, 3 rename, 4 skip-identical
-u16    path_len
-u8[]   save_path_utf8    // chỉ là gợi ý; bên nhận quyết định cuối cùng
 ```
+
+Mặc định của CLI/`ReceiveOptions` là `rename`; `--overwrite` và `--skip` đổi
+chính sách. `skip-identical` so kích thước và digest sau khi nhận.
 
 ### 4.3 Manifest page
 
-Mỗi trang tối đa 10.000 mục, nén zstd, `file_id` tăng dần trong phiên.
+Mỗi trang tối đa **1.000 mục** (`MAX_MANIFEST_PAGE`), mã hóa postcard, các
+trang gửi lần lượt; `last = true` đánh dấu trang cuối. `file_id` tăng dần theo
+đúng thứ tự manifest, bắt đầu từ 1.
 
 | Field | Type | Ghi chú |
 |---|---|---|
-| `file_id` | u32 | Bắt đầu từ 1 |
-| `rel_path` | u32 len + UTF-8 | NFC, `/`, không bắt đầu bằng `/` |
+| `file_id` | u32 | Bắt đầu từ 1, cấp tuần tự trong manifest |
+| `rel_path` | String | NFC, `/`, không bắt đầu bằng `/` |
 | `kind` | u8 | 0 file, 1 dir |
-| `size` | u64 | Byte |
-| `mtime` | i64 | Giây Unix |
-| `chunk_size` | u32 | 0 nếu thuộc batch |
+| `size` | u64 | Byte; 0 với thư mục |
+| `mtime` | i64 | Giây Unix, 0 nếu không biết |
+| `chunk_size` | u32 | 0 với thư mục, file rỗng và file thuộc batch |
 | `batch_id` | u32 | 0 nếu không thuộc batch |
 
-Giới hạn bên nhận: 5.000.000 mục/phiên, path ≤ 1.024 byte, độ sâu ≤ 64, tổng dung lượng khai báo ≤ dung lượng trống.
+Giới hạn bên nhận: 5.000.000 mục/phiên (`MAX_MANIFEST_ITEMS`), path ≤ 1.024
+byte, độ sâu ≤ 64, path không trùng, và tổng dung lượng khai báo ≤ dung lượng
+trống (trừ hao 64 MiB) hoặc `max_bytes` của phiên.
 
 ## 5. Chunk, batch, ACK
 
@@ -168,9 +179,11 @@ Giới hạn bên nhận: 5.000.000 mục/phiên, path ≤ 1.024 byte, độ sâ
 |---|---|---|
 | File ≥ 64 MiB | 4 MiB | 2 MiB |
 | File < 64 MiB | 1 chunk = kích thước file | như desktop |
-| File < 256 KiB | batch (≤ 8 MiB/batch) | như desktop |
+| File < 256 KiB | batch (≤ 4 MiB/batch, ≤ 4.096 file) | như desktop |
 
-Quy tắc nằm trong `meshgate-engine::chunk_size_for`.
+Quy tắc nằm trong `meshgate-engine::chunk_size_for` (`BATCH_THRESHOLD`,
+`LARGE_FILE_THRESHOLD`). File rỗng vẫn nằm trong manifest và được gửi bằng
+batch; digest của file rỗng là BLAKE3 của chuỗi rỗng.
 
 ### 5.2 CHUNK
 
@@ -181,7 +194,8 @@ u8[32] blake3(data)
 
 - `offset` = byte offset; `file_id` bắt buộc.
 - Bên nhận kiểm tra hash trước khi ghi; sai → không ACK, yêu cầu gửi lại.
-- Bên gửi giữ tối đa `2 × chunk_size` in-flight mỗi kết nối.
+- Bên gửi giữ tối đa `2 × chunk_size` in-flight mỗi kết nối. Với file thuộc
+  batch, cửa sổ là `2 × MAX_BATCH_BYTES` để một batch 4 MiB vừa một lượt.
 
 ### 5.3 CHUNK_ACK
 
@@ -201,16 +215,28 @@ Bitmap resume dùng offset chunk index thay vì byte offset.
 ### 5.4 BATCH
 
 ```text
-u32 entry_count
-{ u32 file_id, u32 size, u8[32] hash } × entry_count
-u8[] concatenated_contents
+u32 entry_count                    // ≤ 4.096
+{ u32 file_id, u32 len, u8[32] hash } × entry_count
+u8[] concatenated_contents         // ≤ 4 MiB, tổng len khớp
 ```
 
-Một ACK cho cả batch. Không chờ xác nhận từng file nhỏ.
+`hash` là BLAKE3 của nội dung từng file. Bên nhận kiểm tra toàn bộ header và
+độ dài trước khi cắt payload, xác minh từng file, rồi ghi và gửi một ACK cho
+cả batch. File nhỏ được ghi trực tiếp vào đích (không fsync từng file); digest
+được đối chiếu qua `FILES_DONE`. ACK của batch dùng `file_id` + `offset 0` +
+`len` của từng file để bên gửi hoàn tất.
 
 ### 5.5 Toàn vẹn file
 
-`file_digest = BLAKE3( concat(chunk_hash[0..n]) )`, gửi trong `FILE_DONE`. Bên nhận tự tính và so sánh; sai → `HASH_MISMATCH`, giữ file tạm để điều tra.
+`file_digest = BLAKE3( concat(chunk_hash[0..n]) )`, gửi trong `FILE_DONE`. Với
+file thuộc batch, digest là BLAKE3 của dữ liệu file; bên gửi gom tất cả
+`FileDone` của một batch vào `FILES_DONE` để tránh một frame control cho mỗi
+file nhỏ. Bên nhận tự tính và so sánh; sai → `HASH_MISMATCH`, giữ file tạm để
+điều tra.
+
+Ngoài ra mỗi phiên có **session digest** = BLAKE3 nối tiếp digest của mọi file
+theo đúng thứ tự manifest (bỏ qua thư mục). `SESSION_DONE` và `SESSION_RESULT`
+mang cùng giá trị này; lệch → phiên thất bại.
 
 ## 6. Resume
 
@@ -229,7 +255,12 @@ Idle → Offered → Accepted → Transferring ⇄ Paused → Verifying → Comp
 ```
 
 - `PAUSE` / `RESUME` / `CANCEL` hợp lệ ở mọi trạng thái active; idempotent.
-- `SESSION_DONE` (sender) → `SESSION_RESULT` (receiver) gồm số file, byte, thời gian, lỗi.
+- `SESSION_DONE` (sender) → `SESSION_RESULT` (receiver) gồm số file, byte,
+  số file/byte bị bỏ qua, session digest và thời gian.
+- Chính sách trùng tên: `rename` (mặc định) tạo `name (1).ext`, `name (2).ext`;
+  `skip` giữ file cũ; `overwrite` thay thế; `skip-identical` so digest.
+- Thư mục được tạo trước, `mtime` thư mục khôi phục sau cùng (sau khi file
+  bên trong đã ghi xong).
 - Mã lỗi:
 
 | Code | Tên | Gợi ý UI |

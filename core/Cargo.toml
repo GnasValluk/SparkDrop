@@ -54,6 +54,8 @@ rcgen = { version = "0.13", default-features = false, features = [
     "ring",
 ] }
 tempfile = "3"
+fs4 = "1"
+filetime = "0.2"
 # Internal crates
 meshgate-proto = { path = "crates/meshgate-proto" }
 meshgate-engine = { path = "crates/meshgate-engine" }

@@ -243,21 +243,62 @@ abstract final class MeshGradients {
   );
 
   static const mark = LinearGradient(
-    begin: Alignment(-0.6, -0.8),
-    end: Alignment(0.8, 0.9),
-    colors: [Color(0xFF4247A8), MeshColors.indigo700, Color(0xFF1E204E)],
+    begin: Alignment(-0.68, -0.77),
+    end: Alignment(0.68, 0.81),
+    colors: [
+      Color(0xFF4A30CC),
+      Color(0xFF3B44D2),
+      Color(0xFF2A66D8),
+      Color(0xFF1E88D8),
+      Color(0xFF23C7C7),
+      MeshColors.teal400,
+    ],
+    stops: [0, 0.24, 0.48, 0.7, 0.87, 1],
   );
 
   static const markDark = LinearGradient(
-    begin: Alignment(-0.6, -0.8),
-    end: Alignment(0.8, 0.9),
-    colors: [Color(0xFF5056C4), Color(0xFF2E3180), Color(0xFF1B1D49)],
+    begin: Alignment(-0.68, -0.77),
+    end: Alignment(0.68, 0.81),
+    colors: [
+      Color(0xFF5537DA),
+      Color(0xFF3B44D2),
+      Color(0xFF2A66D8),
+      Color(0xFF1E88D8),
+      Color(0xFF23C7C7),
+      MeshColors.teal400,
+    ],
+    stops: [0, 0.24, 0.48, 0.7, 0.87, 1],
   );
 
   static const mesh = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF7CF6E2), MeshColors.teal400, Color(0xFF25C7AF)],
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFD8FFF8), Color(0xFFA6FAEC), Color(0xFF6FEDDA)],
+    stops: [0, 0.45, 1],
+  );
+
+  static const node = RadialGradient(
+    center: Alignment(-0.28, -0.4),
+    radius: 0.78,
+    colors: [
+      Color(0xFFF4FFFD),
+      Color(0xFFC6FCF2),
+      Color(0xFF8CF6E5),
+      Color(0xFF5CE5D0),
+    ],
+    stops: [0, 0.38, 0.78, 1],
+  );
+
+  static const core = RadialGradient(
+    center: Alignment(-0.2, -0.4),
+    radius: 0.82,
+    colors: [
+      Colors.white,
+      Color(0xFFF4FFFC),
+      Color(0xFFE2FCF6),
+      Color(0xFFCFF8EF),
+    ],
+    stops: [0, 0.4, 0.78, 1],
   );
 
   static RadialGradient glowRadial(Color color) => RadialGradient(

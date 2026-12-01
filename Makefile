@@ -19,6 +19,4 @@ run:
 
 build-branding:
 	node tools/branding/generate.mjs
-	magick -background none assets/branding/logo-mark.svg -resize 512x512 assets/branding/logo-mark.png
-	magick -background none assets/branding/app-icon.svg -resize 1024x1024 assets/branding/app-icon-1024.png
-	magick -background none assets/branding/logo-wordmark.svg -resize 1280x360 assets/branding/logo-wordmark.png
+	node tools/branding/rasterize.mjs

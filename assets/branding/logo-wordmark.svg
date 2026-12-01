@@ -1,46 +1,137 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="Meshgate">
-  <g transform="translate(36 36) scale(0.5625)">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-label="Meshgate">  <g transform="translate(40 56) scale(0.46)">
   <defs>
-    <linearGradient id="hex" x1="96" y1="72" x2="424" y2="456" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4247A8" />
-      <stop offset="0.55" stop-color="#2B2D6E" />
-      <stop offset="1" stop-color="#1E204E" />
+    <linearGradient id="wm-tile" x1="82" y1="58" x2="430" y2="462" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4A30CC" />
+      <stop offset="0.24" stop-color="#3B44D2" />
+      <stop offset="0.48" stop-color="#2A66D8" />
+      <stop offset="0.7" stop-color="#1E88D8" />
+      <stop offset="0.87" stop-color="#23C7C7" />
+      <stop offset="1" stop-color="#35E0C5" />
     </linearGradient>
-    <linearGradient id="sheen" x1="256" y1="60" x2="256" y2="300" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16" />
+    <radialGradient id="wm-violetGlow" cx="0.18" cy="0.06" r="0.78">
+      <stop offset="0" stop-color="#8163FF" stop-opacity="0.38" />
+      <stop offset="0.55" stop-color="#7A5BFF" stop-opacity="0.1" />
+      <stop offset="1" stop-color="#7A5BFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="wm-mintGlow" cx="0.84" cy="0.9" r="0.72">
+      <stop offset="0" stop-color="#68F6D8" stop-opacity="0.58" />
+      <stop offset="0.6" stop-color="#4FEDD0" stop-opacity="0.12" />
+      <stop offset="1" stop-color="#4FEDD0" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="wm-sheen" x1="256" y1="48" x2="256" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.2" />
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.04" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
-    <linearGradient id="mesh" x1="148" y1="148" x2="364" y2="364" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#7CF6E2" />
-      <stop offset="0.5" stop-color="#35E0C5" />
-      <stop offset="1" stop-color="#25C7AF" />
+    <linearGradient id="wm-shade" x1="256" y1="340" x2="256" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2A2380" stop-opacity="0" />
+      <stop offset="1" stop-color="#2A2380" stop-opacity="0.22" />
     </linearGradient>
-    <radialGradient id="glow" cx="256" cy="256" r="150" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#35E0C5" stop-opacity="0.35" />
-      <stop offset="1" stop-color="#35E0C5" stop-opacity="0" />
+    <linearGradient id="wm-rim" x1="120" y1="70" x2="400" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.52" />
+      <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.06" />
+    </linearGradient>
+    <radialGradient id="wm-glyphHalo" cx="0.5" cy="0.5" r="0.46">
+      <stop offset="0" stop-color="#9BFFED" stop-opacity="0.16" />
+      <stop offset="1" stop-color="#9BFFED" stop-opacity="0" />
     </radialGradient>
-    <clipPath id="clip"><path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" /></clipPath>
+    <linearGradient id="wm-line" x1="256" y1="154" x2="256" y2="358" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D8FFF8" />
+      <stop offset="0.45" stop-color="#A6FAEC" />
+      <stop offset="1" stop-color="#6FEDDA" />
+    </linearGradient>
+    <linearGradient id="wm-lineLight" x1="180" y1="150" x2="330" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55" />
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.12" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="wm-node" cx="0.36" cy="0.3" r="0.78">
+      <stop offset="0" stop-color="#F4FFFD" />
+      <stop offset="0.38" stop-color="#C6FCF2" />
+      <stop offset="0.78" stop-color="#8CF6E5" />
+      <stop offset="1" stop-color="#5CE5D0" />
+    </radialGradient>
+    <radialGradient id="wm-core" cx="0.4" cy="0.3" r="0.82">
+      <stop offset="0" stop-color="#FFFFFF" />
+      <stop offset="0.4" stop-color="#F4FFFC" />
+      <stop offset="0.78" stop-color="#E2FCF6" />
+      <stop offset="1" stop-color="#CFF8EF" />
+    </radialGradient>
+    <clipPath id="wm-clip"><path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" /></clipPath>
+
+    <filter id="wm-tileShadow" x="-45%" y="-45%" width="190%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="16" result="b" />
+      <feOffset in="b" dy="12" result="o" />
+      <feComponentTransfer in="o" result="s">
+        <feFuncA type="linear" slope="0.32" />
+      </feComponentTransfer>
+      <feFlood flood-color="#241A6B" />
+      <feComposite in2="s" operator="in" result="shadow" />
+      <feMerge><feMergeNode in="shadow" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+
+    <filter id="wm-glyphShadow" x="-45%" y="-45%" width="190%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b" />
+      <feOffset in="b" dy="8" result="o" />
+      <feComponentTransfer in="o" result="s">
+        <feFuncA type="linear" slope="0.42" />
+      </feComponentTransfer>
+      <feFlood flood-color="#0C1A55" />
+      <feComposite in2="s" operator="in" result="shadow" />
+      <feMerge><feMergeNode in="shadow" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+
+    <filter id="wm-coreShadow" x="-45%" y="-45%" width="190%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="b" />
+      <feOffset in="b" dy="4" result="o" />
+      <feComponentTransfer in="o" result="s">
+        <feFuncA type="linear" slope="0.32" />
+      </feComponentTransfer>
+      <feFlood flood-color="#0C1A55" />
+      <feComposite in2="s" operator="in" result="shadow" />
+      <feMerge><feMergeNode in="shadow" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+
   </defs>
-  <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="url(#glow)" opacity="0.9" />
-  <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="url(#hex)" />
-  <g clip-path="url(#clip)">
-    <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="url(#sheen)" />
+
+  <g filter="url(#wm-tileShadow)">
+    <path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" fill="url(#wm-tile)" />
+    <g clip-path="url(#wm-clip)">
+      <path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" fill="url(#wm-violetGlow)" />
+      <path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" fill="url(#wm-mintGlow)" />
+      <path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" fill="url(#wm-sheen)" />
+      <path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" fill="url(#wm-shade)" />
+      <path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" fill="url(#wm-glyphHalo)" />
+    </g>
   </g>
-
-    <g stroke="url(#mesh)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none">
-      <path d="M256 148 L364 256 L256 364 L148 256 Z" />
-      <path d="M256 256 L256 148 M256 256 L364 256 M256 256 L256 364 M256 256 L148 256" />
+  <path d="M444.33 215Q468 256 444.33 297L385.67 398.6Q362 439.6 314.66 439.6L197.34 439.6Q150 439.6 126.33 398.6L67.67 297Q44 256 67.67 215L126.33 113.4Q150 72.4 197.34 72.4L314.66 72.4Q362 72.4 385.67 113.4Z" fill="none" stroke="url(#wm-rim)" stroke-width="2.6" />
+  <g filter="url(#wm-glyphShadow)">
+    <g stroke="url(#wm-line)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M256 154 L358 256 L256 358 L154 256 Z" />
+      <path d="M256 256 L256 154 M256 256 L358 256 M256 256 L256 358 M256 256 L154 256" />
     </g>
-    <g fill="url(#mesh)">
-      <circle cx="256" cy="148" r="19" />
-      <circle cx="364" cy="256" r="19" />
-      <circle cx="256" cy="364" r="19" />
-      <circle cx="148" cy="256" r="19" />
+    <g stroke="url(#wm-lineLight)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="translate(-1.4 -2.2)">
+      <path d="M256 154 L358 256 L256 358 L154 256 Z" />
+      <path d="M256 256 L256 154 M256 256 L358 256 M256 256 L256 358 M256 256 L154 256" />
     </g>
-    <circle cx="256" cy="256" r="25" fill="#EAFFFB" stroke="url(#mesh)" stroke-width="13" />
-  <path d="M438.14 232Q452 256 438.14 280L367.86 401.74Q354 425.74 326.29 425.74L185.71 425.74Q158 425.74 144.14 401.74L73.86 280Q60 256 73.86 232L144.14 110.26Q158 86.26 185.71 86.26L326.29 86.26Q354 86.26 367.86 110.26Z" fill="none" stroke="#35E0C5" stroke-opacity="0.28" stroke-width="3" />
-
-</g>
-  <text x="366" y="196" font-family="Segoe UI Variable Display, Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="148" font-weight="600" letter-spacing="-5" fill="#2B2D6E">Meshgate</text>
-  <text x="372" y="262" font-family="Segoe UI Variable Text, Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="36" font-weight="500" letter-spacing="1.5" fill="#5B5F95">FAST · PRIVATE · LOCAL</text>
+    <g fill="url(#wm-node)">
+      <circle cx="256" cy="154" r="18" />
+      <circle cx="358" cy="256" r="18" />
+      <circle cx="256" cy="358" r="18" />
+      <circle cx="154" cy="256" r="18" />
+    </g>
+    <g fill="#FFFFFF" opacity="0.34">
+      <circle cx="252" cy="149" r="3.4" />
+      <circle cx="354" cy="251" r="3.4" />
+      <circle cx="252" cy="353" r="3.4" />
+      <circle cx="150" cy="251" r="3.4" />
+    </g>
+  </g>
+  <g filter="url(#wm-coreShadow)">
+    <circle cx="256" cy="256" r="27" fill="url(#wm-core)" />
+  </g>
+  <ellipse cx="245" cy="241" rx="9" ry="6" transform="rotate(-28 245 241)" fill="#FFFFFF" opacity="0.75" /></g>
+  <text x="330" y="202" font-family="Segoe UI Variable Display, Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="142" font-weight="600" letter-spacing="-5" fill="#2B2D6E">Meshgate</text>
+  <text x="336" y="266" font-family="Segoe UI Variable Text, Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="34" font-weight="500" letter-spacing="2.4" fill="#5B5F95">FAST · PRIVATE · LOCAL</text>
 </svg>

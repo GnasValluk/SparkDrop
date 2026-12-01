@@ -131,7 +131,12 @@ class _MeshLogoPainter extends CustomPainter {
   final bool dark;
   final bool showGlow;
 
-  static final Path _hex = _hexPath(256, 256, 196, 48);
+  static final Path _hex = _hexPath(256, 256, 212, 82);
+
+  static const _arm = 102.0;
+  static const _line = 17.0;
+  static const _nodeRadius = 18.0;
+  static const _coreRadius = 27.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -155,102 +160,236 @@ class _MeshLogoPainter extends CustomPainter {
       canvas.drawCircle(const Offset(256, 256), 230, glowPaint);
     }
 
-    // Hexagon body with a soft top-light sheen.
+    // Soft ambient shadow beneath the tile.
+    canvas.save();
+    canvas.translate(0, 12);
+    canvas.drawPath(
+      _hex,
+      Paint()
+        ..color = const Color(0xFF241A6B).withValues(alpha: 0.32 * hexAlpha)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
+    );
+    canvas.restore();
+
+    // Tile: brand spectrum with glows, sheen and a bottom shade.
+    const tileRect = Rect.fromLTWH(0, 0, 512, 512);
     canvas.saveLayer(
-      const Rect.fromLTWH(0, 0, 512, 512),
+      tileRect,
       Paint()..color = Colors.white.withValues(alpha: hexAlpha),
     );
-    final body = Paint()
-      ..shader = (dark ? MeshGradients.markDark : MeshGradients.mark)
-          .createShader(const Rect.fromLTWH(0, 0, 512, 512));
-    canvas.drawPath(_hex, body);
+    canvas.drawPath(
+      _hex,
+      Paint()
+        ..shader = (dark ? MeshGradients.markDark : MeshGradients.mark)
+            .createShader(tileRect),
+    );
 
     canvas.save();
     canvas.clipPath(_hex);
-    final sheen = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0x29FFFFFF), Color(0x00FFFFFF)],
-      ).createShader(const Rect.fromLTWH(0, 60, 512, 260));
-    canvas.drawRect(const Rect.fromLTWH(0, 0, 512, 330), sheen);
+    canvas.drawRect(
+      tileRect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.64, -0.88),
+          radius: 0.78,
+          colors: [
+            const Color(0xFF8163FF).withValues(alpha: dark ? 0.55 : 0.38),
+            const Color(0xFF7A5BFF).withValues(alpha: 0.1),
+            const Color(0xFF7A5BFF).withValues(alpha: 0),
+          ],
+          stops: const [0, 0.55, 1],
+        ).createShader(tileRect),
+    );
+    canvas.drawRect(
+      tileRect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0.68, 0.8),
+          radius: 0.72,
+          colors: [
+            const Color(0xFF68F6D8).withValues(alpha: dark ? 0.7 : 0.58),
+            const Color(0xFF4FEDD0).withValues(alpha: 0.12),
+            const Color(0xFF4FEDD0).withValues(alpha: 0),
+          ],
+          stops: const [0, 0.6, 1],
+        ).createShader(tileRect),
+    );
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 48, 512, 252),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0x33FFFFFF),
+            Color(0x0AFFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: [0, 0.55, 1],
+        ).createShader(const Rect.fromLTWH(0, 48, 512, 252)),
+    );
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 340, 512, 130),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x002A2380), Color(0x382A2380)],
+        ).createShader(const Rect.fromLTWH(0, 340, 512, 130)),
+    );
     canvas.restore();
     canvas.restore();
 
-    // Mesh: diamond ring + spokes.
-    final meshPaint = Paint()
+    // Mesh: diamond ring + spokes, with a soft drop shadow.
+    final meshRect = Rect.fromLTWH(0, 256 - _arm, 512, _arm * 2);
+    final linePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 15
+      ..strokeWidth = _line
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..shader = MeshGradients.mesh.createShader(
-        const Rect.fromLTWH(148, 148, 216, 216),
-      );
-
-    canvas.saveLayer(
-      const Rect.fromLTWH(0, 0, 512, 512),
-      Paint()..color = Colors.white.withValues(alpha: meshAlpha),
-    );
+      ..shader = MeshGradients.mesh.createShader(meshRect);
 
     final ring = Path()
-      ..moveTo(256, 148)
-      ..lineTo(364, 256)
-      ..lineTo(256, 364)
-      ..lineTo(148, 256)
+      ..moveTo(256, 256 - _arm)
+      ..lineTo(256 + _arm, 256)
+      ..lineTo(256, 256 + _arm)
+      ..lineTo(256 - _arm, 256)
       ..close();
-    canvas.drawPath(ring, meshPaint);
 
     final spokes = Path()
       ..moveTo(256, 256)
-      ..lineTo(256, 148)
+      ..lineTo(256, 256 - _arm)
       ..moveTo(256, 256)
-      ..lineTo(364, 256)
+      ..lineTo(256 + _arm, 256)
       ..moveTo(256, 256)
-      ..lineTo(256, 364)
+      ..lineTo(256, 256 + _arm)
       ..moveTo(256, 256)
-      ..lineTo(148, 256);
-    canvas.drawPath(spokes, meshPaint);
+      ..lineTo(256 - _arm, 256);
 
-    final nodePaint = Paint()..color = MeshColors.teal400;
-    for (final node in const [
-      Offset(256, 148),
-      Offset(364, 256),
-      Offset(256, 364),
-      Offset(148, 256),
-    ]) {
-      canvas.drawCircle(node, 19 * nodeScale, nodePaint);
+    final nodes = <Offset>[
+      Offset(256, 256 - _arm),
+      Offset(256 + _arm, 256),
+      Offset(256, 256 + _arm),
+      Offset(256 - _arm, 256),
+    ];
+
+    canvas.saveLayer(
+      tileRect,
+      Paint()..color = Colors.white.withValues(alpha: meshAlpha),
+    );
+
+    canvas.save();
+    canvas.translate(0, 8);
+    final shadowPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _line
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = const Color(0xFF0C1A55).withValues(alpha: 0.42)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
+    canvas.drawPath(ring, shadowPaint);
+    canvas.drawPath(spokes, shadowPaint);
+    canvas.restore();
+
+    canvas.drawPath(ring, linePaint);
+    canvas.drawPath(spokes, linePaint);
+
+    // Top-left specular highlight along the connectors.
+    canvas.save();
+    canvas.translate(-1.4, -2.2);
+    final highlightPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0x8CFFFFFF),
+          Color(0x1FFFFFFF),
+          Color(0x00FFFFFF),
+        ],
+        stops: [0, 0.5, 1],
+      ).createShader(const Rect.fromLTWH(180, 150, 150, 210));
+    canvas.drawPath(ring, highlightPaint);
+    canvas.drawPath(spokes, highlightPaint);
+    canvas.restore();
+
+    for (final node in nodes) {
+      canvas.drawCircle(
+        node,
+        _nodeRadius * nodeScale,
+        Paint()
+          ..shader = MeshGradients.node.createShader(
+            Rect.fromCircle(center: node, radius: _nodeRadius),
+          ),
+      );
     }
 
-    final centreHalo = Paint()
-      ..color = MeshColors.teal400.withValues(alpha: 0.22 * nodeScale)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
-    canvas.drawCircle(const Offset(256, 256), 38 * nodeScale, centreHalo);
-
-    canvas.drawCircle(
-      const Offset(256, 256),
-      25 * nodeScale,
-      Paint()..color = const Color(0xFFEAFFFB),
-    );
-    canvas.drawCircle(
-      const Offset(256, 256),
-      25 * nodeScale,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 13 * nodeScale
-        ..color = MeshColors.teal400,
-    );
+    if (nodeScale > 0.35) {
+      final glint = Paint()
+        ..color = Colors.white.withValues(alpha: 0.34 * nodeScale);
+      for (final node in nodes) {
+        canvas.drawCircle(node.translate(-4, -5), 3.4 * nodeScale, glint);
+      }
+    }
 
     canvas.restore();
 
-    // Hairline edge keeps the mark crisp on dark surfaces.
+    // Bright core with its own shadow.
+    final core = Offset(256, 256);
+    canvas.save();
+    canvas.translate(0, 4);
+    canvas.drawCircle(
+      core,
+      _coreRadius * nodeScale,
+      Paint()
+        ..color = const Color(0xFF0C1A55).withValues(alpha: 0.32 * nodeScale)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.restore();
+
+    canvas.drawCircle(
+      core,
+      _coreRadius * nodeScale,
+      Paint()
+        ..shader = MeshGradients.core.createShader(
+          Rect.fromCircle(center: core, radius: _coreRadius),
+        ),
+    );
+
+    if (nodeScale > 0.35) {
+      canvas.save();
+      canvas.translate(245, 241);
+      canvas.rotate(-28 * math.pi / 180);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: 18 * nodeScale,
+          height: 12 * nodeScale,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.75 * nodeScale),
+      );
+      canvas.restore();
+    }
+
+    // Hairline rim keeps the tile crisp on any surface.
     canvas.drawPath(
       _hex,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = MeshColors.teal400.withValues(
-          alpha: (dark ? 0.45 : 0.28) * hexAlpha,
-        ),
+        ..strokeWidth = 2.6
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0x85FFFFFF),
+            Color(0x24FFFFFF),
+            Color(0x0FFFFFFF),
+          ],
+          stops: [0, 0.42, 1],
+        ).createShader(tileRect),
     );
 
     canvas.restore();

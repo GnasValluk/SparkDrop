@@ -15,9 +15,9 @@ use meshgate_proto::ErrorCode;
 use thiserror::Error;
 
 pub use session::{
-    ConfirmFn, DEFAULT_MAX_BYTES, FILE_ID, FLAG_LAST, MAX_STREAMS_DESKTOP, MAX_STREAMS_MOBILE,
-    Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport, parse_peer, receive_once,
-    send_file,
+    ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, FLAG_LAST, MAX_STREAMS_DESKTOP,
+    MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport,
+    parse_peer, receive_once, send_file, send_path,
 };
 pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerprint};
 

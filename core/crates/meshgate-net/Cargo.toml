@@ -9,6 +9,9 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+blake3.workspace = true
+filetime.workspace = true
+fs4.workspace = true
 meshgate-engine.workspace = true
 meshgate-proto.workspace = true
 rcgen.workspace = true

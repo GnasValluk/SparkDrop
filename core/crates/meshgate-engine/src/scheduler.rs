@@ -87,13 +87,16 @@ impl ChunkLayout {
     }
 }
 
-/// Per-connection in-flight accounting. Chunks are reserved before they are
-/// read so concurrent workers cannot overshoot the limit.
+/// Key for one frame inside a connection's in-flight window.
+pub type InFlightKey = (u32, u64);
+
+/// Per-connection in-flight accounting. Chunks and batch files are reserved
+/// before they are read so concurrent workers cannot overshoot the limit.
 #[derive(Debug, Clone)]
 pub struct InFlight {
     limit: u64,
     reserved: u64,
-    outstanding: BTreeMap<u64, u32>,
+    outstanding: BTreeMap<InFlightKey, u32>,
 }
 
 impl InFlight {
@@ -127,11 +130,11 @@ impl InFlight {
         self.outstanding.len()
     }
 
-    /// Reserve `len` bytes for the chunk at `offset`. Returns `false` when the
+    /// Reserve `len` bytes for `file_id` at `offset`. Returns `false` when the
     /// limit would be exceeded; the caller waits for an ACK and retries.
-    /// Reserving the same offset twice is idempotent.
-    pub fn try_reserve(&mut self, offset: u64, len: u32) -> bool {
-        if self.outstanding.contains_key(&offset) {
+    /// Reserving the same key twice is idempotent.
+    pub fn try_reserve(&mut self, file_id: u32, offset: u64, len: u32) -> bool {
+        if self.outstanding.contains_key(&(file_id, offset)) {
             return true;
         }
         let len = u64::from(len);
@@ -139,13 +142,13 @@ impl InFlight {
             return false;
         }
         self.reserved += len;
-        self.outstanding.insert(offset, len as u32);
+        self.outstanding.insert((file_id, offset), len as u32);
         true
     }
 
-    /// Release a reserved chunk and return its payload length.
-    pub fn ack(&mut self, offset: u64) -> Option<u32> {
-        let len = self.outstanding.remove(&offset)?;
+    /// Release a reserved frame and return its payload length.
+    pub fn ack(&mut self, file_id: u32, offset: u64) -> Option<u32> {
+        let len = self.outstanding.remove(&(file_id, offset))?;
         self.reserved = self.reserved.saturating_sub(u64::from(len));
         Some(len)
     }
@@ -271,22 +274,31 @@ mod tests {
     #[test]
     fn in_flight_enforces_the_limit() {
         let mut flow = InFlight::new(8);
-        assert!(flow.try_reserve(0, 4));
-        assert!(flow.try_reserve(4, 4));
-        assert!(!flow.try_reserve(8, 1));
+        assert!(flow.try_reserve(1, 0, 4));
+        assert!(flow.try_reserve(1, 4, 4));
+        assert!(!flow.try_reserve(1, 8, 1));
         assert_eq!(flow.reserved(), 8);
-        assert_eq!(flow.ack(0), Some(4));
-        assert!(flow.try_reserve(8, 1));
+        assert_eq!(flow.ack(1, 0), Some(4));
+        assert!(flow.try_reserve(1, 8, 1));
         assert_eq!(flow.reserved(), 5);
+    }
+
+    #[test]
+    fn in_flight_keys_files_separately() {
+        let mut flow = InFlight::new(8);
+        assert!(flow.try_reserve(1, 0, 4));
+        assert!(flow.try_reserve(2, 0, 4));
+        assert_eq!(flow.ack(1, 0), Some(4));
+        assert_eq!(flow.reserved(), 4);
     }
 
     #[test]
     fn in_flight_ack_is_idempotent_for_unknown_offsets() {
         let mut flow = InFlight::new(8);
-        assert_eq!(flow.ack(0), None);
-        assert!(flow.try_reserve(0, 4));
-        assert_eq!(flow.ack(0), Some(4));
-        assert_eq!(flow.ack(0), None);
+        assert_eq!(flow.ack(1, 0), None);
+        assert!(flow.try_reserve(1, 0, 4));
+        assert_eq!(flow.ack(1, 0), Some(4));
+        assert_eq!(flow.ack(1, 0), None);
         assert!(flow.is_empty());
     }
 

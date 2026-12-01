@@ -19,8 +19,20 @@
   nếu throughput không tăng ≥ 10%. CLI có `--streams <n>` để cố định.
 - Engine: chunk sizing, hash, path policy chống traversal và tên Windows không hợp lệ.
 - Engine: `ChunkLayout`, `InFlight`, `AdaptiveStreams` thuần, có unit test.
-- Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng, sai
-  fingerprint, vượt hạn mức, từ chối ghi đè.
+- M3: `OFFER` chỉ còn tóm tắt; manifest theo trang tối đa 1.000 mục, `file_id`
+  tuần tự, hỗ trợ file, thư mục rỗng và giới hạn 5.000.000 mục/phiên.
+- M3: batch file nhỏ hơn 256 KiB (tối đa 4 MiB hoặc 4.096 file/batch) với
+  codec phòng thủ `encode_batch`/`decode_batch`.
+- M3: ghi batch song song trong một tác vụ blocking, ghi trực tiếp vào đích và
+  gộp `FILES_DONE` để tránh một frame control/fsync cho mỗi file nhỏ.
+- M3: truyền cả cây thư mục, tạo thư mục đích, khôi phục `mtime` file/thư mục,
+  kiểm tra dung lượng trống và `max_items` trước khi nhận.
+- M3: chính sách trùng tên `rename` (mặc định), `overwrite`, `skip`,
+  `skip-identical`; CLI có `--overwrite`, `--skip`, `--skip-identical`.
+- M3: session digest BLAKE3 trên toàn bộ digest file theo thứ tự manifest.
+- Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
+  cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
+  tên, sai fingerprint, vượt hạn mức.
 - `meshgate nettest` đo băng thông TCP thô client/server.
 - App Flutter: design tokens, theme sáng/tối, shell responsive, logo động, các màn hình khung.
 - Bộ nhận diện: logo lục giác + mesh, wordmark, app icon; script sinh SVG.
@@ -30,4 +42,4 @@
 
 ### Notes
 
-- UI Flutter vẫn dùng dữ liệu demo; tính năng truyền file mới có ở CLI (M1–M2).
+- UI Flutter vẫn dùng dữ liệu demo; tính năng truyền file mới có ở CLI (M1–M3).

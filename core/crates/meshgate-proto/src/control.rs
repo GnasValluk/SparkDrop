@@ -24,7 +24,14 @@ pub const CAP_QR_PAIRING: u32 = 0x0010;
 
 /// Capabilities implemented by this build. Resume lands in M4; do not
 /// advertise it until the state machine exists.
-pub const CAPABILITIES: u32 = CAP_ADAPTIVE_THREADS;
+pub const CAPABILITIES: u32 = CAP_BATCH | CAP_ADAPTIVE_THREADS;
+
+/// Largest manifest page accepted from a peer. Keeping pages small bounds the
+/// control frame and lets the receiver apply limits incrementally.
+pub const MAX_MANIFEST_PAGE: usize = 1000;
+
+/// Largest number of manifest entries in one session (`plan.md` §4.5).
+pub const MAX_MANIFEST_ITEMS: u64 = 5_000_000;
 
 /// Device form factor advertised in [`Hello`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,23 +60,48 @@ pub struct Hello {
     pub device_id: [u8; 16],
 }
 
-/// Offer summary. For v2/M2 the session carries exactly one file, so the
-/// summary also names it; M3 replaces this with paged manifests.
+/// Offer summary. The file list follows in paged [`ManifestPage`] messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
     pub session_name: String,
-    /// True while the sender is still scanning.
+    /// True while the sender is still scanning a directory.
     pub scanning: bool,
+    /// Best-effort total size; `0` when the sender has not scanned yet.
     pub estimated_bytes: u64,
+    /// Best-effort item count; `0` when the sender has not scanned yet.
     pub estimated_items: u64,
-    /// Path of the single file relative to the receive root.
+}
+
+/// Kind of manifest entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ManifestEntryKind {
+    File,
+    Dir,
+}
+
+/// One file or directory in the session manifest (`plan.md` §4.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManifestEntry {
+    /// Session-wide identifier, assigned in manifest order.
+    pub file_id: u32,
+    /// Normalized path relative to the receive root, using `/`.
     pub rel_path: String,
+    pub kind: ManifestEntryKind,
+    /// File size in bytes; `0` for directories.
+    pub size: u64,
     /// Unix mtime in seconds, or `0` when unknown.
     pub mtime: i64,
-    /// Bytes per chunk. Chunks are contiguous and equal-sized except the last.
+    /// Bytes per chunk; `0` for directories, empty files and batched files.
     pub chunk_size: u32,
-    /// Number of chunks; `0` for an empty file.
-    pub chunk_count: u64,
+    /// Batch this file belongs to, or `0` for a standalone chunked file.
+    pub batch_id: u32,
+}
+
+/// One page of the session manifest. `last` marks the final page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManifestPage {
+    pub entries: Vec<ManifestEntry>,
+    pub last: bool,
 }
 
 /// Conflict policy requested by the receiver.
@@ -101,8 +133,14 @@ pub struct FileDone {
 /// Sender session summary (`SESSION_DONE`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionDone {
+    /// Number of regular files offered.
     pub files: u64,
+    /// Total offered file bytes.
     pub bytes: u64,
+    /// Files the receiver said it would skip.
+    pub skipped_files: u64,
+    /// Bytes belonging to skipped files.
+    pub skipped_bytes: u64,
 }
 
 /// One acknowledged chunk (`CHUNK_ACK`).
@@ -118,8 +156,16 @@ pub struct ChunkAckEntry {
 /// Receiver summary (`SESSION_RESULT`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionResult {
+    /// Number of files written.
     pub files: u64,
+    /// Bytes written.
     pub bytes: u64,
+    /// Files skipped because they already existed.
+    pub skipped_files: u64,
+    /// Bytes belonging to skipped files.
+    pub skipped_bytes: u64,
+    /// BLAKE3 over every file digest in manifest order.
+    pub digest: [u8; 32],
     pub elapsed_ms: u64,
 }
 
@@ -176,6 +222,7 @@ pub enum ControlMessage {
         code: ErrorCode,
         message: String,
     },
+    ManifestPage(ManifestPage),
     FileDone(FileDone),
     /// Coalesced acknowledgements for chunks written by the receiver.
     ChunkAck {
@@ -202,6 +249,11 @@ pub enum ControlMessage {
     Pong {
         nonce: u64,
     },
+    /// Completion proofs for every file in one batch. Appended in v3 to avoid
+    /// one control frame per tiny file.
+    FilesDone {
+        files: Vec<FileDone>,
+    },
 }
 
 impl ControlMessage {
@@ -213,7 +265,8 @@ impl ControlMessage {
                 FrameType::Hello
             }
             Self::Offer(_) | Self::Accept(_) | Self::Reject { .. } => FrameType::Offer,
-            Self::FileDone(_) => FrameType::FileDone,
+            Self::ManifestPage(_) => FrameType::ManifestPage,
+            Self::FileDone(_) | Self::FilesDone { .. } => FrameType::FileDone,
             Self::ChunkAck { .. } => FrameType::ChunkAck,
             Self::SessionDone(_) | Self::SessionResult(_) => FrameType::SessionDone,
             Self::Pause { .. } | Self::Resume { .. } => FrameType::Pause,
@@ -271,10 +324,6 @@ mod tests {
                 scanning: false,
                 estimated_bytes: 42,
                 estimated_items: 1,
-                rel_path: "photo.jpg".into(),
-                mtime: 1_700_000_000,
-                chunk_size: 4,
-                chunk_count: 11,
             }),
             ControlMessage::Accept(Accept {
                 session_token: [7; 32],
@@ -284,6 +333,18 @@ mod tests {
                 code: ErrorCode::REJECTED,
                 message: "no thanks".into(),
             },
+            ControlMessage::ManifestPage(ManifestPage {
+                entries: vec![ManifestEntry {
+                    file_id: 1,
+                    rel_path: "photos/photo.jpg".into(),
+                    kind: ManifestEntryKind::File,
+                    size: 42,
+                    mtime: 1_700_000_000,
+                    chunk_size: 4,
+                    batch_id: 0,
+                }],
+                last: true,
+            }),
             ControlMessage::FileDone(FileDone {
                 file_id: 1,
                 digest: [9; 32],
@@ -298,10 +359,15 @@ mod tests {
             ControlMessage::SessionDone(SessionDone {
                 files: 1,
                 bytes: 42,
+                skipped_files: 0,
+                skipped_bytes: 0,
             }),
             ControlMessage::SessionResult(SessionResult {
                 files: 1,
                 bytes: 42,
+                skipped_files: 0,
+                skipped_bytes: 0,
+                digest: [4; 32],
                 elapsed_ms: 5,
             }),
             ControlMessage::Pause {
@@ -319,6 +385,12 @@ mod tests {
             },
             ControlMessage::Ping { nonce: 1 },
             ControlMessage::Pong { nonce: 1 },
+            ControlMessage::FilesDone {
+                files: vec![FileDone {
+                    file_id: 2,
+                    digest: [5; 32],
+                }],
+            },
         ]
     }
 

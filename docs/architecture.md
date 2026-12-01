@@ -40,12 +40,12 @@
 ### Gửi
 
 ```
-UI chọn file (path/fd)
+UI chọn file/thư mục (path/fd)
   → api::send(peer, items, options)
-    → engine: scan (blocking pool) → manifest pages
-    → scheduler: (file_id, chunk_index) queue
+    → engine: scan (blocking pool) → manifest pages (≤ 1.000 mục/trang)
+    → scheduler: (file_id, chunk_offset) queue; file < 256 KiB vào batch
       → N data connections lấy việc từ hàng đợi chung
-        → đọc đúng chunk_size (M2: 4 MiB desktop / 2 MiB mobile), hash BLAKE3
+        → đọc chunk (4 MiB desktop / 2 MiB mobile) hoặc batch (≤ 4 MiB), hash BLAKE3
           → proto::Frame::encode → TLS write
     → CHUNK_ACK từ receiver → giải phóng in-flight (≤ 2 × chunk_size/kết nối)
   → event stream (10 Hz): progress, file_event, state
@@ -55,11 +55,12 @@ UI chọn file (path/fd)
 
 ```
 TLS read → proto::parse (giới hạn trước khi cấp phát)
-  → verify BLAKE3 chunk
+  → MANIFEST_PAGE: kiểm tra path/giới hạn, tạo thư mục, chọn tên theo conflict policy
+  → verify BLAKE3 chunk hoặc từng file trong batch
     → write_at(offset) trong blocking pool
-      → ACK gộp (2 chunk / 250 ms)
-  → FILE_DONE: so digest, set mtime, rename .part → final
-  → state flush mỗi 1 s / 32 chunk (M4)
+      → ACK gộp (2 chunk / 250 ms; batch ACK theo file)
+  → FILE_DONE: so digest, set mtime, đóng file, rename .part → final
+  → SESSION_DONE: session digest, mtime thư mục, state flush (M4)
 ```
 
 ### Quy tắc luồng

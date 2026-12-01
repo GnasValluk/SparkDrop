@@ -22,8 +22,9 @@ use std::{
 
 use meshgate_net::{
     ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_PORT, Identity, PeerAddr, Progress, ReceiveOptions,
-    ReceiveReport, SendOptions, hex_fingerprint, parse_fingerprint, receive_once, send_file,
+    ReceiveReport, SendOptions, hex_fingerprint, parse_fingerprint, receive_once, send_path,
 };
+use meshgate_proto::ConflictPolicy;
 
 const BUFFER_SIZE: usize = 1024 * 1024;
 const DEFAULT_SECONDS: u64 = 10;
@@ -61,12 +62,14 @@ fn print_help() {
 Usage:
   meshgate nettest --server [--port {DEFAULT_PORT}]
   meshgate nettest --client <host:port> [--seconds {DEFAULT_SECONDS}]
-  meshgate send <host:port> <file> [--fingerprint <hex> | --insecure]
+  meshgate send <host:port> <file-or-dir> [--fingerprint <hex> | --insecure]
   meshgate receive [--port {DEFAULT_PORT}] [--out <dir>] [--yes]
   meshgate --version
 
 nettest measures raw TCP throughput between two machines.
-send/receive move one file over mutual TLS with BLAKE3 verification.
+send/receive move files or directory trees over mutual TLS with BLAKE3
+verification. Existing files are renamed by default; use --overwrite or
+--skip to change that.
 
 Common flags:
   --name <name>         device name shown to the peer
@@ -82,7 +85,7 @@ Use --insecure only for first contact or isolated lab networks.",
 fn print_transfer_help(command: &str) {
     match command {
         "send" => println!(
-            "meshgate send <host:port> <file> [options]
+            "meshgate send <host:port> <file-or-dir> [options]
 
 Options:
   --fingerprint <hex>   receiver certificate fingerprint (required unless --insecure)
@@ -97,12 +100,16 @@ Options:
 Options:
   --port <port>         listen port (default {DEFAULT_PORT})
   --out <dir>           destination directory (default: current directory)
-  --overwrite           replace a file that already exists
+  --overwrite           replace files that already exist
+  --skip                keep existing files and skip incoming copies
+  --skip-identical      skip files whose content already matches
   --yes                 accept offers without prompting
   --max-bytes <bytes>   reject offers above this size (default {DEFAULT_MAX_BYTES})
   --fingerprint <hex>   pin the sender certificate
   --name <name>         device name shown to the sender
-  --identity <path>     identity file to load or create"
+  --identity <path>     identity file to load or create
+
+Existing files are renamed by default (name (1).ext, name (2).ext, ...)."
         ),
     }
 }
@@ -125,7 +132,7 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
     }
 
     let mut address: Option<String> = None;
-    let mut file: Option<String> = None;
+    let mut path: Option<String> = None;
     let mut fingerprint = None;
     let mut insecure = false;
     let mut streams = None;
@@ -151,10 +158,10 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
             value => {
                 if address.is_none() {
                     address = Some(value.to_owned());
-                } else if file.is_none() {
-                    file = Some(value.to_owned());
+                } else if path.is_none() {
+                    path = Some(value.to_owned());
                 } else {
-                    return Err("send accepts exactly one address and one file".into());
+                    return Err("send accepts exactly one address and one file or directory".into());
                 }
             }
         }
@@ -164,9 +171,9 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
     let address = PeerAddr::from_str(
         address
             .as_deref()
-            .ok_or("send needs <host:port> and <file>")?,
+            .ok_or("send needs <host:port> and <file-or-dir>")?,
     )?;
-    let file = PathBuf::from(file.ok_or("send needs <file>")?);
+    let path = PathBuf::from(path.ok_or("send needs <file-or-dir>")?);
     if fingerprint.is_none() && !insecure {
         return Err(
             "receiver fingerprint is required; pass --fingerprint <hex> or --insecure".into(),
@@ -187,19 +194,27 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
         options.expected_fingerprint = fingerprint;
         options.progress = Some(progress);
         options.streams = streams;
-        let result = send_file(&address, &file, &identity, options).await;
+        let result = send_path(&address, &path, &identity, options).await;
         ticker.abort();
         result
     })?;
     eprintln!();
 
     println!(
-        "sent {} in {:.2}s ({}/s) over {} stream(s)",
-        human_bytes(report.bytes),
+        "sent {} file(s), {} in {:.2}s ({}/s) over {} stream(s)",
+        report.files + report.skipped_files,
+        human_bytes(report.bytes + report.skipped_bytes),
         report.elapsed.as_secs_f64(),
-        rate(report.bytes, report.elapsed),
+        rate(report.bytes + report.skipped_bytes, report.elapsed),
         report.streams
     );
+    if report.skipped_files > 0 {
+        println!(
+            "receiver skipped {} file(s), {}",
+            report.skipped_files,
+            human_bytes(report.skipped_bytes)
+        );
+    }
     println!("receiver: {}", hex_fingerprint(report.peer_fingerprint));
     println!("digest: {}", hex_fingerprint(report.digest));
     Ok(())
@@ -213,7 +228,7 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
 
     let mut port = DEFAULT_PORT;
     let mut out_dir = env::current_dir()?;
-    let mut overwrite = false;
+    let mut conflict = ConflictPolicy::Rename;
     let mut auto_yes = false;
     let mut max_bytes = DEFAULT_MAX_BYTES;
     let mut fingerprint = None;
@@ -228,7 +243,9 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
                 port = value.parse()?;
             }
             "--out" => out_dir = PathBuf::from(next_value(args, &mut index, "--out")?),
-            "--overwrite" => overwrite = true,
+            "--overwrite" => conflict = ConflictPolicy::Overwrite,
+            "--skip" => conflict = ConflictPolicy::Skip,
+            "--skip-identical" => conflict = ConflictPolicy::SkipIdentical,
             "--yes" => auto_yes = true,
             "--max-bytes" => {
                 max_bytes = next_value(args, &mut index, "--max-bytes")?.parse()?;
@@ -265,9 +282,13 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
     } else {
         Box::new(|offer| {
             println!();
-            println!("incoming: {}", offer.rel_path);
+            println!("incoming: {}", offer.session_name);
+            if offer.scanning {
+                println!("the sender is still scanning the directory");
+            }
             println!(
-                "size: {} ({} bytes)",
+                "estimated: {} item(s), {} ({} bytes)",
+                offer.estimated_items,
                 human_bytes(offer.estimated_bytes),
                 offer.estimated_bytes
             );
@@ -284,7 +305,7 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
         let ticker = start_progress(Arc::clone(&progress));
         let mut options = ReceiveOptions::auto_accept(device_name, out_dir);
         options.expected_fingerprint = fingerprint;
-        options.overwrite = overwrite;
+        options.conflict = conflict;
         options.max_bytes = max_bytes;
         options.confirm = confirm;
         options.progress = Some(progress);
@@ -295,11 +316,19 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
     eprintln!();
 
     println!(
-        "received {} in {:.2}s ({}/s)",
-        human_bytes(report.bytes),
+        "received {} file(s), {} in {:.2}s ({}/s)",
+        report.files + report.skipped_files,
+        human_bytes(report.bytes + report.skipped_bytes),
         report.elapsed.as_secs_f64(),
-        rate(report.bytes, report.elapsed)
+        rate(report.bytes + report.skipped_bytes, report.elapsed)
     );
+    if report.skipped_files > 0 {
+        println!(
+            "skipped {} file(s), {}",
+            report.skipped_files,
+            human_bytes(report.skipped_bytes)
+        );
+    }
     println!("saved to: {}", report.path.display());
     println!("sender: {}", hex_fingerprint(report.peer_fingerprint));
     println!("digest: {}", hex_fingerprint(report.digest));

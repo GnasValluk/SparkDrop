@@ -1,9 +1,15 @@
-//! End-to-end checks: mutual TLS, fingerprint pinning, multi-stream transfer,
-//! chunk integrity and the on-disk result.
+//! End-to-end checks: mutual TLS, fingerprint pinning, directory manifests,
+//! batching, conflict policy, mtime and chunk integrity.
 
-use std::time::Duration;
+use std::{
+    path::Path,
+    time::{Duration, SystemTime},
+};
 
-use meshgate_net::{Identity, PeerAddr, ReceiveOptions, SendOptions, receive_once, send_file};
+use meshgate_net::{
+    Identity, PeerAddr, ReceiveOptions, SendOptions, receive_once, send_file, send_path,
+};
+use meshgate_proto::ConflictPolicy;
 use tokio::net::TcpListener;
 
 fn payload(len: usize) -> Vec<u8> {
@@ -16,6 +22,18 @@ async fn listener() -> (TcpListener, PeerAddr) {
         .expect("bind loopback");
     let port = listener.local_addr().expect("local addr").port();
     (listener, PeerAddr::new("127.0.0.1", port))
+}
+
+fn set_mtime(path: &Path, seconds: u64) {
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .expect("open for mtime");
+    file.set_times(
+        std::fs::FileTimes::new()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)),
+    )
+    .expect("set mtime");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -61,13 +79,62 @@ async fn transfers_one_file_over_mutual_tls() {
         .expect("receive");
 
     assert_eq!(sent.bytes, data.len() as u64);
+    assert_eq!(sent.files, 1);
     assert_eq!(sent.streams, 4);
     assert_eq!(received.bytes, data.len() as u64);
     assert_eq!(sent.digest, received.digest);
     assert_eq!(sent.peer_fingerprint, receiver_fp);
     assert_eq!(received.peer_fingerprint, sender_fp);
-    assert_eq!(std::fs::read(&received.path).expect("read file"), data);
-    assert!(received.path.starts_with(&out_dir));
+    assert_eq!(
+        std::fs::read(received.path.join("payload.bin")).expect("read file"),
+        data
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn transfers_a_medium_file_with_bounded_chunks() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("medium.bin");
+    let out_dir = dir.path().join("received");
+    let data = payload(10 * 1024 * 1024 + 5);
+    std::fs::write(&source, &data).expect("write source");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let sender_fp = sender.fingerprint();
+    let receiver_fp = receiver.fingerprint();
+
+    let (listener, addr) = listener().await;
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            receive_once(
+                listener,
+                &receiver,
+                ReceiveOptions::auto_accept("receiver", out_dir),
+            )
+            .await
+        }
+    });
+
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.streams = Some(2);
+    let sent = tokio::time::timeout(
+        Duration::from_secs(60),
+        send_file(&addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out")
+    .expect("send");
+    let received = server.await.expect("join").expect("receive");
+
+    assert_eq!(sent.digest, received.digest);
+    assert_eq!(
+        std::fs::read(received.path.join("medium.bin")).expect("read file"),
+        data
+    );
+    assert_eq!(received.peer_fingerprint, sender_fp);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -99,9 +166,237 @@ async fn transfers_an_empty_file() {
     let received = server.await.expect("join").expect("receive");
 
     assert_eq!(sent.bytes, 0);
-    assert_eq!(sent.streams, 0);
+    assert_eq!(sent.files, 1);
     assert_eq!(received.bytes, 0);
-    assert_eq!(std::fs::read(&received.path).expect("read file"), b"");
+    assert_eq!(received.files, 1);
+    assert_eq!(
+        std::fs::read(received.path.join("empty.bin")).expect("read file"),
+        b""
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn transfers_a_directory_tree_with_mtime() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("tree");
+    std::fs::create_dir_all(source.join("nested")).expect("create tree");
+    std::fs::create_dir_all(source.join("empty-dir")).expect("create empty dir");
+    let root_file = source.join("alpha.txt");
+    std::fs::write(&root_file, b"alpha").expect("write alpha");
+    set_mtime(&root_file, 1_600_000_000);
+    std::fs::write(source.join("empty.bin"), b"").expect("write empty");
+    std::fs::write(source.join("nested").join("large.bin"), payload(300 * 1024))
+        .expect("write large");
+    for index in 0..8 {
+        std::fs::write(
+            source.join("nested").join(format!("small-{index}.bin")),
+            payload(1024 + index),
+        )
+        .expect("write small");
+    }
+    let out_dir = dir.path().join("received");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let receiver_fp = receiver.fingerprint();
+    let (listener, addr) = listener().await;
+
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            receive_once(
+                listener,
+                &receiver,
+                ReceiveOptions::auto_accept("receiver", out_dir),
+            )
+            .await
+        }
+    });
+
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.streams = Some(2);
+    let sent = send_path(&addr, &source, &sender, options)
+        .await
+        .expect("send");
+    let received = server.await.expect("join").expect("receive");
+
+    let root = received.path.join("tree");
+    assert_eq!(sent.files, 11);
+    assert_eq!(received.files, 11);
+    assert_eq!(sent.digest, received.digest);
+    assert_eq!(
+        std::fs::read(root.join("alpha.txt")).expect("read"),
+        b"alpha"
+    );
+    assert_eq!(
+        std::fs::read(root.join("nested").join("large.bin")).expect("read"),
+        payload(300 * 1024)
+    );
+    assert_eq!(
+        std::fs::read(root.join("nested").join("small-3.bin")).expect("read"),
+        payload(1024 + 3)
+    );
+    assert!(root.join("empty-dir").is_dir());
+    let modified = std::fs::metadata(root.join("alpha.txt"))
+        .expect("metadata")
+        .modified()
+        .expect("mtime")
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("after epoch");
+    assert_eq!(modified.as_secs(), 1_600_000_000);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pages_a_manifest_with_many_files() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("many");
+    std::fs::create_dir_all(&source).expect("create tree");
+    for index in 0..300 {
+        std::fs::write(
+            source.join(format!("file-{index:04}.bin")),
+            payload(512 + index),
+        )
+        .expect("write file");
+    }
+    let out_dir = dir.path().join("received");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let receiver_fp = receiver.fingerprint();
+    let (listener, addr) = listener().await;
+
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            receive_once(
+                listener,
+                &receiver,
+                ReceiveOptions::auto_accept("receiver", out_dir),
+            )
+            .await
+        }
+    });
+
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.streams = Some(3);
+    let sent = send_path(&addr, &source, &sender, options)
+        .await
+        .expect("send");
+    let received = server.await.expect("join").expect("receive");
+
+    assert_eq!(sent.files, 300);
+    assert_eq!(received.files, 300);
+    assert_eq!(sent.digest, received.digest);
+    for index in [0_usize, 17, 299] {
+        assert_eq!(
+            std::fs::read(
+                received
+                    .path
+                    .join("many")
+                    .join(format!("file-{index:04}.bin"))
+            )
+            .expect("read file"),
+            payload(512 + index)
+        );
+    }
+}
+
+async fn run_conflict_case(conflict: ConflictPolicy) -> (u64, u64, Vec<u8>, Option<Vec<u8>>) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("keep.txt");
+    std::fs::write(&source, b"new").expect("write source");
+    let out_dir = dir.path().join("received");
+    std::fs::create_dir_all(&out_dir).expect("create out");
+    std::fs::write(out_dir.join("keep.txt"), b"old").expect("write existing");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let receiver_fp = receiver.fingerprint();
+    let (listener, addr) = listener().await;
+
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.conflict = conflict;
+            receive_once(listener, &receiver, options).await
+        }
+    });
+
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    let sent = send_file(&addr, &source, &sender, options)
+        .await
+        .expect("send");
+    let received = server.await.expect("join").expect("receive");
+
+    let original = std::fs::read(received.path.join("keep.txt")).expect("read original");
+    let renamed = std::fs::read(received.path.join("keep (1).txt")).ok();
+    (sent.bytes, sent.skipped_bytes, original, renamed)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn renames_existing_files_by_default() {
+    let (bytes, skipped, original, renamed) = run_conflict_case(ConflictPolicy::Rename).await;
+    assert_eq!(bytes, 3);
+    assert_eq!(skipped, 0);
+    assert_eq!(original, b"old");
+    assert_eq!(renamed.expect("renamed copy"), b"new");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn overwrites_existing_files_on_request() {
+    let (bytes, skipped, original, renamed) = run_conflict_case(ConflictPolicy::Overwrite).await;
+    assert_eq!(bytes, 3);
+    assert_eq!(skipped, 0);
+    assert_eq!(original, b"new");
+    assert!(renamed.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn skips_existing_files_on_request() {
+    let (bytes, skipped, original, renamed) = run_conflict_case(ConflictPolicy::Skip).await;
+    assert_eq!(bytes, 0);
+    assert_eq!(skipped, 3);
+    assert_eq!(original, b"old");
+    assert!(renamed.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rejects_manifests_above_the_item_limit() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("many");
+    std::fs::create_dir_all(&source).expect("create tree");
+    for index in 0..12 {
+        std::fs::write(source.join(format!("file-{index}.bin")), payload(64)).expect("write file");
+    }
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let receiver_fp = receiver.fingerprint();
+    let (listener, addr) = listener().await;
+
+    let server = tokio::spawn({
+        let out_dir = dir.path().join("received");
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.max_items = 5;
+            receive_once(listener, &receiver, options).await
+        }
+    });
+
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    let result = tokio::time::timeout(
+        Duration::from_secs(10),
+        send_path(&addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out");
+    assert!(result.is_err(), "manifest above max_items must be rejected");
+    assert!(server.await.expect("join").is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -167,41 +462,4 @@ async fn rejects_offers_above_the_size_limit() {
         })
     ));
     assert!(server.await.expect("join").is_err());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn refuses_to_overwrite_without_the_flag() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let source = dir.path().join("keep.txt");
-    std::fs::write(&source, b"new").expect("write source");
-    let out_dir = dir.path().join("received");
-    std::fs::create_dir_all(&out_dir).expect("create out");
-    std::fs::write(out_dir.join("keep.txt"), b"old").expect("write existing");
-
-    let sender = Identity::generate().expect("sender identity");
-    let receiver = Identity::generate().expect("receiver identity");
-    let (listener, addr) = listener().await;
-
-    let server = tokio::spawn({
-        let out_dir = out_dir.clone();
-        async move {
-            receive_once(
-                listener,
-                &receiver,
-                ReceiveOptions::auto_accept("receiver", out_dir),
-            )
-            .await
-        }
-    });
-
-    let result = send_file(&addr, &source, &sender, SendOptions::new("sender")).await;
-    assert!(matches!(
-        result,
-        Err(meshgate_net::NetError::Rejected { .. })
-    ));
-    assert!(server.await.expect("join").is_err());
-    assert_eq!(
-        std::fs::read(out_dir.join("keep.txt")).expect("read existing"),
-        b"old"
-    );
 }

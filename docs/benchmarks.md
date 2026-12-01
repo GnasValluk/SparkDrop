@@ -21,16 +21,24 @@
 |---|---|---|---|---|
 | 1 | 10 s | — | — | — |
 
-## Kiểm thử chức năng M1–M2 (loopback, không phải benchmark LAN)
+## Kiểm thử chức năng M1–M3 (loopback, không phải benchmark LAN)
 
 | Ngày | Build | Dữ liệu | Kết quả | Hash |
 |---|---|---|---|---|
 | 2026-11-30 | debug (`cargo build`) | 1 GiB một file, loopback, 1 luồng (M1) | 253 MB/s, 4,24 s | SHA-256 khớp |
 | 2026-11-30 | debug (`cargo build`) | 1 GiB một file, loopback, `--streams 4` (M2) | 515 MB/s, 2,09 s | SHA-256 khớp |
 | 2026-11-30 | debug (`cargo build`) | 4 GiB một file, loopback, luồng thích ứng (M2) | 420 MB/s, 10,2 s, 4 luồng | SHA-256 khớp |
+| 2026-12-01 | release | 20.000 × 4 KB, loopback, `--streams 4` (M3) | 1.944 file/s, 10,29 s | Digest phiên khớp |
+| 2026-12-01 | release | 20.000 × 4 KB, loopback, `--streams 8` (M3) | 2.400 file/s, 8,33 s | Digest phiên khớp |
 
-> Số trên chỉ xác nhận pipeline TLS + đa luồng + chunk + ghi đĩa hoạt động; chưa
-> dùng để tính KPI. Benchmark LAN thật sẽ chạy bằng bản release giữa hai máy.
+> Số trên chỉ xác nhận pipeline TLS + đa luồng + chunk/batch + ghi đĩa hoạt
+> động; chưa dùng để tính KPI. Benchmark LAN thật sẽ chạy bằng bản release
+> giữa hai máy.
+>
+> Trên máy đo Windows này, riêng vòng lặp tạo + ghi + set mtime 20.000 file
+> 4 KB đạt ~2.550 file/s tuần tự và ~3.030 file/s với 8 luồng. Pipeline M3 đạt
+> ~2.400 file/s với 8 luồng, tức gần sát chi phí hệ thống tệp; KPI 3.000 file/s
+> của B3 cần thêm tối ưu ghi song song/ít syscall hơn.
 
 ## KPI
 
@@ -70,6 +78,7 @@
 
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
+| 2026-12-01 | M3 | Manifest theo trang + batch + thư mục | Loopback 20k × 4 KB: digest khớp, 2.400 file/s (release, 8 luồng) |
 | 2026-11-30 | M2 | N kết nối dữ liệu + adaptive streams | Loopback 1 GiB 4 luồng: hash khớp, 515 MB/s (debug) |
 | 2026-11-30 | M1 | TLS mutual + CLI send/receive | Loopback 1 GiB: hash khớp, 253 MB/s (debug) |
 | — | M0 | Khung dự án | Chưa đo |

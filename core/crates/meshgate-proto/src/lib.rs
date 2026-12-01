@@ -6,20 +6,26 @@
 //! The specification lives in `docs/protocol.md`; this code is the executable
 //! source of truth.
 
+pub mod batch;
 pub mod control;
 pub mod frame;
 
+pub use batch::{
+    BATCH_ENTRY_LEN, BatchEntry, BatchError, MAX_BATCH_BYTES, MAX_BATCH_FILES, decode_batch,
+    encode_batch,
+};
 pub use control::{
     Accept, CAPABILITIES, ChunkAckEntry, ConflictPolicy, ControlMessage, ErrorCode, FileDone,
-    Hello, MessageError, Offer, Platform, SessionDone, SessionResult,
+    Hello, MAX_MANIFEST_ITEMS, MAX_MANIFEST_PAGE, ManifestEntry, ManifestEntryKind, ManifestPage,
+    MessageError, Offer, Platform, SessionDone, SessionResult,
 };
 pub use frame::{Frame, FrameError, FrameHeader, FrameType, HEADER_LEN, MAX_PAYLOAD_LEN};
 
 /// Protocol version carried in `HELLO` / `HELLO_ACK`.
 ///
-/// v2 (M2): data connections, `DATA_HELLO`, `CHUNK_ACK`, and the chunk layout
-/// carried in `OFFER`.
-pub const PROTOCOL_VERSION: u16 = 2;
+/// v3 (M3): paged manifests, directories, small-file batches, conflict policy
+/// and per-session skipped counters.
+pub const PROTOCOL_VERSION: u16 = 3;
 
 /// mDNS service type used for discovery.
 pub const MDNS_SERVICE: &str = "_meshgate._tcp.local.";

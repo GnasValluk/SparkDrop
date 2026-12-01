@@ -9,8 +9,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 
 ## Tình trạng
 
-**Giai đoạn:** M2 — đa luồng, chunk, ACK và backpressure.
-Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight và số luồng thích ứng. Manifest, resume, discovery và cầu nối Flutter lần lượt vào theo [`plan.md`](plan.md).
+**Giai đoạn:** M3 — manifest theo trang, batch file nhỏ, cây thư mục.
+Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ và xử lý trùng tên. Resume, discovery và cầu nối Flutter lần lượt vào theo [`plan.md`](plan.md).
 
 | Hạng mục | Trạng thái |
 |---|---|
@@ -21,8 +21,9 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 | CLI `send` / `receive` một file + BLAKE3 | ✅ |
 | N kết nối dữ liệu + `session_token` + CHUNK_ACK | ✅ M2 |
 | Engine: chunk layout, in-flight, luồng thích ứng, path policy | ✅ M2 |
+| Manifest theo trang, batch, thư mục, mtime, chính sách trùng tên | ✅ M3 |
 | Flutter shell + theme + logo động | ✅ |
-| Manifest, batch, resume | ⏳ M3–M4 |
+| Resume, pause/cancel | ⏳ M4 |
 | mDNS, pairing, trust store, FFI | ⏳ M5–M6 |
 | Android/iOS build | ⏳ M7–M8 |
 
@@ -128,7 +129,7 @@ cargo run -p meshgate-cli -- nettest --client 192.168.1.20:47200 --seconds 10
 
 Ghi kết quả vào [`docs/benchmarks.md`](docs/benchmarks.md). Mọi KPI phần trăm đều tính trên phép đo này.
 
-### Truyền một file (M2)
+### Truyền file hoặc thư mục (M3)
 
 Máy nhận in ra fingerprint rồi chờ kết nối control và các kết nối dữ liệu:
 
@@ -139,14 +140,18 @@ cargo run -p meshgate-cli -- receive --out ./received --identity ./recv-id.bin
 Máy gửi dùng đúng fingerprint đó để ghim chứng chỉ:
 
 ```bash
-cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./file.bin \
+cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./photos \
   --fingerprint <64-hex> --identity ./send-id.bin --streams 4
 ```
 
-- Bắt buộc ghim fingerprint; `--insecure` chỉ dành cho lab hoặc lần kết nối đầu.
-- `--streams` cố định số kết nối dữ liệu; bỏ trống thì bắt đầu 2 và tự thêm tới
-  8 luồng (desktop) / 4 (mobile) khi throughput tăng ≥ 10%.
-- M2 nhận đúng **một file** mỗi phiên; resume và manifest theo trang ở M3–M4.
+- `send` nhận cả file và thư mục; thư mục giữ nguyên tên gốc dưới thư mục nhận.
+- File nhỏ hơn 256 KiB được gom vào batch 4 MiB; file lớn dùng chunk 4 MiB
+  (desktop) / 2 MiB (mobile), tối đa 64 MiB mỗi frame.
+- Trùng tên mặc định **đổi tên** (`name (1).ext`). Dùng `--overwrite` để ghi đè,
+  `--skip` để giữ file cũ, `--skip-identical` để bỏ qua file giống hệt.
+- Manifest theo trang tối đa 1.000 mục; phiên tối đa 5.000.000 mục và kiểm tra
+  dung lượng trống trước khi nhận. `mtime` của file và thư mục được khôi phục.
+- Resume và pause/cancel ở M4.
 - Identity được lưu tại `%APPDATA%\Meshgate\identity.bin` (Windows),
   `~/Library/Application Support/Meshgate/identity.bin` (macOS) hoặc
   `~/.local/share/meshgate/identity.bin` (Linux). M5 sẽ chuyển khóa vào key store hệ điều hành.
@@ -158,7 +163,7 @@ cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./file.bin \
 | [`plan.md`](plan.md) | Kế hoạch sản phẩm, KPI, lộ trình M0–M10 |
 | [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, màn hình, accessibility |
 | [`docs/brand.md`](docs/brand.md) | Logo, màu, khoảng trống an toàn |
-| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v1 |
+| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v3 |
 | [`docs/architecture.md`](docs/architecture.md) | Lớp, luồng dữ liệu, FFI, ADR |
 | [`docs/benchmarks.md`](docs/benchmarks.md) | Kết quả đo theo mốc |
 

@@ -2,12 +2,12 @@
 
 ## 1. Ý tưởng
 
-Logo là một **lục giác** — hình khối của một node mạng, vừa kín vừa mở — chứa **bốn node liên kết quanh một tâm sáng**. Bốn node đại diện cho bốn nền tảng (Windows, macOS, Android, iOS); tâm sáng là thiết bị bạn đang cầm; các đường nối là kết nối trực tiếp, không qua cloud.
+Logo là một **lục giác bo mềm** — hình khối của một node mạng, vừa kín vừa mở — chứa **bốn node liên kết quanh một tâm sáng**. Bốn node đại diện cho bốn nền tảng (Windows, macOS, Android, iOS); tâm sáng là thiết bị bạn đang cầm; các đường nối là kết nối trực tiếp, không qua cloud.
 
 - Lục giác: "gate" — cổng vào mạng nội bộ, đồng thời là silhouette của một con chip.
-- Teal phát sáng: dữ liệu đang chạy qua.
-- Indigo sâu: không gian riêng tư, tin cậy.
-- Hình học bo góc, gradient nhẹ, viền sáng 1 px: ngôn ngữ của các app Microsoft hiện đại (Fluent 2), nhưng không sao chép.
+- Dải màu tím → xanh dương → aqua → mint: dữ liệu lan toả trong mạng nội bộ, chuyển động từ lõi ra biên.
+- Mesh mint phát sáng: các thiết bị đang kết nối; tâm trắng là thiết bị bạn đang cầm.
+- Hình học bo góc, gradient mềm, viền sáng và bóng đổ ambient: ngôn ngữ của các app Microsoft hiện đại (Fluent 2), nhưng không sao chép.
 
 Không có chữ trong mark. Mark phải đọc được ở 16 px (favicon) và 1024 px (store icon).
 
@@ -22,19 +22,24 @@ Không có chữ trong mark. Mark phải đọc được ở 16 px (favicon) và
 | `assets/branding/app-icon.svg` / `app-icon-1024.png` | App icon, store |
 | `assets/branding/logo-mark.png` | PNG 512 cho tài liệu |
 | `tools/branding/generate.mjs` | Sinh lại toàn bộ SVG từ một nguồn |
+| `tools/branding/rasterize.mjs` | Xuất PNG và làm mới icon của mọi nền tảng |
 
-Chạy lại: `node tools/branding/generate.mjs`, sau đó xuất PNG bằng ImageMagick (xem `tools/branding/README.md`).
+Chạy lại: `node tools/branding/generate.mjs && node tools/branding/rasterize.mjs` (cần ImageMagick 7; xem `tools/branding/README.md`).
 
 ## 3. Màu
 
 | Vai trò | Hex | Ghi chú |
 |---|---|---|
-| Indigo (chính) | `#2B2D6E` | Nền mark, chữ wordmark, CTA |
-| Teal (nhấn) | `#35E0C5` | Mesh, trạng thái kết nối, focus |
+| Violet (đỉnh tile) | `#4A30CC` | Điểm bắt đầu của dải màu |
+| Indigo | `#2B2D6E` | Chữ wordmark, CTA, nền tối |
+| Azure | `#1E88D8` | Giữa dải màu |
+| Aqua | `#23C7C7` | Chuyển tiếp sang mint |
+| Teal (nhấn) | `#35E0C5` | Cuối dải màu, mesh, trạng thái kết nối, focus |
+| Mint sáng | `#8CF6E5` | Node mesh |
 | Trắng sữa | `#EAFFFB` | Tâm node |
 | Nền tối | `#0B0C1C` | App dark |
 
-Không đổi độ sáng/tối của hai màu gốc trong logo. Trên nền ảnh phức tạp, đặt mark trong một khối nền `#0B0C1C` hoặc `#FFFFFF` bo 28 px.
+Dải màu của tile là một gradient tuyến tính cố định từ violet (`#4A30CC`) qua indigo/azure/aqua tới teal (`#35E0C5`). Không đổi thứ tự, không thêm màu nóng. Trên nền ảnh phức tạp, đặt mark trong một khối nền `#0B0C1C` hoặc `#FFFFFF` bo 28 px.
 
 ## 4. Khoảng trống an toàn
 
@@ -52,14 +57,14 @@ Không đổi độ sáng/tối của hai màu gốc trong logo. Trên nền ả
 | Dùng SVG gốc, scale theo tỉ lệ | Kéo giãn, bóp méo |
 | Đặt trên nền tương phản cao | Đặt trên ảnh không có lớp phủ |
 | Dùng bản dark trên nền tối | Đổi màu mesh sang đỏ/cam |
-| Giữ nguyên gradient và viền sáng | Thêm bóng đổ, bevel, outline ngoài |
+| Giữ nguyên gradient, viền sáng và bóng ambient mềm | Thêm bóng cứng, bevel, outline ngoài |
 | Dùng mark một mình khi đã nhận diện | Xoay, nghiêng, lật mark |
 | Wordmark chữ "Meshgate" liền | Viết "MeshGate", "MESHGATE" trong lockup chính |
 
 ## 6. Ứng dụng
 
-- **Windows/macOS icon:** `app-icon-1024.png` → `.ico` / `.icns` (bo góc do hệ điều hành xử lý; asset đã có nền bo 224 px).
-- **Android adaptive icon:** foreground = mark, background = `#0B0C1C`; safe zone 66%.
+- **Windows/macOS icon:** `app-icon-1024.png` → `app_icon.ico` / `app_icon_*.png` (bo góc do hệ điều hành xử lý; asset đã có nền sáng bo 224 px và mark chiếm ~75%).
+- **Android:** `ic_launcher.png` raster từ `app-icon-1024.png` cho 5 mật độ; nền sáng, mark ở giữa, an toàn trong safe zone 66%.
 - **iOS:** asset 1024 không alpha; nền đã đặc.
 - **Splash:** nền `#0B0C1C`, mark 128 px, fade + scale 0.96→1 trong 600 ms.
 - **Tài liệu:** wordmark trên nền trắng; dark mode dùng bản dark.
