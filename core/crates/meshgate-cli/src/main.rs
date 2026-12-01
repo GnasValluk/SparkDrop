@@ -22,7 +22,8 @@ use std::{
 
 use meshgate_net::{
     ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_PORT, Identity, PeerAddr, Progress, ReceiveOptions,
-    ReceiveReport, SendOptions, hex_fingerprint, parse_fingerprint, receive_once, send_path,
+    ReceiveReport, SendOptions, hex_fingerprint, hex_session, parse_fingerprint, parse_session,
+    random_session, receive_once, send_path,
 };
 use meshgate_proto::ConflictPolicy;
 
@@ -91,6 +92,8 @@ Options:
   --fingerprint <hex>   receiver certificate fingerprint (required unless --insecure)
   --insecure            do not pin the receiver certificate
   --streams <n>         fixed number of data connections (default: adaptive, start 2, max 8)
+  --resume <session>    32-hex session id printed by a previous send
+  --drop-at <bytes,...> test hook: cut a data connection at these byte offsets
   --name <name>         device name shown to the receiver
   --identity <path>     identity file to load or create"
         ),
@@ -136,6 +139,8 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut fingerprint = None;
     let mut insecure = false;
     let mut streams = None;
+    let mut resume = None;
+    let mut drop_at = None;
     let mut device_name = default_device_name();
     let mut identity_path = default_identity_path();
 
@@ -149,6 +154,23 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
             "--insecure" => insecure = true,
             "--streams" => {
                 streams = Some(next_value(args, &mut index, "--streams")?.parse::<usize>()?);
+            }
+            "--resume" => {
+                let value = next_value(args, &mut index, "--resume")?;
+                resume =
+                    Some(parse_session(&value).map_err(|message| format!("--resume: {message}"))?);
+            }
+            "--drop-at" => {
+                // Test hook: comma-separated payload byte offsets that cut a
+                // data connection, to exercise resume and B6 by hand.
+                let value = next_value(args, &mut index, "--drop-at")?;
+                let marks = value
+                    .split(',')
+                    .filter(|item| !item.is_empty())
+                    .map(|item| item.trim().parse::<u64>())
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("--drop-at: {error}"))?;
+                drop_at = Some(marks);
             }
             "--name" => device_name = next_value(args, &mut index, "--name")?,
             "--identity" => {
@@ -185,6 +207,13 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
     if insecure {
         eprintln!("warning: --insecure, the receiver certificate is not pinned");
     }
+    // Print the id before transferring so a session that dies after the
+    // reconnect window can still be resumed from the command line.
+    let session_id = match resume {
+        Some(id) => id,
+        None => random_session().map_err(|(_, message)| -> Box<dyn Error> { message.into() })?,
+    };
+    println!("session: {}", hex_session(&session_id));
 
     let progress = Arc::new(AtomicU64::new(0));
     let runtime = runtime()?;
@@ -194,6 +223,9 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
         options.expected_fingerprint = fingerprint;
         options.progress = Some(progress);
         options.streams = streams;
+        options.resume = resume;
+        options.session_id = Some(session_id);
+        options.drop_at_bytes = drop_at;
         let result = send_path(&address, &path, &identity, options).await;
         ticker.abort();
         result
@@ -216,6 +248,13 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
         );
     }
     println!("receiver: {}", hex_fingerprint(report.peer_fingerprint));
+    if resume.is_some() || report.reconnects > 0 {
+        println!(
+            "resumed after {} reconnect(s), {} on the wire",
+            report.reconnects,
+            human_bytes(report.wire_bytes)
+        );
+    }
     println!("digest: {}", hex_fingerprint(report.digest));
     Ok(())
 }
@@ -331,6 +370,7 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
     }
     println!("saved to: {}", report.path.display());
     println!("sender: {}", hex_fingerprint(report.peer_fingerprint));
+    println!("session: {}", hex_session(&report.session_id));
     println!("digest: {}", hex_fingerprint(report.digest));
     Ok(())
 }

@@ -16,16 +16,17 @@ pub use batch::{
 };
 pub use control::{
     Accept, CAPABILITIES, ChunkAckEntry, ConflictPolicy, ControlMessage, ErrorCode, FileDone,
-    Hello, MAX_MANIFEST_ITEMS, MAX_MANIFEST_PAGE, ManifestEntry, ManifestEntryKind, ManifestPage,
-    MessageError, Offer, Platform, SessionDone, SessionResult,
+    Hello, MAX_MANIFEST_ITEMS, MAX_MANIFEST_PAGE, MAX_RESUME_PAGE, ManifestEntry,
+    ManifestEntryKind, ManifestPage, MessageError, Offer, Platform, ResumeEntry, ResumeQuery,
+    ResumeStatePage, SessionDone, SessionResult,
 };
 pub use frame::{Frame, FrameError, FrameHeader, FrameType, HEADER_LEN, MAX_PAYLOAD_LEN};
 
 /// Protocol version carried in `HELLO` / `HELLO_ACK`.
 ///
-/// v3 (M3): paged manifests, directories, small-file batches, conflict policy
-/// and per-session skipped counters.
-pub const PROTOCOL_VERSION: u16 = 3;
+/// v4 (M4): durable resume with `RESUME_QUERY` / `RESUME_STATE`, session ids,
+/// pause/cancel control and the `CAP_RESUME` capability.
+pub const PROTOCOL_VERSION: u16 = 4;
 
 /// mDNS service type used for discovery.
 pub const MDNS_SERVICE: &str = "_meshgate._tcp.local.";

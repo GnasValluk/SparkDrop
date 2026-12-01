@@ -6,6 +6,7 @@
 //! of UI concerns.
 
 pub mod framed;
+pub mod journal;
 pub mod session;
 pub mod tls;
 
@@ -14,10 +15,11 @@ use std::{fmt, net::SocketAddr, str::FromStr};
 use meshgate_proto::ErrorCode;
 use thiserror::Error;
 
+pub use journal::{SessionId, hex_session, parse_session, random_session};
 pub use session::{
     ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, FLAG_LAST, MAX_STREAMS_DESKTOP,
     MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport,
-    parse_peer, receive_once, send_file, send_path,
+    SessionCommand, parse_peer, receive_once, send_file, send_path,
 };
 pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerprint};
 
@@ -26,8 +28,12 @@ pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerp
 pub enum NetError {
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("local I/O error: {0}")]
+    Local(String),
     #[error("TLS error: {0}")]
     Tls(#[from] rustls::Error),
+    #[error("connection lost: {0}")]
+    Disconnected(String),
     #[error("frame error: {0}")]
     Frame(#[from] meshgate_proto::FrameError),
     #[error("control message error: {0}")]
@@ -56,6 +62,15 @@ pub enum NetError {
     InvalidFingerprint(String),
     #[error("identity file is corrupt: {0}")]
     Identity(String),
+}
+
+impl NetError {
+    /// Connection-level failures are worth retrying with backoff. Local disk,
+    /// protocol and policy errors are not.
+    #[must_use]
+    pub fn is_retryable(&self) -> bool {
+        matches!(self, Self::Io(_) | Self::Disconnected(_))
+    }
 }
 
 /// Default control-plane port. The actual port is announced after binding.

@@ -1,9 +1,9 @@
-# Meshgate Protocol — v3 (draft)
+# Meshgate Protocol — v4 (draft)
 
-> Trạng thái: **draft**, phần control, đa kết nối dữ liệu, manifest theo trang
-> và batch đã chạy ở M3. Mã nguồn thực thi: `core/crates/meshgate-proto`. Mọi
-> thay đổi phá tương thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability
-> flag.
+> Trạng thái: **draft**, phần control, đa kết nối dữ liệu, manifest theo trang,
+> batch và resume bền vững đã chạy ở M4. Mã nguồn thực thi:
+> `core/crates/meshgate-proto`. Mọi thay đổi phá tương thích phải tăng
+> `PROTOCOL_VERSION` hoặc thêm capability flag.
 
 ## 0. Trạng thái triển khai
 
@@ -18,8 +18,11 @@
 | CHUNK_ACK gộp, giới hạn in-flight 2×chunk | ✅ M2 |
 | Hàng đợi chunk dùng chung + số luồng thích ứng | ✅ M2 |
 | Manifest theo trang, batch file nhỏ, thư mục, mtime | ✅ M3 |
-| RESUME_QUERY/RESUME_STATE | ⏳ M4 |
-| PAUSE/RESUME/CANCEL, heartbeat | ⏳ M4 |
+| Journal resume bền vững, RESUME_QUERY/RESUME_STATE | ✅ M4 |
+| PAUSE/RESUME/CANCEL | ✅ M4 |
+| Tự kết nối lại (backoff 1…30 s, tối đa 5 phút) | ✅ M4 |
+| Heartbeat: trả lời PING/PONG | ✅ M4 |
+| Heartbeat: chủ động gửi PING định kỳ | ⏳ M5 |
 | mDNS/UDP discovery, QR pairing | ⏳ M5 |
 
 M2 tách N kết nối dữ liệu khỏi kết nối control. Mỗi kết nối dữ liệu phải gửi
@@ -31,6 +34,11 @@ M3 gửi `OFFER` chỉ còn phần tóm tắt; danh sách file/thư mục đi sa
 `BATCH`, file lớn hơn dùng `CHUNK`. Bên nhận tạo cây thư mục, xử lý trùng tên
 theo `conflict_policy`, khôi phục `mtime` và kiểm tra dung lượng trống trước
 khi nhận.
+
+M4 thêm `session_id` 16 byte vào `OFFER`/`ACCEPT`, cờ `resume`, và journal
+append-only ở bên nhận. Sau khi mất kết nối, bên gửi hỏi `RESUME_QUERY`, nhận
+`RESUME_STATE` theo trang, rồi chỉ gửi các chunk còn thiếu. Journal sống trong
+`<thư-mục-nhận>/.meshgate-state/` nên resume được cả khi app khởi động lại.
 
 ## 1. Tổng quan
 
@@ -55,8 +63,10 @@ Sender                                  Receiver
 
 - Transport: TCP, `TCP_NODELAY`, buffer 4 MiB nếu hệ điều hành cho phép.
 - TLS 1.3, cipher ưu tiên AES-256-GCM (có AES-NI), fallback ChaCha20-Poly1305.
-- Heartbeat control: `PING` mỗi 5 s; thiếu `PONG` 15 s → mất kết nối (M4).
-- Reconnect: backoff 1, 2, 4 … 30 s trong 5 phút; sau đó `Paused` + lưu resume (M4).
+- Heartbeat control: `PING` mỗi 5 s; thiếu `PONG` 15 s → mất kết nối (M5). M4
+  đã trả lời `PING` bằng `PONG`.
+- Reconnect: backoff 1, 2, 4 … 30 s trong 5 phút; sau đó trả lỗi và giữ journal
+  để lần chạy sau resume. Lỗi TLS/fingerprint không được thử lại.
 - Kết nối data chỉ hợp lệ khi gửi đúng `session_token` trong `DATA_HELLO` ở 10 s đầu; bên nhận trả `DATA_READY`.
 - M2 dùng 2 luồng dữ liệu lúc bắt đầu và thêm dần tới 8 (desktop) / 4 (mobile)
   khi throughput tăng ≥ 10%; thử thêm mà không tăng thì bỏ luồng vừa thêm.
@@ -87,13 +97,13 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 | Type | Tên | Kênh | Payload |
 |---|---|---|---|
 | `0x01` | `HELLO` / `HELLO_ACK` | control | `u16 version`, `u32 caps`, device info (xem 3) |
-| `0x02` | `OFFER` / `ACCEPT` / `REJECT` | control | Offer summary / token + policy / error code |
+| `0x02` | `OFFER` / `ACCEPT` / `REJECT` | control | Offer summary / token + session id + policy / error code |
 | `0x03` | `MANIFEST_PAGE` | control | Một trang manifest (postcard) |
 | `0x04` | `CHUNK` | data | Dữ liệu + 32 byte BLAKE3 |
 | `0x05` | `BATCH` | data | Nhiều file nhỏ + hash từng file |
 | `0x06` | `CHUNK_ACK` | data | Bitmap/offset đã nhận, gộp |
 | `0x07` | `FILE_DONE` / `FILES_DONE` | control | `file_id`, `file_digest` / danh sách |
-| `0x08` | `RESUME_QUERY` / `RESUME_STATE` | control | `session_id` / bitmap |
+| `0x08` | `RESUME_QUERY` / `RESUME_STATE` | control | `session_id` / các trang bitmap + hash |
 | `0x09` | `PAUSE` / `RESUME` | control | `session_id` |
 | `0x0A` | `CANCEL` | control | `session_id`, lý do |
 | `0x0B` | `ERROR` | control | `u16 code`, `u16 len`, UTF-8 |
@@ -112,8 +122,8 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 ### 3.2 HELLO
 
 ```text
-u16  protocol_version = 3
-u16  min_supported_version = 3
+u16  protocol_version = 4
+u16  min_supported_version = 4
 u32  capabilities          // bitmask
 u8   platform              // 0 windows, 1 macos, 2 android, 3 ios, 4 unknown
 u16  name_len
@@ -122,7 +132,10 @@ u8[32] cert_fingerprint
 u8[16] device_id
 ```
 
-Capabilities v3: `0x0001` batch, `0x0002` zstd, `0x0004` resume, `0x0008` adaptive threads, `0x0010` QR pairing. Bản M3 quảng bá `batch | adaptive threads`; `zstd`, `resume` và `QR` chưa bật.
+Capabilities v4: `0x0001` batch, `0x0002` zstd, `0x0004` resume, `0x0008` adaptive threads, `0x0010` QR pairing. Bản M4 quảng bá `batch | adaptive threads | resume`; `zstd` và `QR` chưa bật.
+
+Bản M4 gửi `min_supported_version = 4`: peer cũ hơn bị từ chối trước khi
+`ACCEPT`, vì layout `OFFER` đổi (thêm `session_id` và `resume`).
 
 `HELLO_ACK` cùng cấu trúc, kèm `session_nonce` 16 byte.
 
@@ -131,22 +144,31 @@ Capabilities v3: `0x0001` batch, `0x0002` zstd, `0x0004` resume, `0x0008` adapti
 ### 4.1 OFFER
 
 ```text
-u16  name_len
-u8[] session_name
-u8   scanning            // 1 nếu vẫn đang quét
-u64  estimated_bytes     // 0 nếu chưa biết
-u64  estimated_items     // 0 nếu chưa biết
+u8[16] session_id        // ổn định qua mọi lần resume
+u8     resume            // 1 nếu đang tiếp tục phiên cũ
+u16    name_len
+u8[]   session_name
+u8     scanning          // 1 nếu vẫn đang quét
+u64    estimated_bytes   // 0 nếu chưa biết
+u64    estimated_items   // 0 nếu chưa biết
 ```
 
 Người nhận hiển thị hộp thoại ngay khi nhận OFFER. Các con số chỉ là ước lượng;
 danh sách thật đến sau trong manifest và người nhận áp giới hạn tăng dần.
 
+`session_id` do bên gửi sinh ngẫu nhiên cho phiên mới và giữ nguyên khi resume.
+CLI in id này để lần chạy sau dùng `--resume <32-hex>`.
+
 ### 4.2 ACCEPT
 
 ```text
 u8[32] session_token
+u8[16] session_id        // phải khớp OFFER
 u8     conflict_policy   // 0 ask, 1 skip, 2 overwrite, 3 rename, 4 skip-identical
 ```
+
+Nếu `OFFER.resume = 1` mà bên nhận không có journal cho `session_id`, bên nhận
+trả `REJECT(REJECTED)` thay vì lặng lẽ bắt đầu phiên mới.
 
 Mặc định của CLI/`ReceiveOptions` là `rename`; `--overwrite` và `--skip` đổi
 chính sách. `skip-identical` so kích thước và digest sau khi nhận.
@@ -208,7 +230,9 @@ u32 ack_count
 
 M2 flush sớm hơn (2 chunk) để cửa sổ `2 × chunk_size` không bị chờ hết 250 ms.
 Mỗi kết nối dữ liệu có cửa sổ in-flight riêng; chunk chưa ACK khi kết nối rớt
-được đưa lại hàng đợi ở M4.
+được đưa lại hàng đợi ở M4. Bên gửi không dựa vào bộ nhớ ACK sau khi rớt: lần
+kết nối lại, bitmap lấy từ `RESUME_STATE`, nên tối đa một chunk đang bay mỗi
+luồng bị gửi lại.
 
 Bitmap resume dùng offset chunk index thay vì byte offset.
 
@@ -240,12 +264,54 @@ mang cùng giá trị này; lệch → phiên thất bại.
 
 ## 6. Resume
 
-- Bên nhận ghi `<name>.meshgate-part` và `<name>.meshgate-state`.
-- State: `session_id`, manifest hash, size, chunk size, bitmap đã ghi + đã xác minh.
-- Flush state mỗi 1 s hoặc 32 chunk, và khi pause/close (luôn `fsync` state).
-- Reconnect: `RESUME_QUERY(session_id)` → `RESUME_STATE(bitmap)` → gửi phần thiếu.
-- Tùy chọn xác minh 16 chunk cuối mỗi file trước khi tin bitmap.
-- Xong: kiểm tra digest, set mtime, rename `.meshgate-part`, xóa state.
+### 6.1 Journal bền vững
+
+- Dữ liệu dở nằm trong `<name>.meshgate-part` cạnh file đích.
+- Trạng thái nằm trong `<thư-mục-nhận>/.meshgate-state/<32-hex>.journal`, gắn với
+  `session_id`, không nằm cạnh từng file (tránh quá nhiều file trạng thái với
+  phiên hàng triệu file).
+- Journal append-only. Header `MGSJ1\0` + 16 byte `session_id`; mỗi bản ghi:
+  `u32 len` + payload postcard + `u8[32] BLAKE3(payload)`. Bản ghi hỏng ở cuối
+  (ghi dở khi tắt máy) bị bỏ qua; khi mở lại để ghi tiếp, đuôi hỏng bị cắt bỏ.
+- Các bản ghi: `Target` (đường đích đã chọn, kích thước, `chunk_size`,
+  `batch_id`, cờ `skip`), `Chunk` (`file_id`, `index`, hash BLAKE3),
+  `FileComplete` (`file_id`, digest), `Reset` (quên một file).
+- Flush mỗi 32 bản ghi hoặc 1 s, và luôn flush khi pause, cancel hoặc mất kết
+  nối. Thứ tự ghi: ghi/rename file xong trước, rồi mới ghi `FileComplete`; nếu
+  chết giữa hai bước, lần resume sau sẽ gửi lại file thay vì tin nhầm.
+- Journal bị xóa khi phiên nhận xong.
+
+### 6.2 Trao đổi resume
+
+```text
+RESUME_QUERY   { u8[16] session_id }
+RESUME_STATE   { u8[16] session_id, ResumeEntry[] entries, bool last }
+ResumeEntry    { u32 file_id, bool completed, Option<[u8;32]> digest,
+                 Vec<u8> chunks, Vec<[u8;32]> hashes }
+```
+
+- `chunks` là bitmap một bit/chunk, bit 1 = đã ghi và đã xác minh hash; rỗng với
+  file một chunk, file rỗng và file thuộc batch.
+- `hashes[i]` là hash chunk `i`; `[0; 32]` nghĩa là chưa có. Nhờ vậy bên gửi
+  dựng lại được session digest mà không phải đọc lại file.
+- `completed = true` kèm `digest` cho file đã xong (kể cả file trong batch).
+- Mỗi trang tối đa 4.096 mục (`MAX_RESUME_PAGE`); trang cuối có `last = true`.
+
+### 6.3 Quy trình
+
+1. Mất kết nối → bên gửi backoff rồi kết nối lại, gửi `HELLO`/`OFFER` với cùng
+   `session_id` và `resume = 1`.
+2. Bên nhận nạp journal, trả `ACCEPT`, rồi trả lời `RESUME_QUERY` bằng các trang
+   `RESUME_STATE`.
+3. Bên gửi đặt lại bitmap theo trạng thái nhận được (không tin bộ nhớ của chính
+   nó) và chỉ đưa các chunk thiếu vào hàng đợi.
+4. Trước khi tin bitmap của một file đang dở, bên nhận đọc lại tối đa 16 chunk
+   cuối đã ghi và so hash; lệch hoặc thiếu `.meshgate-part` → ghi `Reset` và
+   nhận lại cả file.
+5. Xong file: kiểm tra `file_digest`, đặt `mtime`, đổi tên `.meshgate-part`,
+   ghi `FileComplete`.
+6. Resume sau khi tắt app: bên gửi chạy lại với `--resume <session_id>`; bên
+   nhận chỉ cần cùng thư mục đích để tìm thấy journal.
 
 ## 7. Điều khiển phiên
 
@@ -255,6 +321,9 @@ Idle → Offered → Accepted → Transferring ⇄ Paused → Verifying → Comp
 ```
 
 - `PAUSE` / `RESUME` / `CANCEL` hợp lệ ở mọi trạng thái active; idempotent.
+- Bên gửi gửi `PAUSE`/`RESUME`; hai bên dừng/tiếp tục lấy việc từ hàng đợi.
+  `CANCEL` là terminal: bên nhận flush journal và echo `CANCEL` lại trước khi
+  đóng; bên gửi không bao giờ tự kết nối lại một phiên đã hủy.
 - `SESSION_DONE` (sender) → `SESSION_RESULT` (receiver) gồm số file, byte,
   số file/byte bị bỏ qua, session digest và thời gian.
 - Chính sách trùng tên: `rename` (mặc định) tạo `name (1).ext`, `name (2).ext`;

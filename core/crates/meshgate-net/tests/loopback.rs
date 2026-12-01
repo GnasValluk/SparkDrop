@@ -7,10 +7,11 @@ use std::{
 };
 
 use meshgate_net::{
-    Identity, PeerAddr, ReceiveOptions, SendOptions, receive_once, send_file, send_path,
+    Identity, PeerAddr, ReceiveOptions, SendOptions, SessionCommand, receive_once, send_file,
+    send_path,
 };
 use meshgate_proto::ConflictPolicy;
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::mpsc};
 
 fn payload(len: usize) -> Vec<u8> {
     (0..len).map(|index| (index % 251) as u8).collect()
@@ -458,6 +459,260 @@ async fn rejects_offers_above_the_size_limit() {
         result,
         Err(meshgate_net::NetError::Rejected {
             code: meshgate_proto::ErrorCode::LIMIT_EXCEEDED,
+            ..
+        })
+    ));
+    assert!(server.await.expect("join").is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn resumes_after_a_data_connection_drop() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("resume.bin");
+    let out_dir = dir.path().join("received");
+    let data = payload(8 * 1024 * 1024 + 123);
+    std::fs::write(&source, &data).expect("write source");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let sender_fp = sender.fingerprint();
+    let receiver_fp = receiver.fingerprint();
+
+    let (listener, addr) = listener().await;
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.expected_fingerprint = Some(sender_fp);
+            receive_once(listener, &receiver, options).await
+        }
+    });
+
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.chunk_size = Some(64 * 1024);
+    options.streams = Some(2);
+    options.drop_at_bytes = Some(vec![4 * 64 * 1024]);
+    let sent = tokio::time::timeout(
+        Duration::from_secs(60),
+        send_path(&addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out")
+    .expect("send");
+
+    let received = tokio::time::timeout(Duration::from_secs(60), server)
+        .await
+        .expect("server timed out")
+        .expect("join")
+        .expect("receive");
+
+    assert!(sent.reconnects >= 1, "the sender never reconnected");
+    assert_eq!(sent.digest, received.digest);
+    assert_eq!(received.bytes, data.len() as u64);
+    assert_eq!(
+        std::fs::read(received.path.join("resume.bin")).expect("read file"),
+        data
+    );
+    // Only the chunks that were in flight when the connection died may be sent
+    // again, never a whole restart of the file.
+    let in_flight = 4 * 64 * 1024;
+    assert!(
+        sent.wire_bytes <= data.len() as u64 + in_flight,
+        "resume resent {} wire bytes for {} logical bytes",
+        sent.wire_bytes,
+        data.len()
+    );
+}
+
+/// B6: three disconnects in the middle of a transfer must continue from the
+/// receiver's journal, not restart the stream.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn survives_three_data_connection_drops() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("flaky.bin");
+    let out_dir = dir.path().join("received");
+    let data = payload(6 * 1024 * 1024 + 333);
+    std::fs::write(&source, &data).expect("write source");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let sender_fp = sender.fingerprint();
+    let receiver_fp = receiver.fingerprint();
+
+    let (listener, addr) = listener().await;
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.expected_fingerprint = Some(sender_fp);
+            receive_once(listener, &receiver, options).await
+        }
+    });
+
+    let chunk = 64 * 1024_u64;
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.chunk_size = Some(chunk as usize);
+    options.streams = Some(2);
+    // Three cuts spread over the logical transfer, like a flaky link.
+    options.drop_at_bytes = Some(vec![
+        data.len() as u64 / 5,
+        data.len() as u64 / 2,
+        data.len() as u64 * 4 / 5,
+    ]);
+    let sent = tokio::time::timeout(
+        Duration::from_secs(120),
+        send_path(&addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out")
+    .expect("send");
+
+    let received = tokio::time::timeout(Duration::from_secs(60), server)
+        .await
+        .expect("server timed out")
+        .expect("join")
+        .expect("receive");
+
+    assert!(
+        sent.reconnects >= 3,
+        "expected three reconnects, saw {}",
+        sent.reconnects
+    );
+    assert_eq!(sent.digest, received.digest);
+    assert_eq!(received.bytes, data.len() as u64);
+    assert_eq!(
+        std::fs::read(received.path.join("flaky.bin")).expect("read file"),
+        data,
+        "resumed file differs from the source"
+    );
+    eprintln!(
+        "flaky transfer: {} logical, {} wire, {} reconnects",
+        data.len(),
+        sent.wire_bytes,
+        sent.reconnects
+    );
+    // Resume must never replay a whole file. Allow the chunks that were still
+    // in flight on each dropped connection, plus the tail verification window.
+    let slack = 3 * 8 * chunk;
+    assert!(
+        sent.wire_bytes <= data.len() as u64 + slack,
+        "resume resent {} wire bytes for {} logical bytes",
+        sent.wire_bytes,
+        data.len()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pauses_and_resumes_the_data_path() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("paused.bin");
+    let out_dir = dir.path().join("received");
+    let data = payload(2 * 1024 * 1024 + 7);
+    std::fs::write(&source, &data).expect("write source");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let sender_fp = sender.fingerprint();
+
+    let (listener, addr) = listener().await;
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.expected_fingerprint = Some(sender_fp);
+            receive_once(listener, &receiver, options).await
+        }
+    });
+
+    let (commands, command_rx) = mpsc::unbounded_channel();
+    let mut options = SendOptions::new("sender");
+    options.chunk_size = Some(64 * 1024);
+    options.streams = Some(2);
+    options.commands = Some(command_rx);
+    commands.send(SessionCommand::Pause).expect("pause");
+    let resume = tokio::spawn({
+        let commands = commands.clone();
+        async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = commands.send(SessionCommand::Resume);
+        }
+    });
+
+    let sent = tokio::time::timeout(
+        Duration::from_secs(60),
+        send_path(&addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out")
+    .expect("send");
+    let received = tokio::time::timeout(Duration::from_secs(60), server)
+        .await
+        .expect("server timed out")
+        .expect("join")
+        .expect("receive");
+    resume.await.expect("resume task");
+
+    // The transfer must actually wait for RESUME, not ignore the pause.
+    assert!(
+        sent.elapsed >= Duration::from_millis(250),
+        "pause lasted only {:?}",
+        sent.elapsed
+    );
+    assert_eq!(sent.digest, received.digest);
+    assert_eq!(received.bytes, data.len() as u64);
+    assert_eq!(
+        std::fs::read(received.path.join("paused.bin")).expect("read file"),
+        data
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cancelling_a_session_fails_both_sides() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("cancelled.bin");
+    let out_dir = dir.path().join("received");
+    let data = payload(4 * 1024 * 1024 + 11);
+    std::fs::write(&source, &data).expect("write source");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+
+    let (listener, addr) = listener().await;
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            receive_once(
+                listener,
+                &receiver,
+                ReceiveOptions::auto_accept("receiver", out_dir),
+            )
+            .await
+        }
+    });
+
+    let (commands, command_rx) = mpsc::unbounded_channel();
+    let mut options = SendOptions::new("sender");
+    options.chunk_size = Some(64 * 1024);
+    options.streams = Some(2);
+    options.commands = Some(command_rx);
+    let cancel = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let _ = commands.send(SessionCommand::Cancel);
+    });
+
+    let sent = tokio::time::timeout(
+        Duration::from_secs(30),
+        send_path(&addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out");
+    cancel.await.expect("cancel task");
+    assert!(matches!(
+        sent,
+        Err(meshgate_net::NetError::Rejected {
+            code: meshgate_proto::ErrorCode::CANCELLED,
             ..
         })
     ));

@@ -58,9 +58,12 @@ TLS read → proto::parse (giới hạn trước khi cấp phát)
   → MANIFEST_PAGE: kiểm tra path/giới hạn, tạo thư mục, chọn tên theo conflict policy
   → verify BLAKE3 chunk hoặc từng file trong batch
     → write_at(offset) trong blocking pool
+      → journal Chunk (buffer, flush 32 bản ghi / 1 s)
       → ACK gộp (2 chunk / 250 ms; batch ACK theo file)
-  → FILE_DONE: so digest, set mtime, đóng file, rename .part → final
-  → SESSION_DONE: session digest, mtime thư mục, state flush (M4)
+  → FILE_DONE: so digest, set mtime, đóng file, rename .part → final, journal FileComplete
+  → SESSION_DONE: session digest, mtime thư mục, xóa journal
+  → mất kết nối: flush journal, chờ kết nối lại, trả RESUME_STATE theo trang
+
 ```
 
 ### Quy tắc luồng
@@ -107,7 +110,9 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 
 - SQLite (bundled), WAL, `user_version` cho migration.
 - Bảng: `trusted_devices`, `transfers`, `settings`.
-- File resume nằm cạnh file đích (`.meshgate-part`, `.meshgate-state`), không trong DB.
+- Dữ liệu dở nằm cạnh file đích (`.meshgate-part`); trạng thái resume là journal
+  append-only theo phiên trong `<thư-mục-nhận>/.meshgate-state/<session>.journal`,
+  không trong DB. Journal có checksum từng bản ghi để bỏ qua đuôi ghi dở.
 - Log: `tracing` JSON, xoay vòng, không chứa nội dung file; xuất zip khi người dùng yêu cầu.
 
 ## 8. Bảo mật
@@ -124,7 +129,7 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 |---|---|---|
 | Unit | trong từng crate | mỗi PR |
 | Property | `meshgate-engine`, `meshgate-proto` | mỗi PR |
-| Integration loopback | `core/crates/meshgate-net/tests/` (M1) | mỗi PR |
+| Integration loopback | `core/crates/meshgate-net/tests/` (M1–M4) | mỗi PR |
 | Fuzz | `tools/fuzz/` | nightly |
 | Benchmark | `meshgate-cli nettest` + B1–B6 | thủ công/theo mốc |
 | UI | `app/test/`, integration_test | mỗi PR |
@@ -138,6 +143,6 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 | ADR-003 | `postcard` cho control frame | Nhỏ, không schema runtime, dễ fuzz |
 | ADR-004 | BLAKE3 | Nhanh, song song, đủ mạnh |
 | ADR-005 | Manifest theo trang | Thư mục lớn không chặn byte đầu tiên |
-| ADR-006 | State file cạnh file đích | Resume độc lập với DB, dễ debug |
+| ADR-006 | Journal append-only theo phiên | Resume độc lập với DB, một file cho triệu file nhỏ, phát hiện ghi dở bằng checksum |
 
 ADR chi tiết sẽ nằm trong `docs/adr/` khi cần.

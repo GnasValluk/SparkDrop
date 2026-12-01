@@ -22,13 +22,16 @@ pub const CAP_ADAPTIVE_THREADS: u32 = 0x0008;
 /// Capability: QR-assisted pairing.
 pub const CAP_QR_PAIRING: u32 = 0x0010;
 
-/// Capabilities implemented by this build. Resume lands in M4; do not
-/// advertise it until the state machine exists.
-pub const CAPABILITIES: u32 = CAP_BATCH | CAP_ADAPTIVE_THREADS;
+/// Capabilities implemented by this build.
+pub const CAPABILITIES: u32 = CAP_BATCH | CAP_ADAPTIVE_THREADS | CAP_RESUME;
 
 /// Largest manifest page accepted from a peer. Keeping pages small bounds the
 /// control frame and lets the receiver apply limits incrementally.
 pub const MAX_MANIFEST_PAGE: usize = 1000;
+
+/// Largest number of files in one `RESUME_STATE` page. Resume state is paged so
+/// a million-file session never needs one giant control frame.
+pub const MAX_RESUME_PAGE: usize = 4096;
 
 /// Largest number of manifest entries in one session (`plan.md` §4.5).
 pub const MAX_MANIFEST_ITEMS: u64 = 5_000_000;
@@ -63,6 +66,10 @@ pub struct Hello {
 /// Offer summary. The file list follows in paged [`ManifestPage`] messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
+    /// Stable identifier of this transfer, reused by every resume attempt.
+    pub session_id: [u8; 16],
+    /// True when the sender wants to continue an existing session.
+    pub resume: bool,
     pub session_name: String,
     /// True while the sender is still scanning a directory.
     pub scanning: bool,
@@ -119,7 +126,39 @@ pub enum ConflictPolicy {
 pub struct Accept {
     /// Token that M2 data connections must present. Unused in M1.
     pub session_token: [u8; 32],
+    /// Echoes [`Offer::session_id`] so a stale resume cannot attach by mistake.
+    pub session_id: [u8; 16],
     pub conflict_policy: ConflictPolicy,
+}
+
+/// Sender asks the receiver which chunks survived a disconnect (`RESUME_QUERY`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResumeQuery {
+    pub session_id: [u8; 16],
+}
+
+/// Per-file resume information. Multi-chunk files carry a bitmap plus the
+/// BLAKE3 hash of every chunk already written; completed files carry the final
+/// digest so the sender can rebuild the session digest without re-reading.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResumeEntry {
+    pub file_id: u32,
+    pub completed: bool,
+    /// Final file digest when `completed` is true.
+    pub digest: Option<[u8; 32]>,
+    /// One bit per chunk, least-significant bit first. Empty for files that are
+    /// batched, empty or fit in a single chunk.
+    pub chunks: Vec<u8>,
+    /// Hash for each chunk index; `[0; 32]` marks a chunk that is not present.
+    pub hashes: Vec<[u8; 32]>,
+}
+
+/// One page of receiver resume state (`RESUME_STATE`). `last` ends the stream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResumeStatePage {
+    pub session_id: [u8; 16],
+    pub entries: Vec<ResumeEntry>,
+    pub last: bool,
 }
 
 /// Sender's per-file completion proof.
@@ -254,6 +293,10 @@ pub enum ControlMessage {
     FilesDone {
         files: Vec<FileDone>,
     },
+    /// Sender asks for the durable state of a previous attempt (v4).
+    ResumeQuery(ResumeQuery),
+    /// Receiver answers [`ControlMessage::ResumeQuery`] page by page (v4).
+    ResumeStatePage(ResumeStatePage),
 }
 
 impl ControlMessage {
@@ -270,6 +313,7 @@ impl ControlMessage {
             Self::ChunkAck { .. } => FrameType::ChunkAck,
             Self::SessionDone(_) | Self::SessionResult(_) => FrameType::SessionDone,
             Self::Pause { .. } | Self::Resume { .. } => FrameType::Pause,
+            Self::ResumeQuery(_) | Self::ResumeStatePage(_) => FrameType::Resume,
             Self::Cancel { .. } => FrameType::Cancel,
             Self::Error { .. } => FrameType::Error,
             Self::Ping { .. } | Self::Pong { .. } => FrameType::Ping,
@@ -320,6 +364,8 @@ mod tests {
             },
             ControlMessage::DataReady,
             ControlMessage::Offer(Offer {
+                session_id: [2; 16],
+                resume: false,
                 session_name: "photos".into(),
                 scanning: false,
                 estimated_bytes: 42,
@@ -327,6 +373,7 @@ mod tests {
             }),
             ControlMessage::Accept(Accept {
                 session_token: [7; 32],
+                session_id: [2; 16],
                 conflict_policy: ConflictPolicy::Overwrite,
             }),
             ControlMessage::Reject {
@@ -391,6 +438,20 @@ mod tests {
                     digest: [5; 32],
                 }],
             },
+            ControlMessage::ResumeQuery(ResumeQuery {
+                session_id: [2; 16],
+            }),
+            ControlMessage::ResumeStatePage(ResumeStatePage {
+                session_id: [2; 16],
+                entries: vec![ResumeEntry {
+                    file_id: 1,
+                    completed: false,
+                    digest: None,
+                    chunks: vec![0b0000_0101],
+                    hashes: vec![[1; 32], [0; 32], [3; 32]],
+                }],
+                last: true,
+            }),
         ]
     }
 

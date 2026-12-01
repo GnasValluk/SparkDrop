@@ -32,8 +32,9 @@ use meshgate_engine::{
 use meshgate_proto::{
     Accept, BatchEntry, CAPABILITIES, ChunkAckEntry, ConflictPolicy, ControlMessage, ErrorCode,
     FileDone, Frame, FrameType, Hello, MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_MANIFEST_ITEMS,
-    MAX_MANIFEST_PAGE, ManifestEntry, ManifestEntryKind, ManifestPage, Offer, PROTOCOL_VERSION,
-    Platform, SessionDone, SessionResult, decode_batch, encode_batch,
+    MAX_MANIFEST_PAGE, MAX_RESUME_PAGE, ManifestEntry, ManifestEntryKind, ManifestPage, Offer,
+    PROTOCOL_VERSION, Platform, ResumeEntry, ResumeQuery, ResumeStatePage, SessionDone,
+    SessionResult, decode_batch, encode_batch,
 };
 use tokio::{
     fs::File,
@@ -48,6 +49,7 @@ use tokio_rustls::{TlsAcceptor, TlsConnector, client};
 use crate::{
     AddrError, NetError, PeerAddr,
     framed::{read_control, read_frame, write_control, write_frame},
+    journal::{Journal, JournalRecord, JournalState, SessionId, hex_session, random_session},
     tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint},
 };
 
@@ -72,6 +74,11 @@ const ACK_BATCH: usize = 2;
 const ACK_INTERVAL: Duration = Duration::from_millis(250);
 const DATA_HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const ACK_TIMEOUT: Duration = Duration::from_secs(60);
+/// Keep retrying a lost session for this long before surfacing the failure.
+const RECONNECT_WINDOW: Duration = Duration::from_secs(5 * 60);
+const RECONNECT_MAX: Duration = Duration::from_secs(30);
+/// How long to wait for a control ERROR that raced with a data failure.
+const TERMINAL_GRACE: Duration = Duration::from_millis(500);
 const ADAPT_INTERVAL: Duration = Duration::from_secs(2);
 /// How long a data frame may wait for its manifest entry before the receiver
 /// gives up. Control and data connections are independent, so a batch can
@@ -91,6 +98,14 @@ pub type Progress = Arc<AtomicU64>;
 /// Callback invoked with the offer before a transfer is accepted.
 pub type ConfirmFn = Box<dyn Fn(&Offer) -> bool + Send + Sync>;
 
+/// Runtime command accepted by [`SendOptions::commands`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionCommand {
+    Pause,
+    Resume,
+    Cancel,
+}
+
 /// Options for [`send_path`] / [`send_file`].
 pub struct SendOptions {
     pub device_name: String,
@@ -104,6 +119,18 @@ pub struct SendOptions {
     /// Fixed number of data connections. `None` enables the adaptive
     /// controller (start at 2, grow towards 8 on desktop).
     pub streams: Option<usize>,
+    /// Continue a previous session instead of starting a new one.
+    pub resume: Option<SessionId>,
+    /// Use this exact id for a new session instead of generating one. Ignored
+    /// when [`Self::resume`] is set.
+    pub session_id: Option<SessionId>,
+    /// Pause/resume/cancel from the UI or a test.
+    pub commands: Option<mpsc::UnboundedReceiver<SessionCommand>>,
+    /// Test hook: drop a data connection each time the cumulative payload
+    /// crosses one of these byte offsets. The reconnect path must recover
+    /// without losing data.
+    #[doc(hidden)]
+    pub drop_at_bytes: Option<Vec<u64>>,
 }
 
 impl fmt::Debug for SendOptions {
@@ -114,6 +141,10 @@ impl fmt::Debug for SendOptions {
             .field("has_progress", &self.progress.is_some())
             .field("chunk_size", &self.chunk_size)
             .field("streams", &self.streams)
+            .field("resume", &self.resume.map(|id| hex_session(&id)))
+            .field("session_id", &self.session_id.map(|id| hex_session(&id)))
+            .field("has_commands", &self.commands.is_some())
+            .field("drop_at_bytes", &self.drop_at_bytes)
             .finish()
     }
 }
@@ -127,6 +158,10 @@ impl SendOptions {
             progress: None,
             chunk_size: None,
             streams: None,
+            resume: None,
+            session_id: None,
+            commands: None,
+            drop_at_bytes: None,
         }
     }
 }
@@ -189,6 +224,12 @@ pub struct SendReport {
     pub streams: usize,
     pub skipped_files: u64,
     pub skipped_bytes: u64,
+    /// Identifier that can be passed to a later `send --resume`.
+    pub session_id: SessionId,
+    /// Chunks and batches put on the wire, including retries.
+    pub wire_bytes: u64,
+    /// How many times the session had to reconnect.
+    pub reconnects: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -203,6 +244,7 @@ pub struct ReceiveReport {
     /// BLAKE3 over every file digest in manifest order.
     pub digest: [u8; 32],
     pub peer_fingerprint: [u8; 32],
+    pub session_id: SessionId,
 }
 
 /// Send one file. Kept as a convenience wrapper around [`send_path`].
@@ -221,7 +263,7 @@ pub async fn send_path(
     addr: &PeerAddr,
     input: &Path,
     identity: &Identity,
-    options: SendOptions,
+    mut options: SendOptions,
 ) -> Result<SendReport, NetError> {
     let input = input.canonicalize().map_err(NetError::Io)?;
     let metadata = tokio::fs::metadata(&input).await.map_err(NetError::Io)?;
@@ -236,19 +278,189 @@ pub async fn send_path(
     validate_rel_path(&name)?;
 
     let class = current_class();
-    let estimated_bytes = if metadata.is_file() {
-        metadata.len()
-    } else {
-        0
+    let session_id = match options.resume.or(options.session_id) {
+        Some(id) => id,
+        None => random_session().map_err(|(_, message)| NetError::Protocol(message))?,
     };
-    let estimated_items = u64::from(metadata.is_file());
-    let scanning = metadata.is_dir();
+    let progress = options
+        .progress
+        .clone()
+        .unwrap_or_else(|| Arc::new(AtomicU64::new(0)));
+    let started = Instant::now();
+    let start_progress = progress.load(Ordering::Relaxed);
+    let digests: Arc<Mutex<Vec<Option<[u8; 32]>>>> = Arc::new(Mutex::new(Vec::new()));
+    let paused = Arc::new(AtomicBool::new(false));
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let pause_notify = Arc::new(Notify::new());
+    // Test hook thresholds are relative to the first attempt, so repeated
+    // attempts keep dropping at the intended points of the logical transfer.
+    let drop_marks = options.drop_at_bytes.as_ref().map(|marks| {
+        let base = start_progress;
+        let mut marks: Vec<u64> = marks
+            .iter()
+            .map(|mark| base.saturating_add(*mark))
+            .collect();
+        marks.sort_unstable();
+        Arc::new(Mutex::new(marks))
+    });
+    let control_slot: Arc<Mutex<Option<mpsc::Sender<ControlMessage>>>> = Arc::new(Mutex::new(None));
 
+    let command_task = options.commands.take().map(|mut commands| {
+        let paused = Arc::clone(&paused);
+        let cancelled = Arc::clone(&cancelled);
+        let pause_notify = Arc::clone(&pause_notify);
+        let control_slot = Arc::clone(&control_slot);
+        let session_text = hex_session(&session_id);
+        tokio::spawn(async move {
+            while let Some(command) = commands.recv().await {
+                match command {
+                    SessionCommand::Pause => {
+                        paused.store(true, Ordering::Relaxed);
+                        let sender = control_slot.lock().expect("control slot").clone();
+                        if let Some(tx) = sender {
+                            let _ = tx
+                                .send(ControlMessage::Pause {
+                                    session_id: session_text.clone(),
+                                })
+                                .await;
+                        }
+                    }
+                    SessionCommand::Resume => {
+                        paused.store(false, Ordering::Relaxed);
+                        pause_notify.notify_waiters();
+                        let sender = control_slot.lock().expect("control slot").clone();
+                        if let Some(tx) = sender {
+                            let _ = tx
+                                .send(ControlMessage::Resume {
+                                    session_id: session_text.clone(),
+                                })
+                                .await;
+                        }
+                    }
+                    SessionCommand::Cancel => {
+                        cancelled.store(true, Ordering::Relaxed);
+                        pause_notify.notify_waiters();
+                        let sender = control_slot.lock().expect("control slot").clone();
+                        if let Some(tx) = sender {
+                            let _ = tx
+                                .send(ControlMessage::Cancel {
+                                    reason: "sender cancelled".into(),
+                                })
+                                .await;
+                        }
+                    }
+                }
+            }
+        })
+    });
+
+    let mut plan: Option<TransferPlan> = None;
+    let mut reconnects = 0_u32;
+    let deadline = Instant::now() + RECONNECT_WINDOW;
+
+    loop {
+        let resume = plan.is_some() || reconnects > 0 || options.resume.is_some();
+        let result = run_send_attempt(
+            addr,
+            identity,
+            &options,
+            &input,
+            &name,
+            metadata.is_dir(),
+            class,
+            session_id,
+            resume,
+            started,
+            &mut plan,
+            &digests,
+            &progress,
+            &paused,
+            &cancelled,
+            &pause_notify,
+            &drop_marks,
+            &control_slot,
+        )
+        .await;
+        match result {
+            Ok(mut report) => {
+                if let Some(task) = &command_task {
+                    task.abort();
+                }
+                report.reconnects = reconnects;
+                report.session_id = session_id;
+                report.wire_bytes = progress
+                    .load(Ordering::Relaxed)
+                    .saturating_sub(start_progress);
+                return Ok(report);
+            }
+            Err(_) if cancelled.load(Ordering::Relaxed) => {
+                // Never reconnect a session the user already cancelled.
+                if let Some(task) = &command_task {
+                    task.abort();
+                }
+                return Err(NetError::Rejected {
+                    code: ErrorCode::CANCELLED,
+                    message: "sender cancelled".into(),
+                });
+            }
+            Err(error) if error.is_retryable() && Instant::now() < deadline => {
+                reconnects += 1;
+                let delay = reconnect_delay(reconnects);
+                tokio::time::sleep(delay).await;
+            }
+            Err(error) => {
+                if let Some(task) = &command_task {
+                    task.abort();
+                }
+                return Err(error);
+            }
+        }
+    }
+}
+
+/// Everything the sender needs to replay a manifest and rebuild work after a
+/// reconnect. Built once, reused by every retry.
+struct TransferPlan {
+    manifest: Vec<ManifestEntry>,
+    file_order: Vec<u32>,
+    chunk_files: Vec<Arc<ChunkFile>>,
+    batches: Vec<Arc<BatchWork>>,
+    sent_files: u64,
+    sent_bytes: u64,
+}
+
+fn reconnect_delay(attempt: u32) -> Duration {
+    let shift = attempt.saturating_sub(1).min(5);
+    Duration::from_secs(1_u64 << shift).min(RECONNECT_MAX)
+}
+
+/// One connection attempt. A retry reuses `plan` and asks the receiver for its
+/// durable chunk state before sending anything again.
+#[allow(clippy::too_many_arguments)]
+async fn run_send_attempt(
+    addr: &PeerAddr,
+    identity: &Identity,
+    options: &SendOptions,
+    input: &Path,
+    name: &str,
+    is_dir: bool,
+    class: meshgate_engine::DeviceClass,
+    session_id: SessionId,
+    resume: bool,
+    started: Instant,
+    plan: &mut Option<TransferPlan>,
+    digests: &Arc<Mutex<Vec<Option<[u8; 32]>>>>,
+    progress: &Progress,
+    paused: &Arc<AtomicBool>,
+    cancelled: &Arc<AtomicBool>,
+    pause_notify: &Arc<Notify>,
+    drop_marks: &Option<Arc<Mutex<Vec<u64>>>>,
+    control_slot: &Arc<Mutex<Option<mpsc::Sender<ControlMessage>>>>,
+) -> Result<SendReport, NetError> {
     let config = identity.client_config(options.expected_fingerprint)?;
     let connector = TlsConnector::from(config);
     let mut control = connect_tls(&connector, addr).await?;
     let peer_fingerprint = peer_fingerprint(control.get_ref().1.peer_certificates())?;
-    let started = Instant::now();
 
     write_control(
         &mut control,
@@ -265,18 +477,36 @@ pub async fn send_path(
         }
     }
 
+    let (estimated_bytes, estimated_items) = match plan {
+        Some(plan) => (plan.sent_bytes, plan.sent_files),
+        None if !is_dir => (
+            tokio::fs::metadata(input)
+                .await
+                .map(|metadata| metadata.len())
+                .unwrap_or(0),
+            1,
+        ),
+        None => (0, 0),
+    };
     write_control(
         &mut control,
         &ControlMessage::Offer(Offer {
-            session_name: name,
-            scanning,
+            session_id,
+            resume,
+            session_name: name.to_owned(),
+            scanning: plan.is_none() && is_dir,
             estimated_bytes,
             estimated_items,
         }),
     )
     .await?;
     let token = match read_control(&mut control).await? {
-        ControlMessage::Accept(accept) => accept.session_token,
+        ControlMessage::Accept(accept) if accept.session_id == session_id => accept.session_token,
+        ControlMessage::Accept(_) => {
+            return Err(NetError::Protocol(
+                "receiver accepted a different session id".into(),
+            ));
+        }
         ControlMessage::Reject { code, message } => {
             return Err(NetError::Rejected { code, message });
         }
@@ -288,12 +518,6 @@ pub async fn send_path(
         }
     };
 
-    let progress = options
-        .progress
-        .clone()
-        .unwrap_or_else(|| Arc::new(AtomicU64::new(0)));
-    let queue = Arc::new(WorkQueue::new());
-    let digests = Arc::new(Mutex::new(Vec::<Option<[u8; 32]>>::new()));
     let (control_tx, control_rx) = mpsc::channel::<ControlMessage>(256);
     let writer_failure = Arc::new(Mutex::new(None::<String>));
     let (control_reader, control_writer) = tokio::io::split(control);
@@ -308,10 +532,14 @@ pub async fn send_path(
         control_tx.clone(),
         event_tx,
     ));
+    *control_slot.lock().expect("control slot") = Some(control_tx.clone());
+    let _tasks = AbortTasks(vec![writer_task.abort_handle(), reader_task.abort_handle()]);
 
-    let max = max_streams(class);
-    let initial = options.streams.unwrap_or(START_STREAMS).clamp(1, max);
-    let fixed = options.streams.is_some();
+    if let Some(stored) = plan.as_ref() {
+        send_manifest(&control_tx, &stored.manifest).await?;
+    }
+
+    let queue = Arc::new(WorkQueue::new());
     let worker = SenderWorker {
         addr: addr.clone(),
         identity: identity.clone(),
@@ -319,153 +547,457 @@ pub async fn send_path(
         token,
         queue: Arc::clone(&queue),
         control_tx: control_tx.clone(),
-        digests: Arc::clone(&digests),
-        progress: Arc::clone(&progress),
+        digests: Arc::clone(digests),
+        progress: Arc::clone(progress),
         override_chunk: options.chunk_size,
+        paused: Arc::clone(paused),
+        cancelled: Arc::clone(cancelled),
+        pause_notify: Arc::clone(pause_notify),
+        drop_marks: drop_marks.clone(),
     };
+    let max = max_streams(class);
+    let initial = options.streams.unwrap_or(START_STREAMS).clamp(1, max);
+    let fixed = options.streams.is_some();
+
+    if plan.is_none() {
+        // First attempt: pipeline the scan with the data path. When the caller
+        // asked to resume an existing session we must wait for RESUME_STATE
+        // before queueing any work, otherwise chunks the receiver already owns
+        // would be sent twice.
+        let defer_work = resume;
+        let mut pool = tokio::spawn(run_stream_pool(
+            worker.clone(),
+            initial,
+            max,
+            fixed,
+            Arc::clone(progress),
+        ));
+        let mut built = TransferPlan {
+            manifest: Vec::new(),
+            file_order: Vec::new(),
+            chunk_files: Vec::new(),
+            batches: Vec::new(),
+            sent_files: 0,
+            sent_bytes: 0,
+        };
+        let mut batch_id = 0_u32;
+        let mut pending = PendingBatch::default();
+        let mut scan = spawn_scan(input.to_path_buf(), class)?;
+        loop {
+            let next = tokio::select! {
+                page = scan.recv() => page,
+                result = &mut pool => {
+                    let error = match result {
+                        Ok(Ok(streams)) => NetError::Protocol(format!(
+                            "worker pool stopped before the scan ended ({streams} streams)"
+                        )),
+                        Ok(Err(error)) => error,
+                        Err(error) => NetError::Protocol(format!("worker pool failed: {error}")),
+                    };
+                    if error.is_retryable() {
+                        if let Some(terminal) = terminal_error(&mut event_rx, TERMINAL_GRACE).await {
+                            return Err(terminal);
+                        }
+                    }
+                    return Err(error);
+                }
+                event = event_rx.recv() => {
+                    handle_sender_control_event(event, paused, pause_notify, cancelled)?;
+                    continue;
+                }
+            };
+            let page = match next {
+                Some(Ok(page)) => page,
+                Some(Err(error)) => return Err(NetError::Protocol(error)),
+                None => {
+                    return Err(NetError::Protocol(
+                        "scan ended without a final manifest page".into(),
+                    ));
+                }
+            };
+            let last = page.last;
+            let mut entries = Vec::with_capacity(page.items.len());
+            for item in page.items {
+                match item {
+                    ScannedItem::Dir(entry) => {
+                        built.manifest.push(entry.clone());
+                        entries.push(entry);
+                    }
+                    ScannedItem::File(entry, source) => {
+                        built.sent_files += 1;
+                        built.sent_bytes = built
+                            .sent_bytes
+                            .checked_add(source.size)
+                            .ok_or_else(|| NetError::Protocol("session size overflow".into()))?;
+                        built.file_order.push(source.file_id);
+                        reserve_digest_slot(digests, source.file_id);
+
+                        let mut entry = entry;
+                        if source.size < BATCH_THRESHOLD {
+                            if pending.needs_new(source.size) {
+                                flush_batch_to(&mut built.batches, &mut pending, &mut batch_id);
+                            }
+                            if pending.id == 0 {
+                                pending.id = next_batch_id(&mut batch_id);
+                            }
+                            pending.files.push(BatchFileSource {
+                                file_id: source.file_id,
+                                path: source.path,
+                                size: source.size,
+                            });
+                            pending.bytes += source.size;
+                            entry.batch_id = pending.id;
+                            entry.chunk_size = 0;
+                        } else {
+                            let chunk_size =
+                                chunk_size_for(source.size, options.chunk_size, class)?;
+                            let layout = ChunkLayout::new(source.size, chunk_size);
+                            if layout.chunk_count() == 0 {
+                                return Err(NetError::Protocol(
+                                    "non-empty file has no chunks".into(),
+                                ));
+                            }
+                            let file =
+                                Arc::new(ChunkFile::new(source.file_id, source.path, layout));
+                            entry.batch_id = 0;
+                            entry.chunk_size = layout.chunk_size();
+                            built.chunk_files.push(Arc::clone(&file));
+                            if !defer_work {
+                                queue.push(WorkItem::Chunk(file)).await?;
+                            }
+                        }
+                        built.manifest.push(entry.clone());
+                        entries.push(entry);
+                    }
+                }
+            }
+            control_tx
+                .send(ControlMessage::ManifestPage(ManifestPage { entries, last }))
+                .await
+                .map_err(|_| NetError::Protocol("control writer stopped".into()))?;
+            if last {
+                break;
+            }
+        }
+        flush_batch_to(&mut built.batches, &mut pending, &mut batch_id);
+        // Store the plan before waiting so a disconnect mid-transfer can resume
+        // with the exact same manifest and file ids.
+        *plan = Some(built);
+        let stored = plan.as_ref().expect("plan");
+        let remote_completed = if defer_work {
+            let remote_completed = collect_resume_state(
+                &control_tx,
+                &mut event_rx,
+                session_id,
+                stored,
+                digests,
+                paused,
+                pause_notify,
+                cancelled,
+            )
+            .await?;
+            enqueue_missing(stored, &remote_completed, digests, &queue).await?;
+            remote_completed
+        } else {
+            for batch in &stored.batches {
+                queue.push(WorkItem::Batch(Arc::clone(batch))).await?;
+            }
+            HashSet::new()
+        };
+        queue.close();
+        let streams = wait_pool(&mut pool, &mut event_rx, paused, pause_notify, cancelled).await?;
+        return finish_attempt(
+            &control_tx,
+            &mut event_rx,
+            stored,
+            digests,
+            peer_fingerprint,
+            started,
+            streams,
+            &remote_completed,
+        )
+        .await;
+    }
+
+    let stored = plan.as_ref().expect("plan");
+    let remote_completed = collect_resume_state(
+        &control_tx,
+        &mut event_rx,
+        session_id,
+        stored,
+        digests,
+        paused,
+        pause_notify,
+        cancelled,
+    )
+    .await?;
+
     let mut pool = tokio::spawn(run_stream_pool(
         worker,
         initial,
         max,
         fixed,
-        Arc::clone(&progress),
+        Arc::clone(progress),
     ));
-    let _tasks = AbortTasks(vec![
-        writer_task.abort_handle(),
-        reader_task.abort_handle(),
-        pool.abort_handle(),
-    ]);
+    enqueue_missing(stored, &remote_completed, digests, &queue).await?;
+    queue.close();
+    let streams = wait_pool(&mut pool, &mut event_rx, paused, pause_notify, cancelled).await?;
+    finish_attempt(
+        &control_tx,
+        &mut event_rx,
+        stored,
+        digests,
+        peer_fingerprint,
+        started,
+        streams,
+        &remote_completed,
+    )
+    .await
+}
 
-    let mut chunk_files: Vec<Arc<ChunkFile>> = Vec::new();
-    let mut file_order: Vec<u32> = Vec::new();
-    let mut sent_files = 0_u64;
-    let mut sent_bytes = 0_u64;
-    let mut batch_id = 0_u32;
-    let mut pending = PendingBatch::default();
-    let mut entry_count = 0_u64;
-
-    let mut scan = spawn_scan(input, class)?;
+#[allow(clippy::too_many_arguments)]
+async fn collect_resume_state(
+    control_tx: &mpsc::Sender<ControlMessage>,
+    event_rx: &mut mpsc::Receiver<ControlMessage>,
+    session_id: SessionId,
+    plan: &TransferPlan,
+    digests: &Arc<Mutex<Vec<Option<[u8; 32]>>>>,
+    paused: &Arc<AtomicBool>,
+    pause_notify: &Arc<Notify>,
+    cancelled: &Arc<AtomicBool>,
+) -> Result<HashSet<u32>, NetError> {
+    control_tx
+        .send(ControlMessage::ResumeQuery(ResumeQuery { session_id }))
+        .await
+        .map_err(|_| NetError::Protocol("control writer stopped".into()))?;
+    let mut remote_completed = HashSet::new();
     loop {
-        let next = tokio::select! {
-            page = scan.recv() => page,
-            result = &mut pool => {
-                let streams = result
-                    .map_err(|error| NetError::Protocol(format!("worker pool failed: {error}")))??;
-                return finish_send(
-                    control_tx,
-                    event_rx,
-                    writer_failure,
-                    reader_task,
-                    writer_task,
-                    progress,
-                    digest_from_digests(&digests, &file_order)?,
-                    peer_fingerprint,
-                    started,
-                    sent_files,
-                    sent_bytes,
-                    streams,
-                    0,
-                    0,
-                )
-                .await;
+        match event_rx.recv().await {
+            Some(ControlMessage::ResumeStatePage(page)) => {
+                if page.session_id != session_id {
+                    return Err(NetError::Protocol(
+                        "resume state for another session".into(),
+                    ));
+                }
+                for entry in page.entries {
+                    apply_resume_entry(plan, digests, entry, &mut remote_completed)?;
+                }
+                if page.last {
+                    return Ok(remote_completed);
+                }
             }
-            event = event_rx.recv() => {
-                handle_sender_control_event(event)?;
-                continue;
+            Some(ControlMessage::Error { code, message }) => {
+                return Err(NetError::Peer { code, message });
             }
-        };
-        let page = match next {
-            Some(Ok(page)) => page,
-            Some(Err(error)) => return Err(NetError::Protocol(error)),
+            Some(ControlMessage::Cancel { reason }) => {
+                return Err(NetError::Rejected {
+                    code: ErrorCode::CANCELLED,
+                    message: reason,
+                });
+            }
+            Some(other) => {
+                handle_sender_control_event(Some(other), paused, pause_notify, cancelled)?;
+            }
             None => {
-                return Err(NetError::Protocol(
-                    "scan ended without a final manifest page".into(),
+                return Err(NetError::Disconnected(
+                    "control connection closed during resume".into(),
                 ));
             }
-        };
-        let last = page.last;
-
-        let mut entries = Vec::with_capacity(page.items.len());
-        for item in page.items {
-            match item {
-                ScannedItem::Dir(entry) => {
-                    entry_count += 1;
-                    check_manifest_count(entry_count)?;
-                    entries.push(entry);
-                }
-                ScannedItem::File(entry, source) => {
-                    entry_count += 1;
-                    check_manifest_count(entry_count)?;
-                    sent_files += 1;
-                    sent_bytes = sent_bytes
-                        .checked_add(source.size)
-                        .ok_or_else(|| NetError::Protocol("session size overflow".into()))?;
-                    file_order.push(source.file_id);
-                    reserve_digest_slot(&digests, source.file_id);
-
-                    let mut entry = entry;
-                    if source.size < BATCH_THRESHOLD {
-                        if pending.needs_new(source.size) {
-                            flush_batch(&queue, &mut pending, &mut batch_id).await?;
-                        }
-                        if pending.id == 0 {
-                            pending.id = next_batch_id(&mut batch_id);
-                        }
-                        pending.files.push(BatchFileSource {
-                            file_id: source.file_id,
-                            path: source.path,
-                            size: source.size,
-                        });
-                        pending.bytes += source.size;
-                        entry.batch_id = pending.id;
-                        entry.chunk_size = 0;
-                    } else {
-                        let chunk_size = chunk_size_for(source.size, options.chunk_size, class)?;
-                        let layout = ChunkLayout::new(source.size, chunk_size);
-                        if layout.chunk_count() == 0 {
-                            return Err(NetError::Protocol("non-empty file has no chunks".into()));
-                        }
-                        let file = Arc::new(ChunkFile::new(source.file_id, source.path, layout));
-                        entry.batch_id = 0;
-                        entry.chunk_size = layout.chunk_size();
-                        chunk_files.push(Arc::clone(&file));
-                        queue.push(WorkItem::Chunk(file)).await?;
-                    }
-                    entries.push(entry);
-                }
-            }
         }
+    }
+}
 
+async fn enqueue_missing(
+    plan: &TransferPlan,
+    remote_completed: &HashSet<u32>,
+    digests: &Arc<Mutex<Vec<Option<[u8; 32]>>>>,
+    queue: &Arc<WorkQueue>,
+) -> Result<(), NetError> {
+    for file in &plan.chunk_files {
+        if remote_completed.contains(&file.file_id) {
+            continue;
+        }
+        file.rewind();
+        if file.has_missing_chunks() {
+            queue.push(WorkItem::Chunk(Arc::clone(file))).await?;
+        }
+    }
+    for batch in &plan.batches {
+        let missing = batch
+            .files
+            .iter()
+            .any(|file| digest_for_opt(digests, file.file_id).is_none());
+        if missing {
+            queue.push(WorkItem::Batch(Arc::clone(batch))).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn send_manifest(
+    control_tx: &mpsc::Sender<ControlMessage>,
+    manifest: &[ManifestEntry],
+) -> Result<(), NetError> {
+    let total = manifest.len();
+    if total == 0 {
+        return control_tx
+            .send(ControlMessage::ManifestPage(ManifestPage {
+                entries: Vec::new(),
+                last: true,
+            }))
+            .await
+            .map_err(|_| NetError::Protocol("control writer stopped".into()));
+    }
+    for (index, chunk) in manifest.chunks(MAX_MANIFEST_PAGE).enumerate() {
+        let last = (index + 1) * MAX_MANIFEST_PAGE >= total;
         control_tx
-            .send(ControlMessage::ManifestPage(ManifestPage { entries, last }))
+            .send(ControlMessage::ManifestPage(ManifestPage {
+                entries: chunk.to_vec(),
+                last,
+            }))
             .await
             .map_err(|_| NetError::Protocol("control writer stopped".into()))?;
-        if last {
-            break;
+    }
+    Ok(())
+}
+
+fn bit_is_set(bits: &[u8], index: usize) -> bool {
+    bits.get(index / 8)
+        .is_some_and(|byte| byte & (1 << (index % 8)) != 0)
+}
+
+fn apply_resume_entry(
+    plan: &TransferPlan,
+    digests: &Arc<Mutex<Vec<Option<[u8; 32]>>>>,
+    entry: ResumeEntry,
+    remote_completed: &mut HashSet<u32>,
+) -> Result<(), NetError> {
+    if entry.completed {
+        let digest = entry.digest.ok_or_else(|| {
+            NetError::Protocol(format!(
+                "resume entry {} is complete without a digest",
+                entry.file_id
+            ))
+        })?;
+        record_digest(digests, entry.file_id, digest);
+        remote_completed.insert(entry.file_id);
+        return Ok(());
+    }
+    if entry.chunks.is_empty() {
+        return Ok(());
+    }
+    let file = plan
+        .chunk_files
+        .iter()
+        .find(|file| file.file_id == entry.file_id)
+        .ok_or_else(|| {
+            NetError::Protocol(format!(
+                "resume entry {} is not a chunk file",
+                entry.file_id
+            ))
+        })?;
+    let count = file.layout.chunk_count() as usize;
+    if entry.hashes.len() != count {
+        return Err(NetError::Protocol(format!(
+            "resume entry {} has {} hashes, expected {count}",
+            entry.file_id,
+            entry.hashes.len()
+        )));
+    }
+    let mut hashes = file.hashes.lock().expect("hash table lock");
+    // The receiver is authoritative: anything it does not confirm must be sent
+    // again, including chunks that were written but never acknowledged.
+    hashes.fill(None);
+    for (index, hash) in entry.hashes.iter().enumerate() {
+        if bit_is_set(&entry.chunks, index) {
+            hashes[index] = Some(*hash);
         }
     }
+    Ok(())
+}
 
-    flush_batch(&queue, &mut pending, &mut batch_id).await?;
-    queue.close();
-
-    let mut streams = loop {
+async fn wait_pool(
+    pool: &mut tokio::task::JoinHandle<Result<usize, NetError>>,
+    event_rx: &mut mpsc::Receiver<ControlMessage>,
+    paused: &Arc<AtomicBool>,
+    pause_notify: &Arc<Notify>,
+    cancelled: &Arc<AtomicBool>,
+) -> Result<usize, NetError> {
+    loop {
         tokio::select! {
-            result = &mut pool => {
-                break result
-                    .map_err(|error| NetError::Protocol(format!("worker pool failed: {error}")))??;
+            result = &mut *pool => {
+                let error = match result {
+                    Ok(Ok(streams)) => return Ok(streams),
+                    Ok(Err(error)) => error,
+                    Err(error) => NetError::Protocol(format!("worker pool failed: {error}")),
+                };
+                // A receiver rejection and the data-connection teardown race
+                // through separate sockets. Prefer the terminal control message
+                // so a policy error is not misreported as a retryable drop.
+                if error.is_retryable() {
+                    if let Some(terminal) = terminal_error(event_rx, TERMINAL_GRACE).await {
+                        return Err(terminal);
+                    }
+                }
+                return Err(error);
             }
             event = event_rx.recv() => {
-                handle_sender_control_event(event)?;
+                handle_sender_control_event(event, paused, pause_notify, cancelled)?;
             }
         }
-    };
-
-    for file in &chunk_files {
-        let digest = file.finish_digest()?;
-        record_digest(&digests, file.file_id, digest);
     }
-    for file in &chunk_files {
-        let digest = digest_for(&digests, file.file_id)?;
+}
+
+/// Wait a short while for an ERROR/CANCEL frame that raced with a data failure.
+async fn terminal_error(
+    event_rx: &mut mpsc::Receiver<ControlMessage>,
+    window: Duration,
+) -> Option<NetError> {
+    timeout(window, async {
+        loop {
+            match event_rx.recv().await {
+                Some(ControlMessage::Error { code, message }) => {
+                    return Some(NetError::Peer { code, message });
+                }
+                Some(ControlMessage::Cancel { reason }) => {
+                    return Some(NetError::Rejected {
+                        code: ErrorCode::CANCELLED,
+                        message: reason,
+                    });
+                }
+                Some(_) => {}
+                None => return None,
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn finish_attempt(
+    control_tx: &mpsc::Sender<ControlMessage>,
+    event_rx: &mut mpsc::Receiver<ControlMessage>,
+    plan: &TransferPlan,
+    digests: &Arc<Mutex<Vec<Option<[u8; 32]>>>>,
+    peer_fingerprint: [u8; 32],
+    started: Instant,
+    streams: usize,
+    remote_completed: &HashSet<u32>,
+) -> Result<SendReport, NetError> {
+    for file in &plan.chunk_files {
+        if remote_completed.contains(&file.file_id) {
+            continue;
+        }
+        let digest = file.finish_digest()?;
+        record_digest(digests, file.file_id, digest);
+    }
+    for file in &plan.chunk_files {
+        if remote_completed.contains(&file.file_id) {
+            continue;
+        }
+        let digest = digest_for(digests, file.file_id)?;
         control_tx
             .send(ControlMessage::FileDone(FileDone {
                 file_id: file.file_id,
@@ -475,28 +1007,28 @@ pub async fn send_path(
             .map_err(|_| NetError::Protocol("control writer stopped".into()))?;
     }
 
-    let digest = digest_from_digests(&digests, &file_order)?;
+    let digest = digest_from_digests(digests, &plan.file_order)?;
     control_tx
         .send(ControlMessage::SessionDone(SessionDone {
-            files: sent_files,
-            bytes: sent_bytes,
+            files: plan.sent_files,
+            bytes: plan.sent_bytes,
             skipped_files: 0,
             skipped_bytes: 0,
         }))
         .await
         .map_err(|_| NetError::Protocol("control writer stopped".into()))?;
 
-    let result = wait_session_result(&mut event_rx).await?;
-    if result.files + result.skipped_files != sent_files {
+    let result = wait_session_result(event_rx).await?;
+    if result.files + result.skipped_files != plan.sent_files {
         return Err(NetError::Protocol(format!(
-            "receiver reported {} files and {} skipped, sent {sent_files}",
-            result.files, result.skipped_files
+            "receiver reported {} files and {} skipped, sent {}",
+            result.files, result.skipped_files, plan.sent_files
         )));
     }
-    if result.bytes + result.skipped_bytes != sent_bytes {
+    if result.bytes + result.skipped_bytes != plan.sent_bytes {
         return Err(NetError::Protocol(format!(
-            "receiver reported {} bytes and {} skipped, sent {sent_bytes}",
-            result.bytes, result.skipped_bytes
+            "receiver reported {} bytes and {} skipped, sent {}",
+            result.bytes, result.skipped_bytes, plan.sent_bytes
         )));
     }
     if result.digest != digest {
@@ -505,48 +1037,19 @@ pub async fn send_path(
             got: hex_fingerprint(result.digest),
         });
     }
-    if sent_bytes == 0 {
-        streams = 0;
-    }
-
-    reader_task.abort();
-    writer_task.abort();
     Ok(SendReport {
         bytes: result.bytes,
         files: result.files,
         elapsed: started.elapsed(),
         digest,
         peer_fingerprint,
-        streams,
+        streams: if plan.sent_bytes == 0 { 0 } else { streams },
         skipped_files: result.skipped_files,
         skipped_bytes: result.skipped_bytes,
+        session_id: [0; 16],
+        wire_bytes: 0,
+        reconnects: 0,
     })
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn finish_send(
-    control_tx: mpsc::Sender<ControlMessage>,
-    mut event_rx: mpsc::Receiver<ControlMessage>,
-    _writer_failure: Arc<Mutex<Option<String>>>,
-    reader_task: tokio::task::JoinHandle<()>,
-    writer_task: tokio::task::JoinHandle<()>,
-    _progress: Progress,
-    _digest: [u8; 32],
-    _peer_fingerprint: [u8; 32],
-    _started: Instant,
-    _sent_files: u64,
-    _sent_bytes: u64,
-    streams: usize,
-    _skipped_files: u64,
-    _skipped_bytes: u64,
-) -> Result<SendReport, NetError> {
-    let _ = control_tx;
-    let _ = &mut event_rx;
-    reader_task.abort();
-    writer_task.abort();
-    Err(NetError::Protocol(format!(
-        "worker pool stopped before the scan ended ({streams} streams)"
-    )))
 }
 
 async fn wait_session_result(
@@ -566,7 +1069,7 @@ async fn wait_session_result(
             }
             Some(_) => {}
             None => {
-                return Err(NetError::Protocol(
+                return Err(NetError::Disconnected(
                     "control connection closed before SESSION_RESULT".into(),
                 ));
             }
@@ -574,17 +1077,40 @@ async fn wait_session_result(
     }
 }
 
-fn handle_sender_control_event(event: Option<ControlMessage>) -> Result<(), NetError> {
+fn handle_sender_control_event(
+    event: Option<ControlMessage>,
+    paused: &Arc<AtomicBool>,
+    pause_notify: &Arc<Notify>,
+    cancelled: &Arc<AtomicBool>,
+) -> Result<(), NetError> {
     match event {
         Some(ControlMessage::Error { code, message }) => Err(NetError::Peer { code, message }),
         Some(ControlMessage::Cancel { reason }) => Err(NetError::Rejected {
             code: ErrorCode::CANCELLED,
             message: reason,
         }),
+        Some(ControlMessage::Pause { .. }) => {
+            paused.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+        Some(ControlMessage::Resume { .. }) => {
+            paused.store(false, Ordering::Relaxed);
+            pause_notify.notify_waiters();
+            Ok(())
+        }
         Some(_) => Ok(()),
-        None => Err(NetError::Protocol(
-            "control connection closed before SESSION_DONE".into(),
-        )),
+        None => {
+            if cancelled.load(Ordering::Relaxed) {
+                Err(NetError::Rejected {
+                    code: ErrorCode::CANCELLED,
+                    message: "sender cancelled".into(),
+                })
+            } else {
+                Err(NetError::Disconnected(
+                    "control connection closed before SESSION_DONE".into(),
+                ))
+            }
+        }
     }
 }
 
@@ -633,15 +1159,6 @@ async fn run_control_reader<R>(
             }
         }
     }
-}
-
-fn check_manifest_count(count: u64) -> Result<(), NetError> {
-    if count > DEFAULT_MAX_ITEMS {
-        return Err(NetError::Protocol(format!(
-            "manifest exceeds {DEFAULT_MAX_ITEMS} entries"
-        )));
-    }
-    Ok(())
 }
 
 struct ScannedFile {
@@ -860,6 +1377,26 @@ impl ChunkFile {
         }
         Ok(file_digest_from_chunk_hashes(ordered))
     }
+
+    fn rewind(&self) {
+        self.next.store(0, Ordering::Relaxed);
+    }
+
+    fn has_missing_chunks(&self) -> bool {
+        self.hashes
+            .lock()
+            .expect("hash table lock")
+            .iter()
+            .any(Option::is_none)
+    }
+
+    fn has_hash(&self, index: u64) -> bool {
+        self.hashes
+            .lock()
+            .expect("hash table lock")
+            .get(index as usize)
+            .is_some_and(Option::is_some)
+    }
 }
 
 #[derive(Clone)]
@@ -898,13 +1435,13 @@ fn next_batch_id(next: &mut u32) -> u32 {
     *next
 }
 
-async fn flush_batch(
-    queue: &Arc<WorkQueue>,
+fn flush_batch_to(
+    batches: &mut Vec<Arc<BatchWork>>,
     pending: &mut PendingBatch,
     batch_id: &mut u32,
-) -> Result<(), NetError> {
+) {
     if pending.is_empty() {
-        return Ok(());
+        return;
     }
     let work = BatchWork {
         id: pending.id,
@@ -913,7 +1450,7 @@ async fn flush_batch(
     pending.id = 0;
     pending.bytes = 0;
     *batch_id = work.id;
-    queue.push(WorkItem::Batch(Arc::new(work))).await
+    batches.push(Arc::new(work));
 }
 
 enum WorkItem {
@@ -1017,6 +1554,10 @@ struct SenderWorker {
     digests: Arc<Mutex<Vec<Option<[u8; 32]>>>>,
     progress: Progress,
     override_chunk: Option<usize>,
+    paused: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+    pause_notify: Arc<Notify>,
+    drop_marks: Option<Arc<Mutex<Vec<u64>>>>,
 }
 
 async fn run_stream_pool(
@@ -1114,6 +1655,21 @@ async fn run_sender_worker(
             if id >= target.load(Ordering::Relaxed) {
                 break;
             }
+            if worker.cancelled.load(Ordering::Relaxed) {
+                return Err(NetError::Rejected {
+                    code: ErrorCode::CANCELLED,
+                    message: "sender cancelled".into(),
+                });
+            }
+            while worker.paused.load(Ordering::Relaxed) {
+                if worker.cancelled.load(Ordering::Relaxed) {
+                    return Err(NetError::Rejected {
+                        code: ErrorCode::CANCELLED,
+                        message: "sender cancelled".into(),
+                    });
+                }
+                let _ = timeout(Duration::from_millis(100), worker.pause_notify.notified()).await;
+            }
             let Some(item) = worker.queue.pop().await? else {
                 break;
             };
@@ -1126,6 +1682,21 @@ async fn run_sender_worker(
                 WorkItem::Batch(batch) => {
                     send_batch(&worker, &flow, &mut writer, &batch).await?;
                 }
+            }
+            let sent_bytes = worker.progress.load(Ordering::Relaxed);
+            let drop_now = worker.drop_marks.as_ref().is_some_and(|marks| {
+                let mut marks = marks.lock().expect("drop marks lock");
+                if marks.first().is_some_and(|mark| sent_bytes >= *mark) {
+                    marks.remove(0);
+                    true
+                } else {
+                    false
+                }
+            });
+            if drop_now {
+                return Err(NetError::Disconnected(
+                    "test hook closed the data connection".into(),
+                ));
             }
         }
         flow.wait_idle().await
@@ -1155,41 +1726,52 @@ async fn send_chunk<W>(
 where
     W: AsyncWrite + Unpin,
 {
-    let index = file.next.fetch_add(1, Ordering::Relaxed);
-    if index >= file.layout.chunk_count() {
-        return Ok(false);
-    }
-    let (start, end) = file
-        .layout
-        .range(index)
-        .ok_or_else(|| NetError::Protocol(format!("chunk {index} has no range")))?;
-    let len = (end - start) as usize;
-    flow.reserve(file.file_id, start, len as u32).await?;
+    loop {
+        let index = file.next.fetch_add(1, Ordering::Relaxed);
+        if index >= file.layout.chunk_count() {
+            return Ok(false);
+        }
+        // A resumed file may already have this chunk at the receiver.
+        if file.has_hash(index) {
+            continue;
+        }
+        let (start, end) = file
+            .layout
+            .range(index)
+            .ok_or_else(|| NetError::Protocol(format!("chunk {index} has no range")))?;
+        let len = (end - start) as usize;
+        flow.reserve(file.file_id, start, len as u32).await?;
 
-    let mut handle = File::open(&file.path).await.map_err(NetError::Io)?;
-    let mut buffer = vec![0_u8; len];
-    handle
-        .seek(SeekFrom::Start(start))
-        .await
-        .map_err(NetError::Io)?;
-    handle.read_exact(&mut buffer).await.map_err(NetError::Io)?;
-    let hash = chunk_hash(&buffer);
-    {
-        let mut hashes = file.hashes.lock().expect("hash table lock");
-        hashes[index as usize] = Some(hash);
+        let mut handle = File::open(&file.path)
+            .await
+            .map_err(|error| NetError::Local(error.to_string()))?;
+        let mut buffer = vec![0_u8; len];
+        handle
+            .seek(SeekFrom::Start(start))
+            .await
+            .map_err(|error| NetError::Local(error.to_string()))?;
+        handle
+            .read_exact(&mut buffer)
+            .await
+            .map_err(|error| NetError::Local(error.to_string()))?;
+        let hash = chunk_hash(&buffer);
+        {
+            let mut hashes = file.hashes.lock().expect("hash table lock");
+            hashes[index as usize] = Some(hash);
+        }
+        let mut payload = Vec::with_capacity(len + HASH_LEN);
+        payload.extend_from_slice(&buffer);
+        payload.extend_from_slice(&hash);
+        let flags = if end == file.layout.file_size() {
+            FLAG_LAST
+        } else {
+            0
+        };
+        let frame = Frame::new(FrameType::Chunk, flags, file.file_id, start, payload)?;
+        write_frame(writer, &frame).await?;
+        worker.progress.fetch_add(len as u64, Ordering::Relaxed);
+        return Ok(index + 1 < file.layout.chunk_count());
     }
-    let mut payload = Vec::with_capacity(len + HASH_LEN);
-    payload.extend_from_slice(&buffer);
-    payload.extend_from_slice(&hash);
-    let flags = if end == file.layout.file_size() {
-        FLAG_LAST
-    } else {
-        0
-    };
-    let frame = Frame::new(FrameType::Chunk, flags, file.file_id, start, payload)?;
-    write_frame(writer, &frame).await?;
-    worker.progress.fetch_add(len as u64, Ordering::Relaxed);
-    Ok(index + 1 < file.layout.chunk_count())
 }
 
 async fn send_batch<W>(
@@ -1202,7 +1784,16 @@ where
     W: AsyncWrite + Unpin,
 {
     flow.wait_idle().await?;
-    let files = batch.files.clone();
+    // A resumed batch may have some files already finalized at the receiver.
+    let files: Vec<BatchFileSource> = batch
+        .files
+        .iter()
+        .filter(|file| digest_for_opt(&worker.digests, file.file_id).is_none())
+        .cloned()
+        .collect();
+    if files.is_empty() {
+        return Ok(());
+    }
     let (entries, data, digests) = tokio::task::spawn_blocking(move || read_batch_files(&files))
         .await
         .map_err(|error| NetError::Protocol(format!("batch read task failed: {error}")))??;
@@ -1251,7 +1842,8 @@ fn read_batch_files(files: &[BatchFileSource]) -> Result<BatchPayload, NetError>
     let mut data = Vec::with_capacity(files.iter().map(|file| file.size as usize).sum());
     let mut digests = Vec::with_capacity(files.len());
     for file in files {
-        let bytes = std::fs::read(&file.path).map_err(NetError::Io)?;
+        let bytes =
+            std::fs::read(&file.path).map_err(|error| NetError::Local(error.to_string()))?;
         if bytes.len() as u64 != file.size {
             return Err(NetError::Protocol(format!(
                 "{} changed size while scanning",
@@ -1398,6 +1990,14 @@ fn resume_digest(
     digests[file_id as usize] = digest;
 }
 
+fn digest_for_opt(digests: &Arc<Mutex<Vec<Option<[u8; 32]>>>>, file_id: u32) -> Option<[u8; 32]> {
+    digests
+        .lock()
+        .expect("digest lock")
+        .get(file_id as usize)
+        .and_then(|digest| *digest)
+}
+
 fn digest_for(
     digests: &Arc<Mutex<Vec<Option<[u8; 32]>>>>,
     file_id: u32,
@@ -1467,96 +2067,210 @@ async fn connect_tls(
         .await
         .map_err(NetError::Io)?;
     tcp.set_nodelay(true).map_err(NetError::Io)?;
-    connector
-        .connect(server_name, tcp)
-        .await
-        .map_err(NetError::Io)
+    connector.connect(server_name, tcp).await.map_err(|error| {
+        // A failed certificate pin is a configuration problem, not a flaky
+        // network. Surfacing it as a TLS error keeps it out of the retry loop.
+        if error
+            .get_ref()
+            .is_some_and(|inner| inner.downcast_ref::<rustls::Error>().is_some())
+        {
+            NetError::Tls(rustls::Error::General(error.to_string()))
+        } else {
+            NetError::Io(error)
+        }
+    })
 }
 
 /// Accept one control connection, receive a paged manifest, accept data
-/// connections until the sender is done, and verify the result.
+/// connections until the sender is done, and verify the result. A dropped
+/// connection keeps the durable journal and waits for the sender to reconnect.
 pub async fn receive_once(
     listener: TcpListener,
     identity: &Identity,
     options: ReceiveOptions,
 ) -> Result<ReceiveReport, NetError> {
-    let (tcp, _peer_addr) = listener.accept().await.map_err(NetError::Io)?;
-    tcp.set_nodelay(true).map_err(NetError::Io)?;
-
-    let config = identity.server_config(options.expected_fingerprint)?;
-    let acceptor = TlsAcceptor::from(config);
-    let mut control = acceptor.accept(tcp).await.map_err(NetError::Io)?;
-    let peer_fingerprint = peer_fingerprint(control.get_ref().1.peer_certificates())?;
-    let started = Instant::now();
-
-    match read_control(&mut control).await? {
-        ControlMessage::Hello(hello) => {
-            check_version(&hello)?;
-            write_control(
-                &mut control,
-                &ControlMessage::HelloAck(hello_for(identity, &options.device_name)),
-            )
-            .await?;
-        }
-        ControlMessage::Error { code, message } => return Err(NetError::Peer { code, message }),
-        other => {
-            return Err(NetError::Protocol(format!("expected HELLO, got {other:?}")));
-        }
-    }
-
-    let offer = match read_control(&mut control).await? {
-        ControlMessage::Offer(offer) => offer,
-        ControlMessage::Error { code, message } => return Err(NetError::Peer { code, message }),
-        other => {
-            return Err(NetError::Protocol(format!("expected OFFER, got {other:?}")));
-        }
-    };
-    if let Err((code, message)) = validate_offer(&offer, &options) {
-        reject(&mut control, code, &message).await?;
-        return Err(NetError::Protocol(message));
-    }
-    if !(options.confirm)(&offer) {
-        let message = "receiver declined the offer".to_owned();
-        reject(&mut control, ErrorCode::REJECTED, &message).await?;
-        return Err(NetError::Rejected {
-            code: ErrorCode::REJECTED,
-            message,
-        });
-    }
-
-    tokio::fs::create_dir_all(&options.out_dir)
-        .await
-        .map_err(NetError::Io)?;
+    std::fs::create_dir_all(&options.out_dir).map_err(NetError::Io)?;
     let root = tokio::fs::canonicalize(&options.out_dir)
         .await
         .map_err(NetError::Io)?;
     let free = available_space(&root).unwrap_or(u64::MAX);
     let free_limit = free.saturating_sub(FREE_SPACE_RESERVE);
+    let max_bytes = options.max_bytes.min(free_limit);
+    let started = Instant::now();
 
-    let mut token = [0_u8; 32];
-    rustls::crypto::ring::default_provider()
-        .secure_random
-        .fill(&mut token)
-        .map_err(|_| NetError::Protocol("secure random source failed".into()))?;
-    write_control(
-        &mut control,
-        &ControlMessage::Accept(Accept {
-            session_token: token,
-            conflict_policy: options.conflict,
-        }),
-    )
-    .await?;
+    let mut active: Option<(SessionId, Arc<ReceiveState>)> = None;
+    loop {
+        let (tcp, _peer_addr) = listener.accept().await.map_err(NetError::Io)?;
+        tcp.set_nodelay(true).map_err(NetError::Io)?;
 
-    let state = Arc::new(ReceiveState::new(
-        root.clone(),
-        options.conflict,
-        options.max_bytes.min(free_limit),
-        options.max_items,
-        options.progress.clone(),
-    ));
+        let config = identity.server_config(options.expected_fingerprint)?;
+        let acceptor = TlsAcceptor::from(config);
+        let mut control = acceptor.accept(tcp).await.map_err(NetError::Io)?;
+        let peer_fingerprint = peer_fingerprint(control.get_ref().1.peer_certificates())?;
+
+        match read_control(&mut control).await? {
+            ControlMessage::Hello(hello) => {
+                check_version(&hello)?;
+                write_control(
+                    &mut control,
+                    &ControlMessage::HelloAck(hello_for(identity, &options.device_name)),
+                )
+                .await?;
+            }
+            ControlMessage::Error { code, message } => {
+                return Err(NetError::Peer { code, message });
+            }
+            other => {
+                return Err(NetError::Protocol(format!("expected HELLO, got {other:?}")));
+            }
+        }
+
+        let offer = match read_control(&mut control).await? {
+            ControlMessage::Offer(offer) => offer,
+            ControlMessage::Error { code, message } => {
+                return Err(NetError::Peer { code, message });
+            }
+            other => {
+                return Err(NetError::Protocol(format!("expected OFFER, got {other:?}")));
+            }
+        };
+
+        let state = match &active {
+            Some((id, state)) if *id == offer.session_id => Arc::clone(state),
+            _ => {
+                if offer.resume {
+                    let journal_state = match Journal::load(&root, offer.session_id) {
+                        Ok(Some(state)) => state,
+                        Ok(None) => {
+                            let message = "no durable state for this session".to_owned();
+                            reject_and_drain(&mut control, ErrorCode::REJECTED, &message).await?;
+                            return Err(NetError::Rejected {
+                                code: ErrorCode::REJECTED,
+                                message,
+                            });
+                        }
+                        Err(error) => return Err(NetError::Io(error)),
+                    };
+                    let journal = Arc::new(Journal::open_append(&root, offer.session_id)?);
+                    Arc::new(ReceiveState::new(
+                        root.clone(),
+                        offer.session_id,
+                        journal,
+                        journal_state,
+                        options.conflict,
+                        max_bytes,
+                        options.max_items,
+                        options.progress.clone(),
+                    ))
+                } else {
+                    if let Err((code, message)) = validate_offer(&offer, &options) {
+                        reject_and_drain(&mut control, code, &message).await?;
+                        return Err(NetError::Rejected { code, message });
+                    }
+                    if !(options.confirm)(&offer) {
+                        let message = "receiver declined the offer".to_owned();
+                        reject_and_drain(&mut control, ErrorCode::REJECTED, &message).await?;
+                        return Err(NetError::Rejected {
+                            code: ErrorCode::REJECTED,
+                            message,
+                        });
+                    }
+                    let journal = Arc::new(Journal::create(&root, offer.session_id)?);
+                    Arc::new(ReceiveState::new(
+                        root.clone(),
+                        offer.session_id,
+                        journal,
+                        JournalState::default(),
+                        options.conflict,
+                        max_bytes,
+                        options.max_items,
+                        options.progress.clone(),
+                    ))
+                }
+            }
+        };
+
+        let mut token = [0_u8; 32];
+        rustls::crypto::ring::default_provider()
+            .secure_random
+            .fill(&mut token)
+            .map_err(|_| NetError::Protocol("secure random source failed".into()))?;
+        write_control(
+            &mut control,
+            &ControlMessage::Accept(Accept {
+                session_token: token,
+                session_id: offer.session_id,
+                conflict_policy: options.conflict,
+            }),
+        )
+        .await?;
+
+        state.begin_attempt();
+        let result = run_receive_attempt(
+            &listener,
+            control,
+            token,
+            peer_fingerprint,
+            Arc::clone(&state),
+            identity,
+            &options,
+        )
+        .await;
+        match result {
+            Ok(summary) => {
+                if let Err(error) = state.journal.remove() {
+                    return Err(NetError::Io(error));
+                }
+                return Ok(ReceiveReport {
+                    path: root,
+                    bytes: summary.received_bytes,
+                    files: summary.received_files,
+                    skipped_files: summary.skipped_files,
+                    skipped_bytes: summary.skipped_bytes,
+                    elapsed: started.elapsed(),
+                    digest: summary.digest,
+                    peer_fingerprint,
+                    session_id: offer.session_id,
+                });
+            }
+            Err(AttemptError::Disconnected(error)) => {
+                let _ = state.journal.flush();
+                active = Some((offer.session_id, state));
+                if started.elapsed() > RECONNECT_WINDOW * 2 {
+                    return Err(error);
+                }
+            }
+            Err(AttemptError::Fatal(error)) => return Err(error),
+        }
+    }
+}
+
+enum AttemptError {
+    Disconnected(NetError),
+    Fatal(NetError),
+}
+
+fn classify(error: NetError) -> AttemptError {
+    if error.is_retryable() {
+        AttemptError::Disconnected(error)
+    } else {
+        AttemptError::Fatal(error)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_receive_attempt(
+    listener: &TcpListener,
+    control: tokio_rustls::server::TlsStream<TcpStream>,
+    token: [u8; 32],
+    peer_fingerprint: [u8; 32],
+    state: Arc<ReceiveState>,
+    identity: &Identity,
+    _options: &ReceiveOptions,
+) -> Result<SessionSummary, AttemptError> {
     let (mut control_reader, mut control_writer) = tokio::io::split(control);
     let (message_tx, mut message_rx) = mpsc::channel(64);
-    let control_task = tokio::spawn(async move {
+    let mut control_task = tokio::spawn(async move {
         while let Ok(message) = read_control(&mut control_reader).await {
             if message_tx.send(message).await.is_err() {
                 break;
@@ -1564,18 +2278,22 @@ pub async fn receive_once(
         }
     });
 
-    let data_config = identity.server_config(Some(peer_fingerprint))?;
+    let data_config = identity
+        .server_config(Some(peer_fingerprint))
+        .map_err(AttemptError::Fatal)?;
     let data_acceptor = TlsAcceptor::from(data_config);
     let mut data_tasks = JoinSet::new();
     let mut session_done: Option<SessionDone> = None;
     let mut expected_files = 0_u64;
     let mut expected_bytes = 0_u64;
 
-    let loop_result: Result<(), NetError> = 'session: loop {
+    let loop_result: Result<(), AttemptError> = 'session: loop {
         tokio::select! {
             accepted = listener.accept() => {
-                let (tcp, _) = accepted.map_err(NetError::Io)?;
-                tcp.set_nodelay(true).map_err(NetError::Io)?;
+                let (tcp, _) = accepted
+                    .map_err(|error| AttemptError::Disconnected(NetError::Io(error)))?;
+                tcp.set_nodelay(true)
+                    .map_err(|error| AttemptError::Disconnected(NetError::Io(error)))?;
                 let acceptor = data_acceptor.clone();
                 let state = Arc::clone(&state);
                 data_tasks.spawn(async move {
@@ -1585,9 +2303,11 @@ pub async fn receive_once(
             joined = data_tasks.join_next(), if !data_tasks.is_empty() => {
                 match joined {
                     Some(Ok(Ok(()))) => {}
-                    Some(Ok(Err(error))) => break Err(error),
+                    Some(Ok(Err(error))) => break Err(classify(error)),
                     Some(Err(error)) => {
-                        break Err(NetError::Protocol(format!("data task failed: {error}")));
+                        break Err(AttemptError::Fatal(NetError::Protocol(format!(
+                            "data task failed: {error}"
+                        ))));
                     }
                     None => {}
                 }
@@ -1602,7 +2322,7 @@ pub async fn receive_once(
                                     &mut control_writer,
                                     &ControlMessage::Error { code, message: message.clone() },
                                 ).await;
-                                break Err(NetError::Protocol(message));
+                                break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
                             }
                         }
                     }
@@ -1612,7 +2332,7 @@ pub async fn receive_once(
                                 &mut control_writer,
                                 &ControlMessage::Error { code, message: message.clone() },
                             ).await;
-                            break Err(NetError::Protocol(message));
+                            break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
                         }
                     }
                     Some(ControlMessage::FilesDone { files }) => {
@@ -1622,70 +2342,132 @@ pub async fn receive_once(
                                     &mut control_writer,
                                     &ControlMessage::Error { code, message: message.clone() },
                                 ).await;
-                                break 'session Err(NetError::Protocol(message));
+                                break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
                             }
                         }
+                    }
+                    Some(ControlMessage::ResumeQuery(query)) => {
+                        if query.session_id != state.session_id {
+                            let message = "resume query for another session".to_owned();
+                            let _ = write_control(
+                                &mut control_writer,
+                                &ControlMessage::Error { code: ErrorCode::REJECTED, message: message.clone() },
+                            ).await;
+                            break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
+                        }
+                        for page in state.resume_pages() {
+                            if let Err(error) = write_control(
+                                &mut control_writer,
+                                &ControlMessage::ResumeStatePage(page),
+                            ).await {
+                                break 'session Err(classify(error));
+                            }
+                        }
+                    }
+                    Some(ControlMessage::Pause { session_id }) => {
+                        state.paused.store(true, Ordering::Relaxed);
+                        let _ = state.journal.flush();
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Pause { session_id },
+                        ).await;
+                    }
+                    Some(ControlMessage::Resume { session_id }) => {
+                        state.paused.store(false, Ordering::Relaxed);
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Resume { session_id },
+                        ).await;
                     }
                     Some(ControlMessage::SessionDone(done)) => {
                         session_done = Some(done);
                         break Ok(());
                     }
                     Some(ControlMessage::Ping { nonce }) => {
-                        write_control(&mut control_writer, &ControlMessage::Pong { nonce }).await?;
+                        if let Err(error) = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Pong { nonce },
+                        ).await {
+                            break 'session Err(classify(error));
+                        }
                     }
                     Some(ControlMessage::Error { code, message }) => {
-                        break Err(NetError::Peer { code, message });
+                        break 'session Err(AttemptError::Fatal(NetError::Peer { code, message }));
                     }
                     Some(ControlMessage::Cancel { reason }) => {
-                        break Err(NetError::Rejected { code: ErrorCode::CANCELLED, message: reason });
+                        let _ = state.journal.flush();
+                        // Echo the cancellation so a sender that lost its data
+                        // connections learns the session ended deliberately.
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Cancel { reason: reason.clone() },
+                        )
+                        .await;
+                        break 'session Err(AttemptError::Fatal(NetError::Rejected {
+                            code: ErrorCode::CANCELLED,
+                            message: reason,
+                        }));
                     }
                     Some(_) => {}
                     None => {
-                        break Err(NetError::Protocol(
+                        break 'session Err(AttemptError::Disconnected(NetError::Disconnected(
                             "control connection closed before SESSION_DONE".into(),
-                        ));
+                        )));
                     }
                 }
             }
         }
     };
 
+    if let Err(error) = loop_result {
+        // A protocol or connection failure aborts the remaining data tasks
+        // instead of waiting for files that will never arrive. The control
+        // reader stays alive briefly so the peer can read the ERROR frame
+        // before the socket closes and turns into a reset.
+        data_tasks.abort_all();
+        while data_tasks.join_next().await.is_some() {}
+        wait_control_close(&mut control_task, &mut message_rx).await;
+        return Err(error);
+    }
+
     while let Some(joined) = data_tasks.join_next().await {
         match joined {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 control_task.abort();
-                return Err(error);
+                return Err(classify(error));
             }
             Err(error) => {
                 control_task.abort();
-                return Err(NetError::Protocol(format!("data task failed: {error}")));
+                return Err(AttemptError::Fatal(NetError::Protocol(format!(
+                    "data task failed: {error}"
+                ))));
             }
         }
     }
     control_task.abort();
-    loop_result?;
 
-    let done = session_done.ok_or_else(|| NetError::Protocol("missing SESSION_DONE".into()))?;
+    let done = session_done
+        .ok_or_else(|| AttemptError::Fatal(NetError::Protocol("missing SESSION_DONE".into())))?;
     if done.files != expected_files || done.bytes != expected_bytes {
-        return Err(NetError::Protocol(format!(
+        return Err(AttemptError::Fatal(NetError::Protocol(format!(
             "sender summary mismatch: {} files/{} bytes vs {expected_files}/{expected_bytes}",
             done.files, done.bytes
-        )));
+        ))));
     }
 
-    let summary = state.finish_session().await?;
+    let summary = state.finish_session().await.map_err(AttemptError::Fatal)?;
     if summary.received_files + summary.skipped_files != expected_files {
-        return Err(NetError::Protocol(format!(
+        return Err(AttemptError::Fatal(NetError::Protocol(format!(
             "finalized {} files and skipped {}, manifest had {expected_files}",
             summary.received_files, summary.skipped_files
-        )));
+        ))));
     }
     if summary.received_bytes + summary.skipped_bytes != expected_bytes {
-        return Err(NetError::Protocol(format!(
+        return Err(AttemptError::Fatal(NetError::Protocol(format!(
             "finalized {} bytes and skipped {}, manifest had {expected_bytes}",
             summary.received_bytes, summary.skipped_bytes
-        )));
+        ))));
     }
 
     write_control(
@@ -1696,25 +2478,19 @@ pub async fn receive_once(
             skipped_files: summary.skipped_files,
             skipped_bytes: summary.skipped_bytes,
             digest: summary.digest,
-            elapsed_ms: started.elapsed().as_millis() as u64,
+            elapsed_ms: 0,
         }),
     )
-    .await?;
-
-    Ok(ReceiveReport {
-        path: root,
-        bytes: summary.received_bytes,
-        files: summary.received_files,
-        skipped_files: summary.skipped_files,
-        skipped_bytes: summary.skipped_bytes,
-        elapsed: started.elapsed(),
-        digest: summary.digest,
-        peer_fingerprint,
-    })
+    .await
+    .map_err(classify)?;
+    Ok(summary)
 }
 
 struct ReceiveState {
     root: PathBuf,
+    session_id: SessionId,
+    journal: Arc<Journal>,
+    journal_state: Mutex<JournalState>,
     conflict: ConflictPolicy,
     max_bytes: u64,
     max_items: u64,
@@ -1731,10 +2507,12 @@ struct ReceiveState {
     offered_bytes: AtomicU64,
     entry_count: AtomicU64,
     progress: Option<Progress>,
+    paused: AtomicBool,
 }
 
 struct FileMeta {
     file_id: u32,
+    rel_path: String,
     target: PathBuf,
     part: PathBuf,
     kind: ManifestEntryKind,
@@ -1757,8 +2535,12 @@ struct SessionSummary {
 }
 
 impl ReceiveState {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         root: PathBuf,
+        session_id: SessionId,
+        journal: Arc<Journal>,
+        journal_state: JournalState,
         conflict: ConflictPolicy,
         max_bytes: u64,
         max_items: u64,
@@ -1766,6 +2548,9 @@ impl ReceiveState {
     ) -> Self {
         Self {
             root,
+            session_id,
+            journal,
+            journal_state: Mutex::new(journal_state),
             conflict,
             max_bytes,
             max_items,
@@ -1782,7 +2567,32 @@ impl ReceiveState {
             offered_bytes: AtomicU64::new(0),
             entry_count: AtomicU64::new(0),
             progress,
+            paused: AtomicBool::new(false),
         }
+    }
+
+    fn begin_attempt(&self) {
+        self.entry_count.store(0, Ordering::Relaxed);
+        self.offered_bytes.store(0, Ordering::Relaxed);
+    }
+
+    /// Forget every chunk recorded for a file whose data can no longer be
+    /// trusted, so the sender replays it from the start.
+    fn reset_journal_file(
+        &self,
+        file_id: u32,
+        hashes: &mut [Option<[u8; 32]>],
+        received: &mut u64,
+    ) -> Result<(), (ErrorCode, String)> {
+        self.journal.record(&JournalRecord::Reset { file_id })?;
+        self.journal_state
+            .lock()
+            .expect("journal state lock")
+            .chunks
+            .remove(&file_id);
+        hashes.fill(None);
+        *received = 0;
+        Ok(())
     }
 
     async fn apply_manifest_page(
@@ -1835,6 +2645,35 @@ impl ReceiveState {
             .map_err(|error| (ErrorCode::PATH_INVALID, error.to_string()))?;
         let target = safe_join(&self.root, &entry.rel_path)
             .map_err(|error| (ErrorCode::PATH_INVALID, error.to_string()))?;
+
+        // The same manifest is replayed after every reconnect. Validate the
+        // repeat instead of rejecting it as a duplicate.
+        if let Some(existing) = self
+            .entries
+            .read()
+            .expect("manifest lock")
+            .get(entry.file_id as usize)
+            .and_then(Option::as_ref)
+            .cloned()
+        {
+            if existing.rel_path != entry.rel_path
+                || existing.kind != entry.kind
+                || existing.size != entry.size
+                || existing.chunk_size != entry.chunk_size
+                || existing.batch_id != entry.batch_id
+            {
+                return Err((
+                    ErrorCode::HASH_MISMATCH,
+                    format!("manifest entry {} changed on resume", entry.file_id),
+                ));
+            }
+            if entry.kind == ManifestEntryKind::File {
+                *expected_files += 1;
+                *expected_bytes = expected_bytes.saturating_add(entry.size);
+            }
+            return Ok(());
+        }
+
         ensure_plain_parents(&self.root, &target, &self.checked_dirs)
             .map_err(|error| (ErrorCode::PATH_INVALID, error.to_string()))?;
         if !self.paths.lock().expect("path lock").insert(target.clone()) {
@@ -1842,19 +2681,6 @@ impl ReceiveState {
                 ErrorCode::PATH_INVALID,
                 format!("duplicate manifest path {}", entry.rel_path),
             ));
-        }
-
-        {
-            let entries = self.entries.read().expect("manifest lock");
-            if entries
-                .get(entry.file_id as usize)
-                .is_some_and(Option::is_some)
-            {
-                return Err((
-                    ErrorCode::IO_ERROR,
-                    format!("duplicate manifest file_id {}", entry.file_id),
-                ));
-            }
         }
 
         match entry.kind {
@@ -1872,6 +2698,7 @@ impl ReceiveState {
                     .push((target, entry.mtime));
                 self.insert_entry(Arc::new(FileMeta {
                     file_id: entry.file_id,
+                    rel_path: entry.rel_path.clone(),
                     target: PathBuf::new(),
                     part: PathBuf::new(),
                     kind: ManifestEntryKind::Dir,
@@ -1897,19 +2724,126 @@ impl ReceiveState {
                         format!("session exceeds {} bytes", self.max_bytes),
                     ));
                 }
-                let (target, skip) = self.resolve_file(target)?;
-                if entry.chunk_size > 0 {
+
+                let stored = self
+                    .journal_state
+                    .lock()
+                    .expect("journal state lock")
+                    .targets
+                    .get(&entry.file_id)
+                    .cloned();
+                let (target, skip) = if let Some(record) = stored {
+                    if record.rel_path != entry.rel_path
+                        || record.size != entry.size
+                        || record.chunk_size != entry.chunk_size
+                        || record.batch_id != entry.batch_id
+                    {
+                        return Err((
+                            ErrorCode::HASH_MISMATCH,
+                            format!("journal entry {} changed on resume", entry.file_id),
+                        ));
+                    }
+                    let target = safe_join(&self.root, &record.rel_target)
+                        .map_err(|error| (ErrorCode::PATH_INVALID, error.to_string()))?;
+                    (target, record.skip)
+                } else {
+                    let (target, skip) = self.resolve_file(target)?;
+                    let rel_target = relative_target(&self.root, &target)?;
+                    self.journal.record(&JournalRecord::Target {
+                        file_id: entry.file_id,
+                        rel_path: entry.rel_path.clone(),
+                        rel_target,
+                        size: entry.size,
+                        chunk_size: entry.chunk_size,
+                        batch_id: entry.batch_id,
+                        skip,
+                    })?;
+                    (target, skip)
+                };
+
+                let completed = self
+                    .journal_state
+                    .lock()
+                    .expect("journal state lock")
+                    .completed
+                    .get(&entry.file_id)
+                    .copied();
+                let mut received = 0_u64;
+                let mut resumed_complete = false;
+                let mut digest = None;
+
+                if let Some(done) = completed {
+                    received = entry.size;
+                    resumed_complete = true;
+                    digest = Some(done);
+                } else if entry.chunk_size > 0 {
                     let layout = ChunkLayout::new(entry.size, entry.chunk_size);
                     if layout.chunk_count() != entry.size.div_ceil(u64::from(entry.chunk_size)) {
                         return Err((ErrorCode::IO_ERROR, "invalid chunk layout".to_owned()));
                     }
-                    if layout.chunk_count() > 1 {
-                        self.chunk_hashes
-                            .lock()
-                            .expect("hash lock")
-                            .insert(entry.file_id, vec![None; layout.chunk_count() as usize]);
+                    let mut hashes = vec![None; layout.chunk_count() as usize];
+                    let stored_chunks = self
+                        .journal_state
+                        .lock()
+                        .expect("journal state lock")
+                        .chunks
+                        .get(&entry.file_id)
+                        .cloned()
+                        .unwrap_or_default();
+                    for (index, hash) in stored_chunks {
+                        if let Some(slot) = hashes.get_mut(index as usize) {
+                            *slot = Some(hash);
+                            received += layout
+                                .range(u64::from(index))
+                                .map_or(0, |(start, end)| end - start);
+                        }
                     }
+                    let part = part_path(&target);
+                    if !skip && received > 0 {
+                        if !part.exists() {
+                            // The part file vanished (manual cleanup or crash).
+                            // Do not trust the journal; start this file again.
+                            self.reset_journal_file(entry.file_id, &mut hashes, &mut received)?;
+                        } else {
+                            // Trust but verify: re-read the last few chunks so a
+                            // torn write cannot poison a resumed file.
+                            let mut ranges = Vec::new();
+                            for (index, hash) in hashes.iter().enumerate().rev() {
+                                let Some(hash) = hash else { continue };
+                                if let Some((start, end)) = layout.range(index as u64) {
+                                    ranges.push((
+                                        start,
+                                        usize::try_from(end - start).unwrap_or(usize::MAX),
+                                        *hash,
+                                    ));
+                                }
+                                if ranges.len() >= 16 {
+                                    break;
+                                }
+                            }
+                            if !ranges.is_empty() {
+                                let part = part.clone();
+                                let ok = tokio::task::spawn_blocking(move || {
+                                    verify_ranges(&part, &ranges)
+                                })
+                                .await
+                                .unwrap_or(false);
+                                if !ok {
+                                    self.reset_journal_file(
+                                        entry.file_id,
+                                        &mut hashes,
+                                        &mut received,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
+                    self.chunk_hashes
+                        .lock()
+                        .expect("hash lock")
+                        .insert(entry.file_id, hashes);
                 }
+
                 *expected_files += 1;
                 *expected_bytes = expected_bytes.saturating_add(entry.size);
                 {
@@ -1918,6 +2852,7 @@ impl ReceiveState {
                 }
                 self.insert_entry(Arc::new(FileMeta {
                     file_id: entry.file_id,
+                    rel_path: entry.rel_path.clone(),
                     part: part_path(&target),
                     target,
                     kind: ManifestEntryKind::File,
@@ -1926,9 +2861,9 @@ impl ReceiveState {
                     chunk_size: entry.chunk_size,
                     batch_id: entry.batch_id,
                     skip,
-                    received: AtomicU64::new(0),
-                    digest: Mutex::new(None),
-                    finalized: AtomicBool::new(false),
+                    received: AtomicU64::new(received),
+                    digest: Mutex::new(digest),
+                    finalized: AtomicBool::new(resumed_complete),
                 }));
             }
         }
@@ -2039,8 +2974,6 @@ impl ReceiveState {
     async fn wait_file(&self, file_id: u32) -> Result<Arc<FileMeta>, (ErrorCode, String)> {
         let deadline = Instant::now() + MANIFEST_WAIT;
         loop {
-            // Subscribe before checking so a page applied between the check and
-            // the await still advances the generation we are watching.
             let mut changed = self.known.subscribe();
             if let Some(reason) = self.failure.lock().expect("failure lock").clone() {
                 return Err((ErrorCode::IO_ERROR, reason));
@@ -2079,8 +3012,6 @@ impl ReceiveState {
     async fn finish_file(&self, done: &FileDone) -> Result<(), (ErrorCode, String)> {
         let meta = self.wait_file(done.file_id).await?;
         if meta.finalized.load(Ordering::Relaxed) {
-            // Batched files are finalized before their ACK, so the later
-            // FILE_DONE only needs to confirm the digest.
             let digest = meta.digest.lock().expect("digest lock").ok_or_else(|| {
                 (
                     ErrorCode::IO_ERROR,
@@ -2107,21 +3038,12 @@ impl ReceiveState {
             ));
         }
         let digest = if meta.size == 0 {
-            let digest = *blake3::hash(b"").as_bytes();
-            *meta.digest.lock().expect("digest lock") = Some(digest);
-            digest
+            *blake3::hash(b"").as_bytes()
         } else if meta.batch_id != 0 {
             meta.digest.lock().expect("digest lock").ok_or_else(|| {
                 (
                     ErrorCode::IO_ERROR,
                     format!("batch file {} has no digest", done.file_id),
-                )
-            })?
-        } else if meta.chunk_size > 0 && meta.size.div_ceil(u64::from(meta.chunk_size)) == 1 {
-            meta.digest.lock().expect("digest lock").ok_or_else(|| {
-                (
-                    ErrorCode::IO_ERROR,
-                    format!("file {} has no digest", done.file_id),
                 )
             })?
         } else {
@@ -2160,7 +3082,19 @@ impl ReceiveState {
             .expect("hash lock")
             .remove(&done.file_id);
         self.close_file(done.file_id);
+        // Rename (or discard) before recording completion: if the process dies
+        // in between, resume replays the file instead of trusting a journal
+        // entry whose target never reached its final name.
         self.finalize_file(&meta).await?;
+        self.journal.record(&JournalRecord::FileComplete {
+            file_id: done.file_id,
+            digest,
+        })?;
+        self.journal_state
+            .lock()
+            .expect("journal state lock")
+            .completed
+            .insert(done.file_id, digest);
         meta.finalized.store(true, Ordering::Relaxed);
         Ok(())
     }
@@ -2188,8 +3122,6 @@ impl ReceiveState {
                 .await
                 .map_err(|error| (ErrorCode::IO_ERROR, error.to_string()))?;
         } else {
-            // Small files are verified by digest and renamed immediately; a
-            // per-file fsync would dominate a directory of many small files.
             if meta.size >= meshgate_engine::LARGE_FILE_THRESHOLD {
                 let part = meta.part.clone();
                 tokio::task::spawn_blocking(move || sync_file(&part))
@@ -2270,6 +3202,66 @@ impl ReceiveState {
             .map_err(|error| (ErrorCode::IO_ERROR, error.to_string()))
     }
 
+    fn resume_pages(&self) -> Vec<ResumeStatePage> {
+        let files = self.files.read().expect("file order lock").clone();
+        let entries = self.entries.read().expect("manifest lock");
+        let mut pages = Vec::new();
+        let mut current = Vec::new();
+        for file_id in files {
+            let Some(meta) = entries.get(file_id as usize).and_then(Option::as_ref) else {
+                continue;
+            };
+            let (completed, digest, chunks, hashes) = if meta.finalized.load(Ordering::Relaxed) {
+                (
+                    true,
+                    *meta.digest.lock().expect("digest lock"),
+                    Vec::new(),
+                    Vec::new(),
+                )
+            } else if meta.chunk_size > 0 {
+                let tables = self.chunk_hashes.lock().expect("hash lock");
+                let table = tables.get(&file_id).cloned().unwrap_or_default();
+                let mut bitmap = vec![0_u8; table.len().div_ceil(8)];
+                let mut full = Vec::with_capacity(table.len());
+                for (index, hash) in table.iter().enumerate() {
+                    if let Some(hash) = hash {
+                        bitmap[index / 8] |= 1 << (index % 8);
+                        full.push(*hash);
+                    } else {
+                        full.push([0_u8; 32]);
+                    }
+                }
+                (false, None, bitmap, full)
+            } else {
+                (false, None, Vec::new(), Vec::new())
+            };
+            current.push(ResumeEntry {
+                file_id,
+                completed,
+                digest,
+                chunks,
+                hashes,
+            });
+            if current.len() >= MAX_RESUME_PAGE {
+                pages.push(ResumeStatePage {
+                    session_id: self.session_id,
+                    entries: std::mem::take(&mut current),
+                    last: false,
+                });
+            }
+        }
+        if !current.is_empty() || pages.is_empty() {
+            pages.push(ResumeStatePage {
+                session_id: self.session_id,
+                entries: current,
+                last: true,
+            });
+        } else if let Some(last) = pages.last_mut() {
+            last.last = true;
+        }
+        pages
+    }
+
     async fn finish_session(&self) -> Result<SessionSummary, NetError> {
         let dirs: Vec<(PathBuf, i64)> = {
             let mut dirs = self.dirs.lock().expect("dir lock");
@@ -2329,6 +3321,13 @@ impl ReceiveState {
             digest: file_digest_from_chunk_hashes(digests),
         })
     }
+}
+
+fn relative_target(root: &Path, target: &Path) -> Result<String, (ErrorCode, String)> {
+    let relative = target
+        .strip_prefix(root)
+        .map_err(|_| (ErrorCode::PATH_INVALID, "target outside root".to_owned()))?;
+    Ok(relative.to_string_lossy().replace('\\', "/"))
 }
 
 async fn remove_existing_file(path: &Path) -> Result<(), (ErrorCode, String)> {
@@ -2489,17 +3488,9 @@ async fn process_chunk(frame: Frame, state: &Arc<ReceiveState>) -> Result<ChunkA
         )));
     }
 
-    if layout.chunk_count() == 1 {
-        let mut digest = meta.digest.lock().expect("digest lock");
-        if digest.is_some() {
-            return Err(NetError::Protocol(format!(
-                "duplicate chunk at offset {offset}"
-            )));
-        }
-        *digest = Some(file_digest_from_chunk_hashes([expected]));
-    } else {
-        let mut tables = state.chunk_hashes.lock().expect("hash lock");
-        let hashes = tables.get_mut(&meta.file_id).ok_or_else(|| {
+    {
+        let tables = state.chunk_hashes.lock().expect("hash lock");
+        let hashes = tables.get(&meta.file_id).ok_or_else(|| {
             NetError::Protocol(format!("file {} has no hash table", meta.file_id))
         })?;
         if hashes[index as usize].is_some() {
@@ -2507,7 +3498,6 @@ async fn process_chunk(frame: Frame, state: &Arc<ReceiveState>) -> Result<ChunkA
                 "duplicate chunk at offset {offset}"
             )));
         }
-        hashes[index as usize] = Some(expected);
     }
 
     if !meta.skip {
@@ -2516,6 +3506,22 @@ async fn process_chunk(frame: Frame, state: &Arc<ReceiveState>) -> Result<ChunkA
             .await
             .map_err(manifest_error)?;
     }
+    {
+        let mut tables = state.chunk_hashes.lock().expect("hash lock");
+        let hashes = tables.get_mut(&meta.file_id).ok_or_else(|| {
+            NetError::Protocol(format!("file {} has no hash table", meta.file_id))
+        })?;
+        hashes[index as usize] = Some(expected);
+    }
+    state
+        .journal
+        .record(&JournalRecord::Chunk {
+            file_id: meta.file_id,
+            index: u32::try_from(index)
+                .map_err(|_| NetError::Protocol("chunk index overflow".into()))?,
+            hash: expected,
+        })
+        .map_err(manifest_error)?;
     let len = (end - start) as u32;
     let received = meta.received.fetch_add(u64::from(len), Ordering::Relaxed) + u64::from(len);
     state.received.fetch_add(u64::from(len), Ordering::Relaxed);
@@ -2635,6 +3641,24 @@ async fn process_batch(
             .map_err(|error| NetError::Protocol(format!("batch write failed: {error}")))?;
     }
     for meta in metas {
+        let digest = meta
+            .digest
+            .lock()
+            .expect("digest lock")
+            .ok_or_else(|| NetError::Protocol("batch file lost its digest".into()))?;
+        state
+            .journal
+            .record(&JournalRecord::FileComplete {
+                file_id: meta.file_id,
+                digest,
+            })
+            .map_err(manifest_error)?;
+        state
+            .journal_state
+            .lock()
+            .expect("journal state lock")
+            .completed
+            .insert(meta.file_id, digest);
         meta.finalized.store(true, Ordering::Relaxed);
     }
     Ok(acks)
@@ -2857,6 +3881,54 @@ where
     .await
 }
 
+/// Reject an offer and wait for the peer to close. Closing while the peer is
+/// still writing turns the connection into a reset, which can discard the
+/// rejection frame before the sender reads it.
+async fn reject_and_drain<W>(stream: &mut W, code: ErrorCode, message: &str) -> Result<(), NetError>
+where
+    W: AsyncRead + AsyncWrite + Unpin,
+{
+    reject(stream, code, message).await?;
+    drain_control(stream).await;
+    Ok(())
+}
+
+async fn drain_control<R>(reader: &mut R)
+where
+    R: AsyncRead + Unpin,
+{
+    let mut buffer = [0_u8; 4096];
+    let _ = timeout(Duration::from_secs(2), async {
+        loop {
+            match reader.read(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+    })
+    .await;
+}
+
+async fn wait_control_close(
+    control_task: &mut tokio::task::JoinHandle<()>,
+    message_rx: &mut mpsc::Receiver<ControlMessage>,
+) {
+    let _ = timeout(Duration::from_secs(2), async {
+        loop {
+            tokio::select! {
+                _ = &mut *control_task => break,
+                message = message_rx.recv() => {
+                    if message.is_none() {
+                        break;
+                    }
+                }
+            }
+        }
+    })
+    .await;
+    control_task.abort();
+}
+
 fn peer_fingerprint(
     certificates: Option<&[rustls::pki_types::CertificateDer<'_>]>,
 ) -> Result<[u8; 32], NetError> {
@@ -2932,6 +4004,30 @@ fn unique_target(target: &Path) -> PathBuf {
         }
     }
     unreachable!("u32 name space exhausted")
+}
+
+/// Re-hash selected ranges of a part file. Returns false on the first mismatch
+/// or any read error, which makes the caller replay the whole file.
+fn verify_ranges(part: &Path, ranges: &[(u64, usize, [u8; 32])]) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(part) {
+        Ok(file) => file,
+        Err(_) => return false,
+    };
+    let mut buffer = Vec::new();
+    for (offset, len, expected) in ranges {
+        if file.seek(SeekFrom::Start(*offset)).is_err() {
+            return false;
+        }
+        buffer.resize(*len, 0);
+        if file.read_exact(&mut buffer).is_err() {
+            return false;
+        }
+        if *blake3::hash(&buffer).as_bytes() != *expected {
+            return false;
+        }
+    }
+    true
 }
 
 fn create_part(meta: &FileMeta) -> std::io::Result<std::fs::File> {

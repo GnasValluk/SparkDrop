@@ -30,6 +30,23 @@
 - M3: chính sách trùng tên `rename` (mặc định), `overwrite`, `skip`,
   `skip-identical`; CLI có `--overwrite`, `--skip`, `--skip-identical`.
 - M3: session digest BLAKE3 trên toàn bộ digest file theo thứ tự manifest.
+- M4: protocol v4 với `session_id`, cờ `resume` trên `OFFER`/`ACCEPT`,
+  `RESUME_QUERY`/`RESUME_STATE` theo trang và capability `resume`.
+- M4: journal append-only theo phiên tại `.meshgate-state/<session>.journal`
+  (checksum từng bản ghi, bỏ qua đuôi ghi dở), lưu đích/`skip`, hash từng chunk
+  và digest file đã xong; resume được cả sau khi khởi động lại.
+- M4: resume xác minh lại tối đa 16 chunk cuối mỗi file trước khi tin journal;
+  thiếu `.meshgate-part` hoặc hash lệch thì nhận lại file.
+- M4: tự kết nối lại khi mất mạng, backoff 1, 2, 4 … 30 s trong 5 phút; lỗi
+  TLS/fingerprint không thử lại; báo `reconnects`/`wire_bytes` trong kết quả.
+- M4: `PAUSE`/`RESUME`/`CANCEL` qua API `SessionCommand`/harness; `CANCEL` là
+  terminal và được echo lại để bên gửi không reconnect nhầm.
+- M4: CLI in `session_id` sau mỗi phiên và nhận `--resume <32-hex>`.
+- M4: integration test loopback ngắt kết nối dữ liệu giữa phiên (1 lần và 3 lần
+  ở các mốc khác nhau), pause/resume và cancel; kiểm tra digest, nội dung file
+  và lượng byte gửi lại.
+- M4: từ chối dứt điểm thay vì treo khi bên nhận từ chối; lỗi frame ERROR không
+  bị nhầm thành lỗi mạng có thể thử lại.
 - Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
   cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
   tên, sai fingerprint, vượt hạn mức.
@@ -42,4 +59,4 @@
 
 ### Notes
 
-- UI Flutter vẫn dùng dữ liệu demo; tính năng truyền file mới có ở CLI (M1–M3).
+- UI Flutter vẫn dùng dữ liệu demo; tính năng truyền file mới có ở CLI (M1–M4).

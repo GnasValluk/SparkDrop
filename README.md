@@ -9,8 +9,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 
 ## Tình trạng
 
-**Giai đoạn:** M3 — manifest theo trang, batch file nhỏ, cây thư mục.
-Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ và xử lý trùng tên. Resume, discovery và cầu nối Flutter lần lượt vào theo [`plan.md`](plan.md).
+**Giai đoạn:** M4 — resume bền vững, pause/cancel và tự kết nối lại.
+Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel và backoff kết nối lại. Discovery và cầu nối Flutter lần lượt vào theo [`plan.md`](plan.md).
 
 | Hạng mục | Trạng thái |
 |---|---|
@@ -22,8 +22,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 | N kết nối dữ liệu + `session_token` + CHUNK_ACK | ✅ M2 |
 | Engine: chunk layout, in-flight, luồng thích ứng, path policy | ✅ M2 |
 | Manifest theo trang, batch, thư mục, mtime, chính sách trùng tên | ✅ M3 |
+| Resume bền vững, pause/cancel, tự kết nối lại | ✅ M4 |
 | Flutter shell + theme + logo động | ✅ |
-| Resume, pause/cancel | ⏳ M4 |
 | mDNS, pairing, trust store, FFI | ⏳ M5–M6 |
 | Android/iOS build | ⏳ M7–M8 |
 
@@ -151,7 +151,12 @@ cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./photos \
   `--skip` để giữ file cũ, `--skip-identical` để bỏ qua file giống hệt.
 - Manifest theo trang tối đa 1.000 mục; phiên tối đa 5.000.000 mục và kiểm tra
   dung lượng trống trước khi nhận. `mtime` của file và thư mục được khôi phục.
-- Resume và pause/cancel ở M4.
+- Mất mạng giữa chừng: bên gửi tự kết nối lại (1, 2, 4 … 30 s, tối đa 5 phút) và
+  chỉ gửi các chunk còn thiếu. Tiến độ nằm trong
+  `<thư-mục-nhận>/.meshgate-state/<session>.journal` nên resume được cả sau khi
+  khởi động lại. Lệnh `send` in `session: <32-hex>`; lần sau thêm
+  `--resume <32-hex>` để tiếp tục. Dừng/hủy bằng API `SessionCommand`
+  (`Pause`/`Resume`/`Cancel`).
 - Identity được lưu tại `%APPDATA%\Meshgate\identity.bin` (Windows),
   `~/Library/Application Support/Meshgate/identity.bin` (macOS) hoặc
   `~/.local/share/meshgate/identity.bin` (Linux). M5 sẽ chuyển khóa vào key store hệ điều hành.
@@ -163,7 +168,7 @@ cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./photos \
 | [`plan.md`](plan.md) | Kế hoạch sản phẩm, KPI, lộ trình M0–M10 |
 | [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, màn hình, accessibility |
 | [`docs/brand.md`](docs/brand.md) | Logo, màu, khoảng trống an toàn |
-| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v3 |
+| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v4 |
 | [`docs/architecture.md`](docs/architecture.md) | Lớp, luồng dữ liệu, FFI, ADR |
 | [`docs/benchmarks.md`](docs/benchmarks.md) | Kết quả đo theo mốc |
 

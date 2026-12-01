@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | 1 | 10 s | — | — | — |
 
-## Kiểm thử chức năng M1–M3 (loopback, không phải benchmark LAN)
+## Kiểm thử chức năng M1–M4 (loopback, không phải benchmark LAN)
 
 | Ngày | Build | Dữ liệu | Kết quả | Hash |
 |---|---|---|---|---|
@@ -30,6 +30,9 @@
 | 2026-11-30 | debug (`cargo build`) | 4 GiB một file, loopback, luồng thích ứng (M2) | 420 MB/s, 10,2 s, 4 luồng | SHA-256 khớp |
 | 2026-12-01 | release | 20.000 × 4 KB, loopback, `--streams 4` (M3) | 1.944 file/s, 10,29 s | Digest phiên khớp |
 | 2026-12-01 | release | 20.000 × 4 KB, loopback, `--streams 8` (M3) | 2.400 file/s, 8,33 s | Digest phiên khớp |
+| 2026-12-01 | release | 6 MiB một file, loopback, cắt 1 lần (M4) | 1 reconnect, 0 byte gửi lại | Digest + nội dung khớp |
+| 2026-12-01 | release | 6 MiB một file, loopback, cắt 3 lần ở ~20/50/80% (M4) | 3 reconnect, 6.291.789 byte wire / 6.291.789 byte logic, 8,7 s (gồm 7 s backoff) | Digest + nội dung khớp |
+| 2026-12-01 | release | 256 MiB một file, loopback, kill tiến trình gửi rồi `--resume` (M4) | chỉ gửi lại 92,3 MB (176,1 MB đã nhận), 0,87 s | SHA-256 khớp, journal + part được dọn |
 
 > Số trên chỉ xác nhận pipeline TLS + đa luồng + chunk/batch + ghi đĩa hoạt
 > động; chưa dùng để tính KPI. Benchmark LAN thật sẽ chạy bằng bản release
@@ -49,8 +52,8 @@
 | RAM đỉnh desktop | < 150 MB | — | — |
 | RAM đỉnh mobile | < 100 MB | — | — |
 | 100k × 4 KB (SSD) | ≥ 3.000 file/s | — | — |
-| Resume | 0 byte thừa > 1 chunk/luồng | — | — |
-| Sai lệch dữ liệu | 0 | — | — |
+| Resume | 0 byte thừa > 1 chunk/luồng | 0 byte thừa sau 3 lần cắt (loopback 6 MiB) | ✅ loopback |
+| Sai lệch dữ liệu | 0 | 0 (loopback M1–M4) | ✅ loopback |
 | Chọn file → byte đầu | < 2 s | — | — |
 
 ## Kịch bản
@@ -62,7 +65,8 @@
 | B3 | 100.000 × 4 KB | chưa chạy | — | — | — | — |
 | B4 | 10.000 × 1 MB | chưa chạy | — | — | — | — |
 | B5 | 20 GB / 50.000 file | chưa chạy | — | — | — | — |
-| B6 | Ngắt 3 lần + resume | chưa chạy | — | — | — | — |
+| B6 | Ngắt 3 lần + resume | loopback, 6 MiB, 3 lần cắt | 0,72 MB/s (gồm backoff), wire 1:1 | — | — | — |
+| B6b | Kill tiến trình + resume | loopback, 256 MiB, `--resume` | 92,3 MB gửi lại / 268,4 MB, 0,87 s | — | — | — |
 
 ## Ma trận thiết bị
 
@@ -78,6 +82,7 @@
 
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
+| 2026-12-01 | M4 | Journal resume + pause/cancel + reconnect | Loopback 6 MiB cắt 3 lần: 3 reconnect, 0 byte gửi lại, digest + nội dung khớp; 256 MiB kill + `--resume`: gửi lại 92,3 MB, SHA-256 khớp |
 | 2026-12-01 | M3 | Manifest theo trang + batch + thư mục | Loopback 20k × 4 KB: digest khớp, 2.400 file/s (release, 8 luồng) |
 | 2026-11-30 | M2 | N kết nối dữ liệu + adaptive streams | Loopback 1 GiB 4 luồng: hash khớp, 515 MB/s (debug) |
 | 2026-11-30 | M1 | TLS mutual + CLI send/receive | Loopback 1 GiB: hash khớp, 253 MB/s (debug) |
