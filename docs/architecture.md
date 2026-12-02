@@ -29,7 +29,7 @@
 | Crate | Trách nhiệm | Không được làm |
 |---|---|---|
 | `meshgate-proto` | Encode/decode frame, manifest, version | I/O, async, platform |
-| `meshgate-net` | mDNS/UDP, TLS, accept/connect, heartbeat | Đọc/ghi file nội dung |
+| `meshgate-net` | mDNS/UDP discovery, PIN/QR pairing, TLS, accept/connect, heartbeat | Đọc/ghi file nội dung |
 | `meshgate-engine` | Chunk, queue, ACK, hash, resume, path policy | Mở UI, biết widget |
 | `meshgate-store` | Schema, migration, query | Giữ socket |
 | `meshgate-api` | Facade cho FFI, DTO, event | Logic mạng/đĩa |
@@ -73,6 +73,26 @@ TLS read → proto::parse (giới hạn trước khi cấp phát)
 - Event ra UI đi qua một channel có giới hạn; bỏ mẫu cũ thay vì chặn engine.
 - Hủy: `CancellationToken` lan xuống mọi task; mọi task phải dọn file tạm theo chính sách.
 
+### Discovery và ghép đôi
+
+```
+discovery::DiscoverySession
+  ├─ UDP multicast 239.255.42.42:47201 ─┐
+  ├─ mDNS _meshgate._tcp.local. ─────────┤→ bảng hợp nhất theo device_id (TTL 90 s)
+  └─ nhập tay host:port ─────────────────┘
+        → CLI/UI chọn peer
+          → pair_listen / pair_connect (mutual TLS riêng)
+            → PAIR_REQUEST (PIN hoặc token QR)
+              → trust store: Unknown / Trusted / Changed
+                → SAS 6 số, xác nhận hai phía
+                  → upsert trusted_devices
+```
+
+- `meshgate-net` không phụ thuộc SQLite: pairing nhận callback `TrustLookup`, CLI/API
+  ánh xạ `TrustVerdict` sang `PairTrust`.
+- Discovery chỉ gợi ý địa chỉ và fingerprint; quyết định tin cậy nằm ở SAS + trust store.
+- Announce phát trên mọi interface IPv4; bản ghi trùng `device_id` chỉ hiện một lần.
+
 ## 4. FFI
 
 - `flutter_rust_bridge` v2, sinh code trong `app/lib/bridge/` (không sửa tay).
@@ -110,6 +130,9 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 
 - SQLite (bundled), WAL, `user_version` cho migration.
 - Bảng: `trusted_devices`, `transfers`, `settings`.
+- `trusted_devices` khóa theo `device_id`; fingerprint khác với bản đã lưu trả
+  `Changed` và bị chặn trước khi ghép đôi. `auto_accept` chỉ có hiệu lực sau khi
+  thiết bị đã tin cậy.
 - Dữ liệu dở nằm cạnh file đích (`.meshgate-part`); trạng thái resume là journal
   append-only theo phiên trong `<thư-mục-nhận>/.meshgate-state/<session>.journal`,
   không trong DB. Journal có checksum từng bản ghi để bỏ qua đuôi ghi dở.
@@ -118,6 +141,10 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 ## 8. Bảo mật
 
 - TLS 1.3 mutual, fingerprint pinning; trust store là nguồn quyết định.
+- Ghép đôi: PIN 6 số hoặc token QR 32 byte dùng một lần; SAS 6 số bắt buộc với
+  thiết bị lạ; fingerprint đổi so với trust store bị chặn.
+- Discovery (UDP/mDNS) là dữ liệu chưa xác thực: không cấp quyền, chỉ dùng địa chỉ
+  và pin tạm thời.
 - Path policy tập trung ở `meshgate-engine::paths` (M1), có unit test traversal/tên Windows.
 - Giới hạn tài nguyên ở mọi biên: frame, manifest, kết nối, đề nghị.
 - Không tự mở file nhận; không chạy shell; không theo symlink.
@@ -129,7 +156,7 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 |---|---|---|
 | Unit | trong từng crate | mỗi PR |
 | Property | `meshgate-engine`, `meshgate-proto` | mỗi PR |
-| Integration loopback | `core/crates/meshgate-net/tests/` (M1–M4) | mỗi PR |
+| Integration loopback | `core/crates/meshgate-net/tests/` (M1–M5) | mỗi PR |
 | Fuzz | `tools/fuzz/` | nightly |
 | Benchmark | `meshgate-cli nettest` + B1–B6 | thủ công/theo mốc |
 | UI | `app/test/`, integration_test | mỗi PR |
@@ -144,5 +171,7 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 | ADR-004 | BLAKE3 | Nhanh, song song, đủ mạnh |
 | ADR-005 | Manifest theo trang | Thư mục lớn không chặn byte đầu tiên |
 | ADR-006 | Journal append-only theo phiên | Resume độc lập với DB, một file cho triệu file nhỏ, phát hiện ghi dở bằng checksum |
+| ADR-007 | mDNS + UDP multicast, hợp nhất theo `device_id` | mDNS phổ biến trên desktop; multicast là dự phòng khi mDNS bị chặn |
+| ADR-008 | Pairing dùng PIN/QR + SAS, trust store SQLite | Không có PKI trung tâm; người dùng xác nhận kênh ngoài, fingerprint được ghim sau đó |
 
 ADR chi tiết sẽ nằm trong `docs/adr/` khi cần.

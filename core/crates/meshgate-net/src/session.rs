@@ -2055,7 +2055,7 @@ async fn open_data_connection(
     }
 }
 
-async fn connect_tls(
+pub(crate) async fn connect_tls(
     connector: &TlsConnector,
     addr: &PeerAddr,
 ) -> Result<client::TlsStream<TcpStream>, NetError> {
@@ -3839,7 +3839,7 @@ fn hello(identity: &Identity, name: &str) -> Hello {
     }
 }
 
-fn hello_for(identity: &Identity, name: &str) -> Hello {
+pub(crate) fn hello_for(identity: &Identity, name: &str) -> Hello {
     hello(identity, name)
 }
 
@@ -3857,7 +3857,7 @@ fn current_platform() -> Platform {
     }
 }
 
-fn check_version(hello: &Hello) -> Result<(), NetError> {
+pub(crate) fn check_version(hello: &Hello) -> Result<(), NetError> {
     if hello.min_supported > PROTOCOL_VERSION || hello.version < PROTOCOL_VERSION {
         return Err(NetError::Protocol(format!(
             "incompatible protocol: peer supports {}..={}, we speak {PROTOCOL_VERSION}",
@@ -3929,7 +3929,7 @@ async fn wait_control_close(
     control_task.abort();
 }
 
-fn peer_fingerprint(
+pub(crate) fn peer_fingerprint(
     certificates: Option<&[rustls::pki_types::CertificateDer<'_>]>,
 ) -> Result<[u8; 32], NetError> {
     certificates

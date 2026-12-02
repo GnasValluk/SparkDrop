@@ -4,28 +4,33 @@
 //! Commands:
 //! - `nettest` — raw-TCP reference used to calibrate KPI percentages.
 //! - `send` / `receive` — one-file, mutual-TLS transfer (M1).
+//! - `discover` / `pair` / `trusted` — LAN discovery, PIN/QR pairing and the
+//!   SQLite trust store (M5).
 
 use std::{
     env,
     error::Error,
     io::{Read, Write},
-    net::{TcpListener, TcpStream},
-    path::PathBuf,
+    net::{IpAddr, Ipv4Addr, TcpListener, TcpStream},
+    path::{Path, PathBuf},
     process::ExitCode,
     str::FromStr,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
 
 use meshgate_net::{
-    ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_PORT, Identity, PeerAddr, Progress, ReceiveOptions,
-    ReceiveReport, SendOptions, hex_fingerprint, hex_session, parse_fingerprint, parse_session,
-    random_session, receive_once, send_path,
+    Announcement, ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_PORT, DiscoverySession, Identity,
+    PairClientOptions, PairServerOptions, PairTrust, PairedPeer, PairingTicket, PeerAddr, Progress,
+    ReceiveOptions, ReceiveReport, SasConfirm, SendOptions, TrustLookup, format_sas,
+    hex_fingerprint, hex_session, pair_connect_timeout, pair_listen_timeout, parse_fingerprint,
+    parse_session, random_pairing_secret, random_session, receive_once, send_path,
 };
-use meshgate_proto::ConflictPolicy;
+use meshgate_proto::{ConflictPolicy, Platform};
+use meshgate_store::{TrustStore, TrustVerdict, TrustedDevice, now_unix};
 
 const BUFFER_SIZE: usize = 1024 * 1024;
 const DEFAULT_SECONDS: u64 = 10;
@@ -36,6 +41,9 @@ fn main() -> ExitCode {
         Some("nettest") => nettest(&args[1..]),
         Some("send") => run_send(&args[1..]),
         Some("receive") => run_receive(&args[1..]),
+        Some("discover") => run_discover(&args[1..]),
+        Some("pair") => run_pair(&args[1..]),
+        Some("trusted") => run_trusted(&args[1..]),
         Some("--version" | "-V") => {
             println!("meshgate {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -65,16 +73,23 @@ Usage:
   meshgate nettest --client <host:port> [--seconds {DEFAULT_SECONDS}]
   meshgate send <host:port> <file-or-dir> [--fingerprint <hex> | --insecure]
   meshgate receive [--port {DEFAULT_PORT}] [--out <dir>] [--yes]
+  meshgate discover [--seconds 5]
+  meshgate pair [--listen] [<host:port> | --qr <link>] [--pin <6 digits>]
+  meshgate trusted [list|remove <id>|auto <id> on|off]
   meshgate --version
 
 nettest measures raw TCP throughput between two machines.
 send/receive move files or directory trees over mutual TLS with BLAKE3
 verification. Existing files are renamed by default; use --overwrite or
 --skip to change that.
+discover listens for mDNS and UDP multicast announcements. pair either shows
+a PIN/QR on the receiver or redeems one on the sender. trusted lists the
+SQLite trust store written by successful pairing.
 
 Common flags:
   --name <name>         device name shown to the peer
   --identity <path>     identity file (default: platform app-data directory)
+  --store <path>        trust database (default: next to the identity file)
   --fingerprint <hex>   pin the peer certificate (SHA-256, 64 hex characters)
 
 Identity fingerprint is printed by `receive`; pass it to `send`.
@@ -373,6 +388,504 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
     println!("session: {}", hex_session(&report.session_id));
     println!("digest: {}", hex_fingerprint(report.digest));
     Ok(())
+}
+
+fn print_pair_help() {
+    println!(
+        "meshgate pair [options]
+
+Receiver (default when no address or QR is given):
+  --listen              listen for one sender
+  --port <port>         TCP port (default {DEFAULT_PORT}; 0 picks a free port)
+
+Sender:
+  --qr <link>           redeem a meshgate://pair?... link from the receiver
+  --pin <6 digits>      type the PIN shown by the receiver
+  --connect <host:port> connect to an explicit address (manual IP mode)
+  --fingerprint <hex>   pin the receiver certificate
+
+Both sides:
+  --yes                 accept the SAS without prompting
+  --no-save             do not write the peer to the trust store
+  --name <name>         device name shown to the peer
+  --identity <path>     identity file to load or create
+  --store <path>        SQLite trust database (default next to the identity)"
+    );
+}
+
+fn print_discover_help() {
+    println!(
+        "meshgate discover [options]
+
+  --seconds <n>         how long to listen (default 5)
+  --port <port>         control port announced to peers (default {DEFAULT_PORT})
+  --name <name>         device name shown to peers
+  --identity <path>     identity file to load or create
+
+Peers are merged by device_id across mDNS and UDP multicast."
+    );
+}
+
+fn print_trusted_help() {
+    println!(
+        "meshgate trusted [list]
+meshgate trusted remove <device-id>
+meshgate trusted auto <device-id> on|off
+
+  --store <path>        SQLite trust database (default next to the identity)"
+    );
+}
+
+fn run_pair(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_pair_help();
+        return Ok(());
+    }
+
+    let mut listen = false;
+    let mut connect: Option<String> = None;
+    let mut port = DEFAULT_PORT;
+    let mut pin: Option<String> = None;
+    let mut qr: Option<String> = None;
+    let mut fingerprint = None;
+    let mut auto_yes = false;
+    let mut save = true;
+    let mut device_name = default_device_name();
+    let mut identity_path = default_identity_path();
+    let mut store_path: Option<PathBuf> = None;
+
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--listen" => listen = true,
+            "--connect" | "--to" => connect = Some(next_value(args, &mut index, "--connect")?),
+            "--port" => port = next_value(args, &mut index, "--port")?.parse()?,
+            "--pin" => pin = Some(next_value(args, &mut index, "--pin")?),
+            "--qr" => qr = Some(next_value(args, &mut index, "--qr")?),
+            "--fingerprint" | "--fp" => {
+                let value = next_value(args, &mut index, "--fingerprint")?;
+                fingerprint = Some(parse_fingerprint(&value)?);
+            }
+            "--yes" | "-y" => auto_yes = true,
+            "--no-save" => save = false,
+            "--name" => device_name = next_value(args, &mut index, "--name")?,
+            "--identity" => {
+                identity_path = PathBuf::from(next_value(args, &mut index, "--identity")?)
+            }
+            "--store" => {
+                store_path = Some(PathBuf::from(next_value(args, &mut index, "--store")?));
+            }
+            flag if flag.starts_with('-') => return Err(unknown_flag(flag)),
+            value if value.starts_with("meshgate://") => qr = Some(value.to_owned()),
+            value => {
+                if connect.is_some() {
+                    return Err("pair accepts only one address".into());
+                }
+                connect = Some(value.to_owned());
+            }
+        }
+        index += 1;
+    }
+
+    if let Some(pin) = &pin {
+        if pin.len() != 6 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("--pin must contain exactly six digits".into());
+        }
+    }
+    let ticket = match qr.as_deref() {
+        Some(uri) => Some(PairingTicket::parse(uri)?),
+        None => None,
+    };
+    if listen && (connect.is_some() || ticket.is_some()) {
+        return Err("--listen cannot be combined with an address or QR link".into());
+    }
+
+    let identity = Identity::load_or_create(&identity_path)?;
+    println!("identity: {}", hex_fingerprint(identity.fingerprint()));
+    let store_path = store_path.unwrap_or_else(|| default_store_path(&identity_path));
+    let store = Arc::new(Mutex::new(TrustStore::open(&store_path)?));
+
+    if listen || (connect.is_none() && ticket.is_none()) {
+        pair_as_receiver(
+            &identity,
+            &store,
+            &store_path,
+            &device_name,
+            port,
+            save,
+            auto_yes,
+        )
+    } else {
+        pair_as_sender(
+            &identity,
+            &store,
+            &store_path,
+            &device_name,
+            connect.as_deref(),
+            ticket,
+            pin,
+            fingerprint,
+            save,
+            auto_yes,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pair_as_receiver(
+    identity: &Identity,
+    store: &Arc<Mutex<TrustStore>>,
+    store_path: &Path,
+    device_name: &str,
+    port: u16,
+    save: bool,
+    auto_yes: bool,
+) -> Result<(), Box<dyn Error>> {
+    let runtime = runtime()?;
+    let listener = runtime
+        .block_on(tokio::net::TcpListener::bind(("0.0.0.0", port)))
+        .map_err(|error| format!("failed to bind port {port}: {error}"))?;
+    let actual_port = listener.local_addr()?.port();
+    let (token, pin) = random_pairing_secret()?;
+    let ticket = PairingTicket::new(
+        PeerAddr::new(reachable_host(), actual_port),
+        identity.fingerprint(),
+        token,
+    );
+
+    println!("listening on 0.0.0.0:{actual_port}");
+    println!("PIN: {pin}");
+    println!("QR:  {}", ticket.to_uri());
+    println!("waiting for one sender... (Ctrl+C to stop)");
+
+    let announcement = Announcement::new(
+        identity,
+        device_name.to_owned(),
+        local_platform(),
+        actual_port,
+    );
+    let discovery = runtime.spawn(async move {
+        let mut session = DiscoverySession::start(Some(announcement)).await;
+        session.run(Duration::from_secs(300)).await;
+    });
+
+    let mut options = PairServerOptions::new(device_name.to_owned(), token);
+    options.trust = trust_lookup(Arc::clone(store));
+    options.confirm = sas_confirm(auto_yes);
+    let peer = runtime.block_on(pair_listen_timeout(listener, identity, options));
+    discovery.abort();
+    finish_pairing(store, &peer?, save, store_path)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pair_as_sender(
+    identity: &Identity,
+    store: &Arc<Mutex<TrustStore>>,
+    store_path: &Path,
+    device_name: &str,
+    connect: Option<&str>,
+    ticket: Option<PairingTicket>,
+    pin: Option<String>,
+    fingerprint: Option<[u8; 32]>,
+    save: bool,
+    auto_yes: bool,
+) -> Result<(), Box<dyn Error>> {
+    let addr = match (connect, &ticket) {
+        (Some(text), _) => PeerAddr::from_str(text)?,
+        (None, Some(ticket)) => ticket.addr.clone(),
+        (None, None) => return Err("pair needs an address, --pin or --qr".into()),
+    };
+
+    let mut options = PairClientOptions::new(device_name.to_owned());
+    if let Some(ticket) = &ticket {
+        options.token = Some(ticket.token);
+        options.expected_fingerprint = Some(ticket.fingerprint);
+    } else {
+        options.pin = pin;
+    }
+    if let Some(fingerprint) = fingerprint {
+        options.expected_fingerprint = Some(fingerprint);
+    }
+    if options.pin.is_none() && options.token.is_none() {
+        return Err("pairing needs --pin <6 digits> or --qr <link>".into());
+    }
+    options.trust = trust_lookup(Arc::clone(store));
+    options.confirm = sas_confirm(auto_yes);
+
+    let runtime = runtime()?;
+    let peer = runtime.block_on(pair_connect_timeout(&addr, identity, options))?;
+    finish_pairing(store, &peer, save, store_path)
+}
+
+fn finish_pairing(
+    store: &Arc<Mutex<TrustStore>>,
+    peer: &PairedPeer,
+    save: bool,
+    store_path: &Path,
+) -> Result<(), Box<dyn Error>> {
+    println!();
+    println!("paired with {} ({})", peer.name, hex_device(peer.device_id));
+    println!("fingerprint: {}", hex_fingerprint(peer.fingerprint));
+    println!("SAS: {}", format_sas(peer.sas));
+    println!(
+        "trust: {}",
+        match peer.trust {
+            PairTrust::Known => "known device",
+            PairTrust::New => "new device",
+            PairTrust::Changed { .. } => "changed fingerprint",
+        }
+    );
+
+    if save {
+        let store = store.lock().map_err(|_| "trust store lock is poisoned")?;
+        let existing = store.get(peer.device_id)?;
+        let now = now_unix();
+        let mut device = TrustedDevice::new(
+            peer.device_id,
+            peer.name.clone(),
+            platform_label(peer.platform),
+            peer.fingerprint,
+            now,
+        );
+        device.last_seen = Some(now);
+        device.auto_accept = existing.is_some_and(|device| device.auto_accept);
+        store.upsert(&device)?;
+        println!("saved to: {}", store_path.display());
+    } else {
+        println!("not saved (--no-save)");
+    }
+    Ok(())
+}
+
+fn run_discover(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_discover_help();
+        return Ok(());
+    }
+
+    let mut seconds = 5_u64;
+    let mut port = DEFAULT_PORT;
+    let mut device_name = default_device_name();
+    let mut identity_path = default_identity_path();
+
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--seconds" | "--timeout" => {
+                seconds = next_value(args, &mut index, "--seconds")?.parse()?;
+            }
+            "--port" => port = next_value(args, &mut index, "--port")?.parse()?,
+            "--name" => device_name = next_value(args, &mut index, "--name")?,
+            "--identity" => {
+                identity_path = PathBuf::from(next_value(args, &mut index, "--identity")?)
+            }
+            flag if flag.starts_with('-') => return Err(unknown_flag(flag)),
+            other => return Err(format!("unexpected argument: {other}").into()),
+        }
+        index += 1;
+    }
+    if seconds == 0 {
+        return Err("--seconds must be greater than zero".into());
+    }
+
+    let identity = Identity::load_or_create(&identity_path)?;
+    let announcement = Announcement::new(&identity, device_name, local_platform(), port);
+    let runtime = runtime()?;
+    let peers = runtime.block_on(async {
+        let mut session = DiscoverySession::start(Some(announcement)).await;
+        let warnings = session.warnings().to_vec();
+        for warning in warnings {
+            eprintln!("warning: {warning}");
+        }
+        session.run(Duration::from_secs(seconds)).await
+    });
+
+    println!("identity: {}", hex_fingerprint(identity.fingerprint()));
+    if peers.is_empty() {
+        println!("no peers found in {seconds}s");
+        return Ok(());
+    }
+    println!("found {} peer(s):", peers.len());
+    for peer in peers {
+        let addr = peer
+            .addr()
+            .map_or_else(|| "unknown address".to_owned(), |addr| addr.to_string());
+        println!(
+            "  {}  {}  {}  id={}",
+            peer.name,
+            addr,
+            platform_label(peer.platform),
+            hex_device(peer.device_id)
+        );
+        if let Some(fingerprint) = peer.fingerprint_hex() {
+            println!("    fingerprint: {fingerprint}");
+        }
+    }
+    Ok(())
+}
+
+fn run_trusted(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_trusted_help();
+        return Ok(());
+    }
+
+    let mut store_path: Option<PathBuf> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--store" => {
+                store_path = Some(PathBuf::from(next_value(args, &mut index, "--store")?));
+            }
+            flag if flag.starts_with('-') => return Err(unknown_flag(flag)),
+            value => positionals.push(value.to_owned()),
+        }
+        index += 1;
+    }
+
+    let identity_path = default_identity_path();
+    let store_path = store_path.unwrap_or_else(|| default_store_path(&identity_path));
+    let store = TrustStore::open(&store_path)?;
+    match positionals.as_slice() {
+        [] => list_trusted(&store, &store_path)?,
+        [action] if action == "list" => list_trusted(&store, &store_path)?,
+        [action, id] if action == "remove" || action == "unpair" => {
+            let id = parse_device_id(id)?;
+            if store.remove(id)? {
+                println!("removed {}", hex_device(id));
+            } else {
+                return Err(format!("no trusted device {}", hex_device(id)).into());
+            }
+        }
+        [action, id, state] if action == "auto" && (state == "on" || state == "off") => {
+            let id = parse_device_id(id)?;
+            if store.set_auto_accept(id, state == "on")? {
+                println!("auto-accept for {} is {}", hex_device(id), state);
+            } else {
+                return Err(format!("no trusted device {}", hex_device(id)).into());
+            }
+        }
+        _ => return Err("usage: trusted [list|remove <id>|auto <id> on|off]".into()),
+    }
+    Ok(())
+}
+
+fn list_trusted(store: &TrustStore, store_path: &Path) -> Result<(), Box<dyn Error>> {
+    let devices = store.list()?;
+    if devices.is_empty() {
+        println!("no trusted devices in {}", store_path.display());
+        return Ok(());
+    }
+    println!("{} trusted device(s):", devices.len());
+    for device in devices {
+        println!(
+            "  {}  {:<20}  {:<8}  auto={}  fp={}",
+            hex_device(device.device_id),
+            device.name,
+            device.platform,
+            device.auto_accept,
+            hex_fingerprint(device.fingerprint)
+        );
+    }
+    Ok(())
+}
+
+fn trust_lookup(store: Arc<Mutex<TrustStore>>) -> TrustLookup {
+    Arc::new(move |device_id, fingerprint| {
+        let Ok(store) = store.lock() else {
+            return PairTrust::New;
+        };
+        match store.check(device_id, fingerprint) {
+            Ok(TrustVerdict::Trusted) => PairTrust::Known,
+            Ok(TrustVerdict::Changed { stored }) => PairTrust::Changed { stored },
+            Ok(TrustVerdict::Unknown) | Err(_) => PairTrust::New,
+        }
+    })
+}
+
+fn sas_confirm(auto_yes: bool) -> SasConfirm {
+    Arc::new(move |sas| {
+        println!("SAS: {}", format_sas(sas));
+        if auto_yes {
+            return true;
+        }
+        print!("does the other device show the same code? [y/N] ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line).is_ok()
+            && matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+    })
+}
+
+fn reachable_host() -> String {
+    meshgate_net::local_addresses()
+        .into_iter()
+        .find(|addr| !addr.is_loopback())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
+        .to_string()
+}
+
+fn default_store_path(identity_path: &Path) -> PathBuf {
+    if let Some(path) = env::var_os("MESHGATE_STORE") {
+        return PathBuf::from(path);
+    }
+    identity_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map_or_else(
+            || PathBuf::from("meshgate.sqlite3"),
+            |parent| parent.join("meshgate.sqlite3"),
+        )
+}
+
+fn parse_device_id(input: &str) -> Result<[u8; 16], Box<dyn Error>> {
+    let cleaned: String = input
+        .chars()
+        .filter(|character| !matches!(character, ':' | ' ' | '-' | '_'))
+        .collect();
+    if cleaned.len() != 32 {
+        return Err(format!("device id must be 32 hex characters, got {}", cleaned.len()).into());
+    }
+    let mut out = [0_u8; 16];
+    for (index, byte) in out.iter_mut().enumerate() {
+        let start = index * 2;
+        *byte = u8::from_str_radix(&cleaned[start..start + 2], 16)
+            .map_err(|_| "device id is not hexadecimal")?;
+    }
+    Ok(out)
+}
+
+fn hex_device(id: [u8; 16]) -> String {
+    let mut out = String::with_capacity(32);
+    for byte in id {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+fn platform_label(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Windows => "windows",
+        Platform::Macos => "macos",
+        Platform::Android => "android",
+        Platform::Ios => "ios",
+        Platform::Unknown => "unknown",
+    }
+}
+
+fn local_platform() -> Platform {
+    if cfg!(target_os = "windows") {
+        Platform::Windows
+    } else if cfg!(target_os = "macos") {
+        Platform::Macos
+    } else if cfg!(target_os = "android") {
+        Platform::Android
+    } else if cfg!(target_os = "ios") {
+        Platform::Ios
+    } else {
+        Platform::Unknown
+    }
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime, Box<dyn Error>> {

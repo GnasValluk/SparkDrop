@@ -35,6 +35,8 @@ pub enum FrameType {
     Error = 0x0B,
     Ping = 0x0C,
     SessionDone = 0x0D,
+    /// Pairing handshake (`PAIR_REQUEST`, `PAIR_RESPONSE`, `PAIR_CONFIRM`).
+    Pairing = 0x0E,
 }
 
 impl FrameType {
@@ -60,6 +62,7 @@ impl FrameType {
             0x0B => Ok(Self::Error),
             0x0C => Ok(Self::Ping),
             0x0D => Ok(Self::SessionDone),
+            0x0E => Ok(Self::Pairing),
             other => Err(FrameError::UnknownType(other)),
         }
     }
@@ -226,7 +229,7 @@ mod tests {
 
     #[test]
     fn all_frame_types_roundtrip() {
-        for value in 0x01..=0x0D {
+        for value in 0x01..=0x0E {
             let parsed = FrameType::from_u8(value).expect("known type");
             assert_eq!(parsed.as_u8(), value);
         }

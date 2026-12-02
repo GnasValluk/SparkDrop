@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | 1 | 10 s | — | — | — |
 
-## Kiểm thử chức năng M1–M4 (loopback, không phải benchmark LAN)
+## Kiểm thử chức năng M1–M5 (loopback, không phải benchmark LAN)
 
 | Ngày | Build | Dữ liệu | Kết quả | Hash |
 |---|---|---|---|---|
@@ -33,6 +33,12 @@
 | 2026-12-01 | release | 6 MiB một file, loopback, cắt 1 lần (M4) | 1 reconnect, 0 byte gửi lại | Digest + nội dung khớp |
 | 2026-12-01 | release | 6 MiB một file, loopback, cắt 3 lần ở ~20/50/80% (M4) | 3 reconnect, 6.291.789 byte wire / 6.291.789 byte logic, 8,7 s (gồm 7 s backoff) | Digest + nội dung khớp |
 | 2026-12-01 | release | 256 MiB một file, loopback, kill tiến trình gửi rồi `--resume` (M4) | chỉ gửi lại 92,3 MB (176,1 MB đã nhận), 0,87 s | SHA-256 khớp, journal + part được dọn |
+| 2026-12-02 | debug | 2 tiến trình, `pair 127.0.0.1:47310 --pin` (M5) | SAS `752 610` khớp hai phía, cả hai trust DB có bản ghi | Fingerprint khớp |
+| 2026-12-02 | debug | 2 tiến trình, `pair --qr` (M5) | QR 32-byte token + fp pin, SAS `278 015` khớp | Fingerprint khớp |
+| 2026-12-02 | debug | 2 tiến trình, PIN sai (M5) | Cả hai phía `AUTH_FAILED`, không ghi trust DB | Đúng |
+| 2026-12-02 | debug | 2 tiến trình, QR bị sửa `fp` (M5) | TLS `certificate fingerprint mismatch`, không ghi trust DB | Đúng |
+| 2026-12-02 | debug | `pair --listen` + `discover --seconds 6` (M5) | Thấy 1 peer qua mDNS/UDP, đúng tên/port/fp | Đúng |
+| 2026-12-02 | debug | Ghép lại thiết bị đã tin cậy (M5) | `trust: known device`, bỏ qua nhắc SAS | Đúng |
 
 > Số trên chỉ xác nhận pipeline TLS + đa luồng + chunk/batch + ghi đĩa hoạt
 > động; chưa dùng để tính KPI. Benchmark LAN thật sẽ chạy bằng bản release

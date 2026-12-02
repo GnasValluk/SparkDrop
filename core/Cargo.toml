@@ -56,10 +56,15 @@ rcgen = { version = "0.13", default-features = false, features = [
 tempfile = "3"
 fs4 = "1"
 filetime = "0.2"
+rusqlite = { version = "0.37", features = ["bundled"] }
+mdns-sd = "0.22"
+if-addrs = "0.15"
+socket2 = "0.6"
 # Internal crates
 meshgate-proto = { path = "crates/meshgate-proto" }
 meshgate-engine = { path = "crates/meshgate-engine" }
 meshgate-net = { path = "crates/meshgate-net" }
+meshgate-store = { path = "crates/meshgate-store" }
 
 [profile.release]
 lto = "thin"

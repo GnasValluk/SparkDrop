@@ -9,8 +9,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 
 ## Tình trạng
 
-**Giai đoạn:** M4 — resume bền vững, pause/cancel và tự kết nối lại.
-Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel và backoff kết nối lại. Discovery và cầu nối Flutter lần lượt vào theo [`plan.md`](plan.md).
+**Giai đoạn:** M5 — discovery, ghép đôi PIN/QR và kho tin cậy.
+Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel, backoff kết nối lại, discovery qua mDNS + UDP multicast và ghép đôi PIN/QR với SAS. Cầu nối Flutter vào theo [`plan.md`](plan.md).
 
 | Hạng mục | Trạng thái |
 |---|---|
@@ -23,8 +23,9 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 | Engine: chunk layout, in-flight, luồng thích ứng, path policy | ✅ M2 |
 | Manifest theo trang, batch, thư mục, mtime, chính sách trùng tên | ✅ M3 |
 | Resume bền vững, pause/cancel, tự kết nối lại | ✅ M4 |
+| Discovery mDNS/UDP, ghép đôi PIN/QR, trust store SQLite | ✅ M5 |
 | Flutter shell + theme + logo động | ✅ |
-| mDNS, pairing, trust store, FFI | ⏳ M5–M6 |
+| Cầu nối FFI Flutter | ⏳ M6 |
 | Android/iOS build | ⏳ M7–M8 |
 
 ## Vì sao Meshgate
@@ -159,7 +160,41 @@ cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./photos \
   (`Pause`/`Resume`/`Cancel`).
 - Identity được lưu tại `%APPDATA%\Meshgate\identity.bin` (Windows),
   `~/Library/Application Support/Meshgate/identity.bin` (macOS) hoặc
-  `~/.local/share/meshgate/identity.bin` (Linux). M5 sẽ chuyển khóa vào key store hệ điều hành.
+  `~/.local/share/meshgate/identity.bin` (Linux). Kho tin cậy nằm cạnh identity
+  (`meshgate.sqlite3`). Key store hệ điều hành sẽ vào ở M6.
+
+### Khám phá và ghép đôi (M5)
+
+Máy nhận hiển thị PIN 6 số và một link QR; máy gửi nhập PIN hoặc dán link QR.
+Hai bên so một mã SAS 6 số rồi lưu fingerprint vào SQLite.
+
+```bash
+# Máy nhận: lắng nghe, in PIN + QR
+cargo run -p meshgate-cli -- pair --listen --port 47200 --identity ./recv-id.bin
+
+# Máy gửi: quét QR, hoặc nhập tay IP + PIN
+cargo run -p meshgate-cli -- pair --qr 'meshgate://pair?host=...&port=...&fp=...&token=...'
+cargo run -p meshgate-cli -- pair 192.168.1.20:47200 --pin 123456
+
+# Cả hai bên thêm --yes để tự chấp nhận SAS trong phòng lab.
+```
+
+```bash
+# Xem thiết bị trên LAN (mDNS + UDP multicast, hợp nhất theo device_id)
+cargo run -p meshgate-cli -- discover --seconds 5
+
+# Quản lý kho tin cậy
+cargo run -p meshgate-cli -- trusted list
+cargo run -p meshgate-cli -- trusted auto <device-id> on
+cargo run -p meshgate-cli -- trusted remove <device-id>
+```
+
+- `pair --listen` cũng quảng bá thiết bị qua mDNS (`_meshgate._tcp.local.`) và UDP
+  multicast `239.255.42.42:47201`; bản ghi hết hạn sau 90 s.
+- QR chứa `host`, `port`, `fp` và `token` 32 byte dùng một lần. Nhập IP + PIN là
+  đường dự phòng khi QR/mDNS/multicast bị chặn.
+- Fingerprint đổi so với bản đã lưu bị chặn trước khi kiểm tra PIN; thiết bị lạ
+  buộc so SAS. `auto_accept` chỉ có tác dụng với thiết bị đã tin cậy.
 
 ## Tài liệu
 

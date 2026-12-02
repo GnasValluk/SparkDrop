@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 meshgate-net.workspace = true
 meshgate-proto.workspace = true
+meshgate-store.workspace = true
 tokio.workspace = true
 
 [lints]

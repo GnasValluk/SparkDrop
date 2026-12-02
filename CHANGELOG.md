@@ -47,6 +47,20 @@
   và lượng byte gửi lại.
 - M4: từ chối dứt điểm thay vì treo khi bên nhận từ chối; lỗi frame ERROR không
   bị nhầm thành lỗi mạng có thể thử lại.
+- M5: protocol v5 với frame `PAIRING = 0x0E`, `PAIR_REQUEST`/`PAIR_RESPONSE`/
+  `PAIR_CONFIRM`, capability `QR pairing` (`0x0010`) và `pairing` (`0x0020`).
+- M5: discovery song song mDNS `_meshgate._tcp.local.` và UDP multicast
+  `239.255.42.42:47201`; gói announce nhị phân `MGD1`, announce 2 s/10 s rồi 30 s,
+  hết hạn sau 90 s, hợp nhất theo `device_id`.
+- M5: ghép đôi PIN 6 số hoặc QR `meshgate://pair?host=&port=&fp=&token=`; mutual
+  TLS, token 32 byte dùng một lần, SAS 6 số suy ra từ hai fingerprint.
+- M5: kho tin cậy SQLite (`trusted_devices`, `settings`, `transfers`) với
+  `Unknown`/`Trusted`/`Changed`; fingerprint đổi bị chặn trước PIN; `auto_accept`
+  và `mark_seen` cho thiết bị đã tin cậy.
+- M5: CLI `discover`, `pair` (listen/QR/PIN/IP thủ công) và `trusted
+  list|remove|auto`; identity và trust DB tự tạo cạnh nhau.
+- M5: integration test ghép đôi loopback (PIN đúng, token QR, PIN sai, fingerprint
+  đổi, thiết bị đã tin cậy bỏ qua SAS, cert pin sai) và test UDP discovery.
 - Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
   cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
   tên, sai fingerprint, vượt hạn mức.
@@ -59,4 +73,4 @@
 
 ### Notes
 
-- UI Flutter vẫn dùng dữ liệu demo; tính năng truyền file mới có ở CLI (M1–M4).
+- UI Flutter vẫn dùng dữ liệu demo; tính năng truyền file và ghép đôi mới có ở CLI (M1–M5).

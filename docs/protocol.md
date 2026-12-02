@@ -1,9 +1,9 @@
-# Meshgate Protocol — v4 (draft)
+# Meshgate Protocol — v5 (draft)
 
 > Trạng thái: **draft**, phần control, đa kết nối dữ liệu, manifest theo trang,
-> batch và resume bền vững đã chạy ở M4. Mã nguồn thực thi:
-> `core/crates/meshgate-proto`. Mọi thay đổi phá tương thích phải tăng
-> `PROTOCOL_VERSION` hoặc thêm capability flag.
+> batch, resume bền vững, discovery và ghép đôi PIN/QR đã chạy ở M5. Mã nguồn
+> thực thi: `core/crates/meshgate-proto` và `core/crates/meshgate-net`. Mọi thay
+> đổi phá tương thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability flag.
 
 ## 0. Trạng thái triển khai
 
@@ -22,8 +22,9 @@
 | PAUSE/RESUME/CANCEL | ✅ M4 |
 | Tự kết nối lại (backoff 1…30 s, tối đa 5 phút) | ✅ M4 |
 | Heartbeat: trả lời PING/PONG | ✅ M4 |
-| Heartbeat: chủ động gửi PING định kỳ | ⏳ M5 |
-| mDNS/UDP discovery, QR pairing | ⏳ M5 |
+| Heartbeat: chủ động gửi PING định kỳ | ⏳ M6 |
+| mDNS/UDP discovery, QR/PIN pairing | ✅ M5 |
+| Kho tin cậy SQLite, cảnh báo đổi fingerprint | ✅ M5 |
 
 M2 tách N kết nối dữ liệu khỏi kết nối control. Mỗi kết nối dữ liệu phải gửi
 đúng `session_token` trong `DATA_HELLO`, và phải dùng cùng chứng chỉ với kết
@@ -39,6 +40,10 @@ M4 thêm `session_id` 16 byte vào `OFFER`/`ACCEPT`, cờ `resume`, và journal
 append-only ở bên nhận. Sau khi mất kết nối, bên gửi hỏi `RESUME_QUERY`, nhận
 `RESUME_STATE` theo trang, rồi chỉ gửi các chunk còn thiếu. Journal sống trong
 `<thư-mục-nhận>/.meshgate-state/` nên resume được cả khi app khởi động lại.
+
+M5 thêm discovery (mDNS + UDP multicast), handshake `PAIR_*` trên một kết nối
+mutual TLS riêng, mã SAS 6 chữ số và kho tin cậy SQLite. `PROTOCOL_VERSION = 5`;
+peer v4 bị từ chối trước `OFFER`.
 
 ## 1. Tổng quan
 
@@ -63,7 +68,7 @@ Sender                                  Receiver
 
 - Transport: TCP, `TCP_NODELAY`, buffer 4 MiB nếu hệ điều hành cho phép.
 - TLS 1.3, cipher ưu tiên AES-256-GCM (có AES-NI), fallback ChaCha20-Poly1305.
-- Heartbeat control: `PING` mỗi 5 s; thiếu `PONG` 15 s → mất kết nối (M5). M4
+- Heartbeat control: `PING` mỗi 5 s; thiếu `PONG` 15 s → mất kết nối (M6). M4
   đã trả lời `PING` bằng `PONG`.
 - Reconnect: backoff 1, 2, 4 … 30 s trong 5 phút; sau đó trả lỗi và giữ journal
   để lần chạy sau resume. Lỗi TLS/fingerprint không được thử lại.
@@ -109,6 +114,7 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 | `0x0B` | `ERROR` | control | `u16 code`, `u16 len`, UTF-8 |
 | `0x0C` | `PING` / `PONG` | control | `u64 nonce` |
 | `0x0D` | `SESSION_DONE` / `SESSION_RESULT` | control | Tổng kết |
+| `0x0E` | `PAIR_REQUEST` / `PAIR_RESPONSE` / `PAIR_CONFIRM` | control | PIN/token, SAS, xác nhận |
 
 ## 3. Danh tính và handshake
 
@@ -117,13 +123,15 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 - Mỗi thiết bị sinh Ed25519 keypair lần chạy đầu; lưu trong Keychain/Keystore/DPAPI, fallback file quyền hạn chế.
 - Chứng chỉ tự ký chứa public key; `fingerprint = SHA-256(DER)`.
 - `device_id = 16 byte đầu fingerprint`.
-- `SAS = 6 chữ số` suy ra từ `SHA-256(fp_a || fp_b || session_nonce)`, cả hai phía tính giống nhau.
+- `PIN = BLAKE3("meshgate-pin-v1" || token) mod 1_000_000`, in thành 6 chữ số.
+- `SAS = BLAKE3("meshgate-sas-v1" || min(fp_a, fp_b) || max(fp_a, fp_b)) mod 1_000_000`,
+  in thành `123 456`. Hai phía tính giống nhau vì thứ tự fingerprint được sắp xếp.
 
 ### 3.2 HELLO
 
 ```text
-u16  protocol_version = 4
-u16  min_supported_version = 4
+u16  protocol_version = 5
+u16  min_supported_version = 5
 u32  capabilities          // bitmask
 u8   platform              // 0 windows, 1 macos, 2 android, 3 ios, 4 unknown
 u16  name_len
@@ -132,12 +140,78 @@ u8[32] cert_fingerprint
 u8[16] device_id
 ```
 
-Capabilities v4: `0x0001` batch, `0x0002` zstd, `0x0004` resume, `0x0008` adaptive threads, `0x0010` QR pairing. Bản M4 quảng bá `batch | adaptive threads | resume`; `zstd` và `QR` chưa bật.
+Capabilities v5: `0x0001` batch, `0x0002` zstd, `0x0004` resume,
+`0x0008` adaptive threads, `0x0010` QR pairing, `0x0020` pairing handshake.
+Bản M5 quảng bá `batch | adaptive threads | resume | QR | pairing`; `zstd` chưa bật.
 
-Bản M4 gửi `min_supported_version = 4`: peer cũ hơn bị từ chối trước khi
-`ACCEPT`, vì layout `OFFER` đổi (thêm `session_id` và `resume`).
+Bản M5 gửi `min_supported_version = 5`: peer cũ hơn bị từ chối trước `OFFER`
+vì capability và handshake ghép đôi đổi.
 
-`HELLO_ACK` cùng cấu trúc, kèm `session_nonce` 16 byte.
+`HELLO_ACK` cùng cấu trúc, mang danh tính của bên nhận.
+
+### 3.3 Ghép đôi PIN/QR (`0x0E`)
+
+Ghép đôi chạy trên một kết nối TCP + mutual TLS riêng, không dùng chung kết nối
+transfer. Bên nhận sinh một `token` 32 byte ngẫu nhiên và suy ra PIN từ token;
+token chỉ xuất hiện trong QR, PIN được đọc cho người dùng.
+
+```text
+Sender                                      Receiver
+  │── TLS connect (mutual, optional fp pin) ─▶ │
+  │── HELLO ─────────────────────────────────▶ │
+  │◀─ HELLO_ACK ────────────────────────────── │
+  │── PAIR_REQUEST { pin?, token? } ─────────▶ │
+  │                                            │  trust store + PIN/token check
+  │◀─ PAIR_RESPONSE { accepted, code, sas } ── │
+  │── PAIR_CONFIRM { sas_ok } ───────────────▶ │
+  │◀─ PAIR_CONFIRM { sas_ok } ──────────────── │
+```
+
+- `PAIR_REQUEST` mang `pin: Option<String>` và `token: Option<[u8; 32]>`; chỉ cần
+  một trong hai khớp. So sánh PIN/token theo thời gian hằng.
+- Nếu `device_id` đã có trong trust store nhưng fingerprint khác, bên nhận trả
+  `ERROR(AUTH_FAILED)` trước khi kiểm tra PIN và đóng kết nối.
+- `PAIR_RESPONSE` có `accepted`, `code`, `message`, `sas`. Bên gửi tính lại SAS
+  từ hai fingerprint và phải khớp giá trị nhận được.
+- Thiết bị đã tin cậy (`Trusted`) bỏ qua bước hỏi SAS; thiết bị lạ phải xác nhận
+  cùng một SAS ở cả hai phía. Từ chối ở bất kỳ phía nào → `AUTH_FAILED`.
+- Thành công: mỗi phía lưu `{device_id, name, platform, fingerprint, paired_at}`
+  vào SQLite. `auto_accept` chỉ áp dụng cho thiết bị đã tin cậy.
+- QR link: `meshgate://pair?host=<percent-encoded>&port=<u16>&fp=<64 hex>&token=<64 hex>`.
+  Parser chấp nhận `ip` như bí danh của `host`, bỏ qua tham số lạ để tiến hóa,
+  và từ chối trùng khóa/giá trị sai. Nhập tay `host:port` + PIN là chế độ dự phòng
+  khi QR hoặc mDNS không dùng được.
+
+### 3.4 Discovery
+
+Hai cơ chế chạy song song và hợp nhất theo `device_id`:
+
+| Cơ chế | Chi tiết |
+|---|---|
+| mDNS | Dịch vụ `_meshgate._tcp.local.`; TXT `id` (32 hex), `name`, `type` (windows/macos/android/ios/unknown), `ver` (u16), `port` (u16), `fp` (64 hex) |
+| UDP multicast | Nhóm `239.255.42.42`, cổng `47201`; gói nhị phân cùng nội dung; announce mỗi 2 s trong 10 s đầu, sau đó mỗi 30 s; hết hạn sau 90 s |
+
+Gói multicast:
+
+```text
+u8[4]  magic = "MGD1"
+u8     wire_version = 1
+u8[16] device_id
+u16    protocol_version
+u8     platform
+u16    port
+u8[32] fingerprint
+u8     name_len
+u8[]   name_utf8
+```
+
+- Gói > 1024 byte, sai magic/version, UTF-8 lỗi, hoặc `device_id` khác 16 byte
+  đầu fingerprint đều bị bỏ qua.
+- Announce phát trên mọi giao diện IPv4 đang hoạt động; bản ghi trùng
+  `device_id` chỉ hiện một lần, hợp nhất địa chỉ và nguồn.
+- Bản ghi hết hạn bị xóa khỏi bảng sau 90 s. Discovery không cấp quyền tin cậy:
+  fingerprint lấy từ đây chỉ dùng để pin TLS, quyết định cuối cùng vẫn là SAS
+  và trust store.
 
 ## 4. Offer và manifest
 
@@ -349,6 +423,10 @@ Idle → Offered → Accepted → Transferring ⇄ Paused → Verifying → Comp
 
 - Mutual TLS bắt buộc; không có ngoại lệ "trust first use" im lặng.
 - Fingerprint lạ → yêu cầu SAS; fingerprint đổi so với trust store → chặn.
+- PIN/token ghép đôi dùng một lần; PIN 6 số chỉ là kênh phụ, QR mang token 32
+  byte. So sánh PIN/token theo thời gian hằng. SAS phải khớp ở cả hai phía.
+- Discovery không được dùng để bỏ qua SAS: bản ghi UDP/mDNS là dữ liệu chưa xác
+  thực, chỉ dùng gợi ý địa chỉ và pin fingerprint tạm thời.
 - Giới hạn: 8 kết nối chưa xác thực/thiết bị, handshake ≤ 5 s, frame ≤ 16 MiB + 64.
 - Chống path traversal: từ chối `..`, absolute path, NUL, ký tự điều khiển; chuẩn hóa Windows; mọi path sau chuẩn hóa phải nằm trong thư mục lưu.
 - Không log nội dung file; path trong log được rút gọn.
@@ -364,4 +442,4 @@ Idle → Offered → Accepted → Transferring ⇄ Paused → Verifying → Comp
 
 - Có cần mã hóa metadata manifest không (hiện đã nằm trong TLS).
 - Có dùng QUIC ở v2 không (đo ở M9).
-- Định dạng QR pairing (JSON vs CBOR) — chốt ở M5.
+- Có cần xoay vòng/khôi phục danh tính thiết bị mà không đổi `device_id` không.

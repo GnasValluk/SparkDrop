@@ -1,12 +1,14 @@
 //! Networking primitives: addresses, mutual TLS, framing and the transfer
 //! session.
 //!
-//! Discovery and trust-store integration land in M5. The types here are shared
+//! Discovery, pairing and the transfer session live here. The types are shared
 //! by the CLI today and by the FFI facade later, so the address model stays free
 //! of UI concerns.
 
+pub mod discovery;
 pub mod framed;
 pub mod journal;
+pub mod pairing;
 pub mod session;
 pub mod tls;
 
@@ -15,7 +17,18 @@ use std::{fmt, net::SocketAddr, str::FromStr};
 use meshgate_proto::ErrorCode;
 use thiserror::Error;
 
+pub use discovery::{
+    ANNOUNCE_INTERVAL, ANNOUNCE_INTERVAL_EARLY, Announcement, DISCOVERY_GROUP, DISCOVERY_PORT,
+    DiscoveredPeer, DiscoveryError, DiscoverySession, DiscoverySource, DiscoveryTable,
+    MAX_PACKET_LEN, MdnsAdvertiser, MdnsBrowser, MulticastDiscovery, PEER_TTL, local_addresses,
+    local_ipv4_interfaces,
+};
 pub use journal::{SessionId, hex_session, parse_session, random_session};
+pub use pairing::{
+    PAIR_TIMEOUT, PairClientOptions, PairServerOptions, PairTrust, PairedPeer, PairingError,
+    PairingTicket, SasConfirm, TrustLookup, format_sas, pair_connect, pair_connect_timeout,
+    pair_listen, pair_listen_timeout, pairing_now, pin_from_token, random_pairing_secret, sas_code,
+};
 pub use session::{
     ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, FLAG_LAST, MAX_STREAMS_DESKTOP,
     MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport,
@@ -62,6 +75,8 @@ pub enum NetError {
     InvalidFingerprint(String),
     #[error("identity file is corrupt: {0}")]
     Identity(String),
+    #[error("discovery error: {0}")]
+    Discovery(#[from] DiscoveryError),
 }
 
 impl NetError {

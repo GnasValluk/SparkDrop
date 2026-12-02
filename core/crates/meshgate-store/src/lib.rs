@@ -3,7 +3,18 @@
 //! The schema is created once and migrated forward. `SCHEMA_VERSION` is stored
 //! in SQLite's `user_version` pragma; a build refuses to open a database from
 //! a newer major version instead of silently corrupting it.
+//!
+//! M5 adds the trust store used by pairing. Identities are addressed by
+//! `device_id`, and a stored fingerprint that disagrees with the one presented
+//! on the wire is reported as [`TrustVerdict::Changed`] so callers can block
+//! the device instead of silently trusting a replacement certificate.
 
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 
 /// Current schema version. Bump on every migration.
@@ -48,15 +59,15 @@ CREATE TABLE IF NOT EXISTS settings (
 /// Paths owned by the store inside the platform app-data directory.
 #[derive(Debug, Clone)]
 pub struct StorePaths {
-    pub database: std::path::PathBuf,
-    pub state_dir: std::path::PathBuf,
-    pub log_dir: std::path::PathBuf,
+    pub database: PathBuf,
+    pub state_dir: PathBuf,
+    pub log_dir: PathBuf,
 }
 
 impl StorePaths {
     /// Derive store paths from an application data root.
     #[must_use]
-    pub fn from_data_root(root: impl Into<std::path::PathBuf>) -> Self {
+    pub fn from_data_root(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
         Self {
             database: root.join("meshgate.sqlite3"),
@@ -68,13 +79,295 @@ impl StorePaths {
 
 #[derive(Debug, Error)]
 pub enum StoreError {
+    #[error("database error: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
     #[error("database schema version {found} is newer than supported version {supported}")]
     SchemaTooNew { found: u32, supported: u32 },
+    #[error("corrupt trusted device row: {0}")]
+    Corrupt(String),
+}
+
+/// A device the user chose to trust, as persisted in SQLite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedDevice {
+    pub device_id: [u8; 16],
+    pub name: String,
+    /// Form factor string (`windows`, `macos`, `android`, `ios`, `unknown`).
+    pub platform: String,
+    pub fingerprint: [u8; 32],
+    /// Unix seconds when the device was paired.
+    pub paired_at: i64,
+    /// Unix seconds when the device was last seen, if known.
+    pub last_seen: Option<i64>,
+    /// Accept transfers from this device without asking.
+    pub auto_accept: bool,
+}
+
+impl TrustedDevice {
+    /// Build a fresh trust record for `now`.
+    #[must_use]
+    pub fn new(
+        device_id: [u8; 16],
+        name: impl Into<String>,
+        platform: impl Into<String>,
+        fingerprint: [u8; 32],
+        now: i64,
+    ) -> Self {
+        Self {
+            device_id,
+            name: name.into(),
+            platform: platform.into(),
+            fingerprint,
+            paired_at: now,
+            last_seen: None,
+            auto_accept: false,
+        }
+    }
+}
+
+/// Result of checking a presented identity against the trust store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrustVerdict {
+    /// No record for this `device_id`; pairing or SAS is required.
+    Unknown,
+    /// Known device with the same certificate fingerprint.
+    Trusted,
+    /// Known `device_id` but a different certificate fingerprint: block it.
+    Changed { stored: [u8; 32] },
+}
+
+/// SQLite-backed trust store, history and settings.
+#[derive(Debug)]
+pub struct TrustStore {
+    connection: Connection,
+}
+
+impl TrustStore {
+    /// Open (and migrate) a database file, creating parent directories.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+        let path = path.as_ref();
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let connection = Connection::open(path)?;
+        Self::from_connection(connection)
+    }
+
+    /// Open a private in-memory database. Handy for tests and previews.
+    pub fn open_in_memory() -> Result<Self, StoreError> {
+        let connection = Connection::open_in_memory()?;
+        Self::from_connection(connection)
+    }
+
+    fn from_connection(connection: Connection) -> Result<Self, StoreError> {
+        connection.busy_timeout(Duration::from_secs(5))?;
+        let found: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if found > SCHEMA_VERSION {
+            return Err(StoreError::SchemaTooNew {
+                found,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        if found < SCHEMA_VERSION {
+            connection.execute_batch(SCHEMA_SQL)?;
+            connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        }
+        // WAL keeps readers non-blocking while a transfer updates history.
+        // In-memory databases answer "memory"; that is fine.
+        let _ = connection.query_row("PRAGMA journal_mode=WAL", [], |_row| Ok(()));
+        connection.pragma_update(None, "foreign_keys", "ON")?;
+        Ok(Self { connection })
+    }
+
+    /// Check a presented identity without modifying the store.
+    pub fn check(
+        &self,
+        device_id: [u8; 16],
+        fingerprint: [u8; 32],
+    ) -> Result<TrustVerdict, StoreError> {
+        let stored: Option<Vec<u8>> = self
+            .connection
+            .query_row(
+                "SELECT fingerprint FROM trusted_devices WHERE device_id = ?1",
+                params![device_id.as_slice()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(stored) = stored else {
+            return Ok(TrustVerdict::Unknown);
+        };
+        let stored = fingerprint_from_blob(&stored)?;
+        if stored == fingerprint {
+            Ok(TrustVerdict::Trusted)
+        } else {
+            Ok(TrustVerdict::Changed { stored })
+        }
+    }
+
+    /// Fetch one trusted device.
+    pub fn get(&self, device_id: [u8; 16]) -> Result<Option<TrustedDevice>, StoreError> {
+        self.connection
+            .query_row(
+                "SELECT device_id, name, platform, fingerprint, paired_at, last_seen, auto_accept
+                 FROM trusted_devices WHERE device_id = ?1",
+                params![device_id.as_slice()],
+                row_to_device,
+            )
+            .optional()
+            .map_err(StoreError::from)
+    }
+
+    /// Insert or refresh a trusted device. `paired_at` is preserved for an
+    /// existing row so re-pairing does not rewrite the original date.
+    pub fn upsert(&self, device: &TrustedDevice) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT INTO trusted_devices
+                 (device_id, name, platform, fingerprint, paired_at, last_seen, auto_accept)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(device_id) DO UPDATE SET
+                 name = excluded.name,
+                 platform = excluded.platform,
+                 fingerprint = excluded.fingerprint,
+                 last_seen = COALESCE(excluded.last_seen, trusted_devices.last_seen),
+                 auto_accept = excluded.auto_accept",
+            params![
+                device.device_id.as_slice(),
+                device.name,
+                device.platform,
+                device.fingerprint.as_slice(),
+                device.paired_at,
+                device.last_seen,
+                i64::from(device.auto_accept),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Remove a trusted device. Returns whether a row was deleted.
+    pub fn remove(&self, device_id: [u8; 16]) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "DELETE FROM trusted_devices WHERE device_id = ?1",
+            params![device_id.as_slice()],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// All trusted devices, ordered by display name.
+    pub fn list(&self) -> Result<Vec<TrustedDevice>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT device_id, name, platform, fingerprint, paired_at, last_seen, auto_accept
+             FROM trusted_devices ORDER BY name COLLATE NOCASE, device_id",
+        )?;
+        let rows = statement.query_map([], row_to_device)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Record that a trusted device was seen at `unix_seconds`.
+    pub fn mark_seen(&self, device_id: [u8; 16], unix_seconds: i64) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "UPDATE trusted_devices SET last_seen = ?2 WHERE device_id = ?1",
+            params![device_id.as_slice(), unix_seconds],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Change the auto-accept flag. Returns whether the device exists.
+    pub fn set_auto_accept(&self, device_id: [u8; 16], enabled: bool) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "UPDATE trusted_devices SET auto_accept = ?2 WHERE device_id = ?1",
+            params![device_id.as_slice(), i64::from(enabled)],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Read a settings value.
+    pub fn setting(&self, key: &str) -> Result<Option<String>, StoreError> {
+        self.connection
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(StoreError::from)
+    }
+
+    /// Insert or replace a settings value.
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Remove a settings value. Returns whether it existed.
+    pub fn remove_setting(&self, key: &str) -> Result<bool, StoreError> {
+        let changed = self
+            .connection
+            .execute("DELETE FROM settings WHERE key = ?1", params![key])?;
+        Ok(changed > 0)
+    }
+}
+
+/// Current Unix time in seconds, or `0` if the clock is before the epoch.
+#[must_use]
+pub fn now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs().min(i64::MAX as u64) as i64)
+}
+
+fn row_to_device(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrustedDevice> {
+    let device_id: Vec<u8> = row.get(0)?;
+    let fingerprint: Vec<u8> = row.get(3)?;
+    let auto_accept: i64 = row.get(6)?;
+    Ok(TrustedDevice {
+        device_id: device_id_from_blob(&device_id).map_err(to_sql_error)?,
+        name: row.get(1)?,
+        platform: row.get(2)?,
+        fingerprint: fingerprint_from_blob(&fingerprint).map_err(to_sql_error)?,
+        paired_at: row.get(4)?,
+        last_seen: row.get(5)?,
+        auto_accept: auto_accept != 0,
+    })
+}
+
+fn to_sql_error(error: StoreError) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Blob, Box::new(error))
+}
+
+fn device_id_from_blob(bytes: &[u8]) -> Result<[u8; 16], StoreError> {
+    bytes.try_into().map_err(|_| {
+        StoreError::Corrupt(format!("device_id must be 16 bytes, found {}", bytes.len()))
+    })
+}
+
+fn fingerprint_from_blob(bytes: &[u8]) -> Result<[u8; 32], StoreError> {
+    bytes.try_into().map_err(|_| {
+        StoreError::Corrupt(format!(
+            "fingerprint must be 32 bytes, found {}",
+            bytes.len()
+        ))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample(id: u8, fp: u8) -> TrustedDevice {
+        TrustedDevice::new([id; 16], format!("device-{id}"), "windows", [fp; 32], 100)
+    }
 
     #[test]
     fn schema_contains_core_tables() {
@@ -89,5 +382,138 @@ mod tests {
         assert!(paths.database.starts_with("/tmp/meshgate"));
         assert!(paths.state_dir.ends_with("sessions"));
         assert!(paths.log_dir.ends_with("logs"));
+    }
+
+    #[test]
+    fn fresh_database_gets_the_current_schema_version() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let version: u32 = store
+            .connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("user_version");
+        assert_eq!(version, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn upsert_list_and_check_roundtrip() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let device = sample(1, 2);
+        store.upsert(&device).expect("upsert");
+
+        assert_eq!(
+            store
+                .check(device.device_id, device.fingerprint)
+                .expect("check"),
+            TrustVerdict::Trusted
+        );
+        assert_eq!(
+            store.check([9; 16], [9; 32]).expect("check"),
+            TrustVerdict::Unknown
+        );
+        assert_eq!(store.list().expect("list"), vec![device.clone()]);
+        assert_eq!(
+            store.get(device.device_id).expect("get"),
+            Some(device.clone())
+        );
+    }
+
+    #[test]
+    fn changed_fingerprint_is_reported_not_overwritten() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let device = sample(1, 2);
+        store.upsert(&device).expect("upsert");
+
+        assert_eq!(
+            store.check(device.device_id, [7; 32]).expect("check"),
+            TrustVerdict::Changed { stored: [2; 32] }
+        );
+        // The old certificate stays trusted until the user decides.
+        assert_eq!(
+            store
+                .get(device.device_id)
+                .expect("get")
+                .expect("row")
+                .fingerprint,
+            [2; 32]
+        );
+    }
+
+    #[test]
+    fn upsert_keeps_paired_at_and_updates_mutable_fields() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut device = sample(1, 2);
+        store.upsert(&device).expect("upsert");
+
+        device.name = "renamed".into();
+        device.paired_at = 999;
+        device.last_seen = Some(200);
+        device.auto_accept = true;
+        store.upsert(&device).expect("upsert again");
+
+        let stored = store.get(device.device_id).expect("get").expect("row");
+        assert_eq!(stored.name, "renamed");
+        assert_eq!(stored.paired_at, 100);
+        assert_eq!(stored.last_seen, Some(200));
+        assert!(stored.auto_accept);
+    }
+
+    #[test]
+    fn remove_mark_seen_and_auto_accept() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let device = sample(1, 2);
+        store.upsert(&device).expect("upsert");
+
+        assert!(store.mark_seen(device.device_id, 42).expect("seen"));
+        assert_eq!(
+            store
+                .get(device.device_id)
+                .expect("get")
+                .expect("row")
+                .last_seen,
+            Some(42)
+        );
+        assert!(store.set_auto_accept(device.device_id, true).expect("auto"));
+        assert!(
+            store
+                .get(device.device_id)
+                .expect("get")
+                .expect("row")
+                .auto_accept
+        );
+        assert!(store.remove(device.device_id).expect("remove"));
+        assert!(!store.remove(device.device_id).expect("remove again"));
+    }
+
+    #[test]
+    fn settings_roundtrip() {
+        let store = TrustStore::open_in_memory().expect("open");
+        assert_eq!(store.setting("device_name").expect("get"), None);
+        store.set_setting("device_name", "laptop").expect("set");
+        store.set_setting("device_name", "desk").expect("replace");
+        assert_eq!(
+            store.setting("device_name").expect("get"),
+            Some("desk".into())
+        );
+        assert!(store.remove_setting("device_name").expect("remove"));
+        assert_eq!(store.setting("device_name").expect("get"), None);
+    }
+
+    #[test]
+    fn newer_schema_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("too-new.sqlite3");
+        let connection = Connection::open(&path).expect("open sqlite");
+        connection
+            .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .expect("set version");
+        drop(connection);
+
+        match TrustStore::open(&path) {
+            Err(StoreError::SchemaTooNew { found, supported }) => {
+                assert_eq!(found, SCHEMA_VERSION + 1);
+                assert_eq!(supported, SCHEMA_VERSION);
+            }
+            other => panic!("expected SchemaTooNew, got {other:?}"),
+        }
     }
 }

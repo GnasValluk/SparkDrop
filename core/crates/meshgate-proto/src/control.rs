@@ -21,9 +21,12 @@ pub const CAP_RESUME: u32 = 0x0004;
 pub const CAP_ADAPTIVE_THREADS: u32 = 0x0008;
 /// Capability: QR-assisted pairing.
 pub const CAP_QR_PAIRING: u32 = 0x0010;
+/// Capability: PIN/QR pairing handshake and trust-store integration.
+pub const CAP_PAIRING: u32 = 0x0020;
 
 /// Capabilities implemented by this build.
-pub const CAPABILITIES: u32 = CAP_BATCH | CAP_ADAPTIVE_THREADS | CAP_RESUME;
+pub const CAPABILITIES: u32 =
+    CAP_BATCH | CAP_ADAPTIVE_THREADS | CAP_RESUME | CAP_QR_PAIRING | CAP_PAIRING;
 
 /// Largest manifest page accepted from a peer. Keeping pages small bounds the
 /// control frame and lets the receiver apply limits incrementally.
@@ -159,6 +162,25 @@ pub struct ResumeStatePage {
     pub session_id: [u8; 16],
     pub entries: Vec<ResumeEntry>,
     pub last: bool,
+}
+
+/// First pairing message (`PAIR_REQUEST`). The sender proves knowledge of the
+/// receiver's one-time secret either by scanning the QR `token` or by typing
+/// the short `pin` shown on the receiver.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairRequest {
+    pub pin: Option<String>,
+    pub token: Option<[u8; 32]>,
+}
+
+/// Response to [`PairRequest`] (`PAIR_RESPONSE`). `sas` is the 6-digit short
+/// authentication string both users compare out of band.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairResponse {
+    pub accepted: bool,
+    pub code: ErrorCode,
+    pub message: String,
+    pub sas: u32,
 }
 
 /// Sender's per-file completion proof.
@@ -297,6 +319,14 @@ pub enum ControlMessage {
     ResumeQuery(ResumeQuery),
     /// Receiver answers [`ControlMessage::ResumeQuery`] page by page (v4).
     ResumeStatePage(ResumeStatePage),
+    /// Client proves the one-time pairing secret (v5).
+    PairRequest(PairRequest),
+    /// Server accepts or rejects [`ControlMessage::PairRequest`] (v5).
+    PairResponse(PairResponse),
+    /// Each side confirms that the displayed SAS matches (v5).
+    PairConfirm {
+        sas_ok: bool,
+    },
 }
 
 impl ControlMessage {
@@ -314,6 +344,9 @@ impl ControlMessage {
             Self::SessionDone(_) | Self::SessionResult(_) => FrameType::SessionDone,
             Self::Pause { .. } | Self::Resume { .. } => FrameType::Pause,
             Self::ResumeQuery(_) | Self::ResumeStatePage(_) => FrameType::Resume,
+            Self::PairRequest(_) | Self::PairResponse(_) | Self::PairConfirm { .. } => {
+                FrameType::Pairing
+            }
             Self::Cancel { .. } => FrameType::Cancel,
             Self::Error { .. } => FrameType::Error,
             Self::Ping { .. } | Self::Pong { .. } => FrameType::Ping,
@@ -452,6 +485,17 @@ mod tests {
                 }],
                 last: true,
             }),
+            ControlMessage::PairRequest(PairRequest {
+                pin: Some("123456".into()),
+                token: Some([6; 32]),
+            }),
+            ControlMessage::PairResponse(PairResponse {
+                accepted: true,
+                code: ErrorCode::REJECTED,
+                message: "ok".into(),
+                sas: 123_456,
+            }),
+            ControlMessage::PairConfirm { sas_ok: true },
         ]
     }
 
