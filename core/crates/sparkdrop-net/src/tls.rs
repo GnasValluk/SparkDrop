@@ -227,6 +227,9 @@ pub fn parse_fingerprint(input: &str) -> Result<[u8; 32], NetError> {
             cleaned.len()
         )));
     }
+    if !cleaned.is_ascii() {
+        return Err(NetError::InvalidFingerprint("not hexadecimal".into()));
+    }
     let mut out = [0_u8; 32];
     for (index, byte) in out.iter_mut().enumerate() {
         let start = index * 2;
@@ -417,6 +420,7 @@ mod tests {
     fn bad_fingerprints_are_rejected() {
         assert!(parse_fingerprint("abcd").is_err());
         assert!(parse_fingerprint(&"zz".repeat(32)).is_err());
+        assert!(parse_fingerprint(&"𐀀".repeat(64)).is_err());
     }
 
     #[test]

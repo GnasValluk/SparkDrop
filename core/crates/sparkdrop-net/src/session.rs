@@ -2207,10 +2207,19 @@ pub async fn receive_once(
 
         let config = identity.server_config(options.expected_fingerprint)?;
         let acceptor = TlsAcceptor::from(config);
-        let mut control = acceptor.accept(tcp).await.map_err(NetError::Io)?;
+        // A peer that opens the socket and stalls must not block other
+        // devices. Drop the connection and keep accepting instead.
+        let mut control = match timeout(DATA_HELLO_TIMEOUT, acceptor.accept(tcp)).await {
+            Ok(result) => result.map_err(NetError::Io)?,
+            Err(_) => continue 'accept,
+        };
         let peer_fingerprint = peer_fingerprint(control.get_ref().1.peer_certificates())?;
 
-        match read_control(&mut control).await? {
+        let hello = match timeout(DATA_HELLO_TIMEOUT, read_control(&mut control)).await {
+            Ok(message) => message?,
+            Err(_) => continue 'accept,
+        };
+        match hello {
             ControlMessage::Hello(hello) => {
                 check_version(&hello)?;
                 write_control(
