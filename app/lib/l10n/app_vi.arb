@@ -150,6 +150,18 @@
   "pairEnterCode": "Nhập mã máy kia",
   "pairReceiveHint": "Hiện mã này trên máy kia, rồi xác nhận đúng sáu chữ số.",
   "pairQrHint": "Hoặc dán liên kết sparkdrop://.",
+  "pairScanQrAction": "Quét mã QR",
+  "pairPasteLink": "Dán liên kết",
+  "pairNearbyDevices": "Thiết bị gần đây",
+  "pairNearbyHint": "Chạm vào thiết bị để điền địa chỉ, sau đó nhập mã sáu số.",
+  "pairScanTitle": "Quét QR ghép đôi",
+  "pairScanHint": "Hướng camera vào mã QR đang hiển thị trên thiết bị kia.",
+  "pairLinkMissing": "Bộ nhớ tạm không có liên kết ghép đôi sparkdrop://.",
+  "pairQrInvalid": "Đây không phải mã QR ghép đôi của SparkDrop.",
+  "pairNeedTarget": "Nhập địa chỉ hoặc quét mã QR trên thiết bị kia.",
+  "pairPinInvalid": "Mã PIN phải có sáu chữ số.",
+  "pairCameraUnavailable": "Thiết bị này không quét được camera. Hãy dán liên kết QR.",
+  "oneOffSendHint": "Chưa ghép đôi — máy nhận sẽ hỏi chấp nhận.",
   "pairSuccess": "Đã ghép đôi với {name}",
   "@pairSuccess": {
     "placeholders": {
@@ -176,7 +188,22 @@
       "size": { "type": "String" }
     }
   },
+  "offerFromBody": "{peer} · {name} · {count} mục · {size}",
+  "@offerFromBody": {
+    "placeholders": {
+      "peer": { "type": "String" },
+      "name": { "type": "String" },
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
   "incomingTitle": "Có bản gửi đến",
+  "incomingFrom": "Từ {name}",
+  "@incomingFrom": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "incomingItems": "{count} mục · {size}",
   "@incomingItems": {
     "placeholders": {

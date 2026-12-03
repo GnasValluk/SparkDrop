@@ -231,6 +231,20 @@ class _DeviceRow extends ConsumerWidget {
                   style: SparkType.mono(size: 10, color: palette.textTertiary),
                 ),
               ],
+              if (!device.trusted &&
+                  device.online &&
+                  device.address != null) ...[
+                const SizedBox(width: SparkSpacing.xs),
+                IconButton(
+                  tooltip: l10n.pairDevice,
+                  onPressed: () => PairDeviceDialog.show(
+                    context,
+                    initialMode: PairMode.send,
+                    initialAddress: device.address,
+                  ),
+                  icon: const Icon(Icons.link_rounded, size: 18),
+                ),
+              ],
               if (menu != null) ...[
                 const SizedBox(width: SparkSpacing.xs),
                 menu,

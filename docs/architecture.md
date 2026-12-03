@@ -95,6 +95,11 @@ discovery::DiscoverySession
 - `sparkdrop-net` không phụ thuộc SQLite: pairing nhận callback `TrustLookup`, CLI/API
   ánh xạ `TrustVerdict` sang `PairTrust`.
 - Discovery chỉ gợi ý địa chỉ và fingerprint; quyết định tin cậy nằm ở SAS + trust store.
+- Gửi một lần: peer đang online nhưng chưa ghép đôi vẫn dùng được; TLS ghim vào
+  fingerprint discovery và bên nhận quyết định qua hộp thoại OFFER. Chỉ thiết bị
+  đã ghép đôi mới có thể bật `auto_accept`.
+- Ghép đôi trên mobile có nút quét QR (`mobile_scanner`); desktop dán liên kết
+  `sparkdrop://pair?...` hoặc chọn thiết bị gần để điền địa chỉ.
 - Announce phát trên mọi interface IPv4; bản ghi trùng `device_id` chỉ hiện một lần.
 
 ## 4. FFI

@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-03
+
+### Added
+
+- Gửi file cho thiết bị cùng mạng mà **chưa ghép đôi**: bên gửi chỉ cần chọn
+  thiết bị đang hiện trong danh sách, bên nhận vẫn thấy hộp thoại chấp nhận/từ
+  chối như LocalSend. TLS vẫn được ghim vào fingerprint thiết bị quảng bá qua
+  discovery; không cần ghép đôi cho một lần gửi.
+- Android/iOS: nút **Quét mã QR** trong hộp thoại ghép đôi, quét xong tự bắt
+  đầu ghép đôi. Desktop dùng nút **Dán liên kết** từ clipboard.
+- Hộp thoại ghép đôi gợi ý các thiết bị đang online để điền sẵn địa chỉ, không
+  phải gõ IP thủ công; danh sách thiết bị cũng có nút ghép đôi nhanh.
+- Hộp thoại nhận file và banner trên trang chủ hiển thị tên thiết bị gửi, kể cả
+  khi chưa ghép đôi.
+
+### Changed
+
+- Android thêm quyền `CAMERA` (không bắt buộc phần cứng) cho tính năng quét QR.
+
+### Fixed
+
+- **Tự động nhận** giờ chỉ áp dụng cho thiết bị đã ghép đôi. Trước đây bật tùy
+  chọn này sẽ nhận cả đề nghị từ thiết bị lạ; thiết bị lạ giờ vẫn được hỏi
+  chấp nhận/từ chối.
+
 ## [0.1.1] - 2026-12-03
 
 ### Fixed

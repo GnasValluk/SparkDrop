@@ -21,9 +21,9 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.1.1.exe` | Single file, runs directly; shows setup on first launch |
-| Windows 11 ARM64 | `SparkDrop-0.1.1.exe` | Runs the x64 build under Windows 11 emulation |
-| Android 7.0+ | `SparkDrop-0.1.1-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| Windows 10/11 x64 | `SparkDrop-0.1.2.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.1.2.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.1.2-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
@@ -33,6 +33,7 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 ## Features
 
 - **Local network only:** mDNS and UDP multicast discovery, PIN/QR pairing with SAS confirmation, no relay server.
+- **Send first, pair later:** devices on the same network can receive a one-off transfer after accepting the prompt, without pairing first.
 - **Secure by default:** mutual TLS 1.3, pinned fingerprints, and changed fingerprints are rejected before the PIN check.
 - **Built for large transfers:** paged manifests, small-file batching, adaptive streams, resume after network loss, pause, resume and cancel.
 - **Windows:** system tray, notifications, drag and drop, diagnostics, single instance, first-run setup for language, theme, install folder and desktop shortcut.
@@ -44,9 +45,9 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.1.1 |
+| Windows 10/11 x64 | Released 0.1.2 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.1.1, tested on an emulator |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.1.2, tested on an emulator |
 | macOS / iOS | Deferred |
 | Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 

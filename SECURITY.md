@@ -25,6 +25,9 @@ Include the version, platform, reproduction steps, impact, and filtered logs
 - Hard limits on frames, manifests, connections and offers.
 - Confirmation is required by default; automatic accept applies only to trusted
   devices and can be disabled.
+- A device that has not been paired can still receive a one-off transfer, but
+  only after the receiver accepts the OFFER prompt; the sender pins the TLS
+  certificate announced by discovery.
 
 ## Disclosure
 

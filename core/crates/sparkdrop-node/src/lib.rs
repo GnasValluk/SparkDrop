@@ -122,6 +122,7 @@ struct TransferView {
 struct OfferView {
     session_id: String,
     name: String,
+    peer_name: String,
     bytes: u64,
     items: u64,
     scanning: bool,
@@ -944,30 +945,39 @@ impl NodeService {
         let peer = value
             .get("peer")
             .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|peer| !peer.is_empty())
             .ok_or_else(|| "send needs a peer".to_owned())?;
-        let record = trusted
+        if let Some(record) = trusted
             .iter()
             .find(|item| bytes_hex(&item.device_id).starts_with(peer))
-            .ok_or_else(|| format!("peer {peer} is not trusted"))?;
-        let address = {
-            let live = shared.live.lock().map_err(|_| "live state".to_owned())?;
-            let discovered = live
-                .peers
-                .iter()
-                .find(|item| item.id == bytes_hex(&record.device_id))
-                .ok_or_else(|| format!("peer {} is offline", record.name))?;
-            discovered
-                .address
-                .clone()
-                .ok_or_else(|| format!("peer {} has no address", record.name))?
-        };
-        let addr = PeerAddr::parse(&address).map_err(|error| error.to_string())?;
-        Ok((
-            addr,
-            record.fingerprint,
-            record.device_id,
-            record.name.clone(),
-        ))
+        {
+            let address = {
+                let live = shared.live.lock().map_err(|_| "live state".to_owned())?;
+                let discovered = live
+                    .peers
+                    .iter()
+                    .find(|item| item.id == bytes_hex(&record.device_id))
+                    .ok_or_else(|| format!("peer {} is offline", record.name))?;
+                discovered
+                    .address
+                    .clone()
+                    .ok_or_else(|| format!("peer {} has no address", record.name))?
+            };
+            let addr = PeerAddr::parse(&address).map_err(|error| error.to_string())?;
+            return Ok((
+                addr,
+                record.fingerprint,
+                record.device_id,
+                record.name.clone(),
+            ));
+        }
+
+        // One-off transfer to a device that was discovered but never paired.
+        // The receiver still shows its accept/reject prompt; here we only pin
+        // the TLS connection to the fingerprint the device announced.
+        let live = shared.live.lock().map_err(|_| "live state".to_owned())?;
+        resolve_discovered_target(&live.peers, peer)
     }
 
     fn session(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
@@ -1314,6 +1324,34 @@ fn trust_lookup(shared: Arc<Shared>) -> TrustLookup {
     })
 }
 
+/// Whether the sender certificate is already in the trust store.
+fn peer_is_trusted(shared: &Arc<Shared>, fingerprint: [u8; 32]) -> bool {
+    let Ok(store) = shared.store.lock() else {
+        return false;
+    };
+    matches!(
+        store.check(device_id_from_fp(fingerprint), fingerprint),
+        Ok(TrustVerdict::Trusted)
+    )
+}
+
+/// Best available display name for a sender, used in the offer prompt.
+fn peer_display_name(shared: &Arc<Shared>, fingerprint: [u8; 32]) -> String {
+    let device_id = device_id_from_fp(fingerprint);
+    if let Ok(store) = shared.store.lock() {
+        if let Ok(Some(device)) = store.get(device_id) {
+            return device.name;
+        }
+    }
+    let id = bytes_hex(&device_id);
+    if let Ok(live) = shared.live.lock() {
+        if let Some(peer) = live.peers.iter().find(|peer| peer.id == id) {
+            return peer.name.clone();
+        }
+    }
+    "incoming".to_owned()
+}
+
 fn sas_confirm(shared: Arc<Shared>) -> sparkdrop_net::SasConfirm {
     Arc::new(move |code| {
         let (sender, receiver) = std_mpsc::channel();
@@ -1495,23 +1533,29 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
             let shared = Arc::clone(&shared);
             let progress = Arc::clone(&progress);
             let slot = Arc::clone(&current_session);
-            Box::new(move |offer| {
+            Box::new(move |offer, fingerprint| {
                 if let Ok(mut slot) = slot.lock() {
                     *slot = Some(hex_session(&offer.session_id));
                 }
-                confirm_offer(&shared, offer, Arc::clone(&progress))
+                confirm_offer(&shared, offer, Arc::clone(&progress), fingerprint)
             })
         };
         let auto_confirm: ConfirmFn = {
             let shared = Arc::clone(&shared);
             let progress = Arc::clone(&progress);
             let slot = Arc::clone(&current_session);
-            Box::new(move |offer| {
+            Box::new(move |offer, fingerprint| {
                 if let Ok(mut slot) = slot.lock() {
                     *slot = Some(hex_session(&offer.session_id));
                 }
-                begin_receive(&shared, offer, Arc::clone(&progress));
-                true
+                // Auto-accept is a trust-store privilege. A discovered but
+                // unpaired sender still gets the normal accept prompt.
+                if peer_is_trusted(&shared, fingerprint) {
+                    begin_receive(&shared, offer, Arc::clone(&progress));
+                    true
+                } else {
+                    confirm_offer(&shared, offer, Arc::clone(&progress), fingerprint)
+                }
             })
         };
 
@@ -1623,11 +1667,17 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
     }
 }
 
-fn confirm_offer(shared: &Arc<Shared>, offer: &Offer, progress: Progress) -> bool {
+fn confirm_offer(
+    shared: &Arc<Shared>,
+    offer: &Offer,
+    progress: Progress,
+    fingerprint: [u8; 32],
+) -> bool {
     let session = hex_session(&offer.session_id);
     let view = OfferView {
         session_id: session.clone(),
         name: offer.session_name.clone(),
+        peer_name: peer_display_name(shared, fingerprint),
         bytes: offer.estimated_bytes,
         items: offer.estimated_items,
         scanning: offer.scanning,
@@ -1828,6 +1878,44 @@ fn device_id_from_fp(fingerprint: [u8; 32]) -> [u8; 16] {
     id
 }
 
+/// Resolve a one-off send target from the discovery table.
+///
+/// Discovery records are not trusted identities, but they are enough to pin
+/// the TLS handshake to the certificate the device announced. The receiver
+/// remains authoritative: it shows the offer dialog before any file is read.
+fn resolve_discovered_target(
+    peers: &[PeerView],
+    peer: &str,
+) -> Result<(PeerAddr, [u8; 32], [u8; 16], String), String> {
+    let discovered = peers
+        .iter()
+        .find(|item| item.online && item.id.starts_with(peer))
+        .ok_or_else(|| format!("peer {peer} is not trusted and is not on the network"))?;
+    let fingerprint = discovered
+        .fingerprint
+        .as_deref()
+        .ok_or_else(|| {
+            format!(
+                "peer {} did not announce a fingerprint; pair it first",
+                discovered.name
+            )
+        })
+        .and_then(|text| parse_fingerprint(text).map_err(|error| error.to_string()))?;
+    let peer_id = device_id_from_fp(fingerprint);
+    if bytes_hex(&peer_id) != discovered.id {
+        return Err(format!(
+            "peer {} announced a fingerprint that does not match its device id",
+            discovered.name
+        ));
+    }
+    let address = discovered
+        .address
+        .as_deref()
+        .ok_or_else(|| format!("peer {} has no address", discovered.name))?;
+    let addr = PeerAddr::parse(address).map_err(|error| error.to_string())?;
+    Ok((addr, fingerprint, peer_id, discovered.name.clone()))
+}
+
 fn reachable_host() -> String {
     sparkdrop_net::local_addresses()
         .into_iter()
@@ -1914,5 +2002,55 @@ mod tests {
             serde_json::from_str(&service.call(r#"{"cmd":"stop"}"#)).expect("stop json");
         assert_eq!(stop["ok"], true, "{stop}");
         assert_eq!(stop["data"]["running"], false);
+    }
+
+    #[test]
+    fn discovered_peer_is_usable_for_a_one_off_send() {
+        let fingerprint = [0xAB_u8; 32];
+        let id = bytes_hex(&device_id_from_fp(fingerprint));
+        let peers = vec![PeerView {
+            id: id.clone(),
+            name: "laptop".to_owned(),
+            platform: "windows".to_owned(),
+            address: Some("192.168.1.9:47200".to_owned()),
+            fingerprint: Some(hex_fingerprint(fingerprint)),
+            trusted: false,
+            online: true,
+            source: "udp".to_owned(),
+        }];
+
+        let (addr, resolved, peer_id, name) =
+            resolve_discovered_target(&peers, &id[..8]).expect("one-off target");
+        assert_eq!(addr.host, "192.168.1.9");
+        assert_eq!(addr.port, 47_200);
+        assert_eq!(resolved, fingerprint);
+        assert_eq!(peer_id, device_id_from_fp(fingerprint));
+        assert_eq!(name, "laptop");
+    }
+
+    #[test]
+    fn one_off_send_requires_an_online_peer_with_fingerprint() {
+        let fingerprint = [0xCD_u8; 32];
+        let id = bytes_hex(&device_id_from_fp(fingerprint));
+        let mut peer = PeerView {
+            id: id.clone(),
+            name: "phone".to_owned(),
+            platform: "android".to_owned(),
+            address: Some("192.168.1.8:47200".to_owned()),
+            fingerprint: Some(hex_fingerprint(fingerprint)),
+            trusted: false,
+            online: true,
+            source: "mdns".to_owned(),
+        };
+
+        peer.online = false;
+        assert!(resolve_discovered_target(&[peer.clone()], &id[..8]).is_err());
+
+        peer.online = true;
+        peer.fingerprint = None;
+        assert!(resolve_discovered_target(&[peer.clone()], &id[..8]).is_err());
+
+        peer.fingerprint = Some("00".repeat(32));
+        assert!(resolve_discovered_target(&[peer], &id[..8]).is_err());
     }
 }

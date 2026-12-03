@@ -70,6 +70,15 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.offer.peerName.isNotEmpty) ...[
+                Text(
+                  l10n.incomingFrom(widget.offer.peerName),
+                  style: text.labelMedium?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: SparkSpacing.xs),
+              ],
               Text(
                 widget.offer.name,
                 style: text.titleMedium,

@@ -145,6 +145,7 @@ class IncomingOffer {
   const IncomingOffer({
     required this.sessionId,
     required this.name,
+    required this.peerName,
     required this.bytes,
     required this.items,
     required this.scanning,
@@ -154,6 +155,7 @@ class IncomingOffer {
     return IncomingOffer(
       sessionId: json['session_id'] as String? ?? '',
       name: json['name'] as String? ?? 'Incoming transfer',
+      peerName: json['peer_name'] as String? ?? '',
       bytes: (json['bytes'] as num?)?.toInt() ?? 0,
       items: (json['items'] as num?)?.toInt() ?? 0,
       scanning: json['scanning'] as bool? ?? false,
@@ -162,6 +164,7 @@ class IncomingOffer {
 
   final String sessionId;
   final String name;
+  final String peerName;
   final int bytes;
   final int items;
   final bool scanning;

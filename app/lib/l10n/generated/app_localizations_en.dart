@@ -402,6 +402,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairQrHint => 'Or paste a sparkdrop:// pair link.';
 
   @override
+  String get pairScanQrAction => 'Scan QR code';
+
+  @override
+  String get pairPasteLink => 'Paste link';
+
+  @override
+  String get pairNearbyDevices => 'Nearby devices';
+
+  @override
+  String get pairNearbyHint =>
+      'Tap a device to fill its address, then enter its six-digit code.';
+
+  @override
+  String get pairScanTitle => 'Scan pairing QR';
+
+  @override
+  String get pairScanHint =>
+      'Point the camera at the QR code shown on the other device.';
+
+  @override
+  String get pairLinkMissing =>
+      'The clipboard does not contain a sparkdrop:// pair link.';
+
+  @override
+  String get pairQrInvalid => 'That is not a SparkDrop pairing QR code.';
+
+  @override
+  String get pairNeedTarget =>
+      'Enter an address or scan the other device\'s QR code.';
+
+  @override
+  String get pairPinInvalid => 'The PIN must have six digits.';
+
+  @override
+  String get pairCameraUnavailable =>
+      'Camera scanning is unavailable on this device. Paste the QR link instead.';
+
+  @override
+  String get oneOffSendHint =>
+      'Not paired yet — the receiver will be asked to accept.';
+
+  @override
   String pairSuccess(String name) {
     return 'Paired with $name';
   }
@@ -448,7 +490,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String offerFromBody(String peer, String name, int count, String size) {
+    return '$peer · $name · $count items · $size';
+  }
+
+  @override
   String get incomingTitle => 'Incoming transfer';
+
+  @override
+  String incomingFrom(String name) {
+    return 'From $name';
+  }
 
   @override
   String incomingItems(int count, String size) {

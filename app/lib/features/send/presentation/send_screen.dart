@@ -660,6 +660,28 @@ class _SummaryCard extends StatelessWidget {
               ),
             ),
           ),
+          if (device?.trusted == false) ...[
+            const SizedBox(height: SparkSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 14,
+                  color: palette.textTertiary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    l10n.oneOffSendHint,
+                    style: text.labelSmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: SparkSpacing.xl),
           Text(
             l10n.transferOptions,

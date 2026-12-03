@@ -400,6 +400,47 @@ class AppLocalizationsVi extends AppLocalizations {
   String get pairQrHint => 'Hoặc dán liên kết sparkdrop://.';
 
   @override
+  String get pairScanQrAction => 'Quét mã QR';
+
+  @override
+  String get pairPasteLink => 'Dán liên kết';
+
+  @override
+  String get pairNearbyDevices => 'Thiết bị gần đây';
+
+  @override
+  String get pairNearbyHint =>
+      'Chạm vào thiết bị để điền địa chỉ, sau đó nhập mã sáu số.';
+
+  @override
+  String get pairScanTitle => 'Quét QR ghép đôi';
+
+  @override
+  String get pairScanHint =>
+      'Hướng camera vào mã QR đang hiển thị trên thiết bị kia.';
+
+  @override
+  String get pairLinkMissing =>
+      'Bộ nhớ tạm không có liên kết ghép đôi sparkdrop://.';
+
+  @override
+  String get pairQrInvalid => 'Đây không phải mã QR ghép đôi của SparkDrop.';
+
+  @override
+  String get pairNeedTarget =>
+      'Nhập địa chỉ hoặc quét mã QR trên thiết bị kia.';
+
+  @override
+  String get pairPinInvalid => 'Mã PIN phải có sáu chữ số.';
+
+  @override
+  String get pairCameraUnavailable =>
+      'Thiết bị này không quét được camera. Hãy dán liên kết QR.';
+
+  @override
+  String get oneOffSendHint => 'Chưa ghép đôi — máy nhận sẽ hỏi chấp nhận.';
+
+  @override
   String pairSuccess(String name) {
     return 'Đã ghép đôi với $name';
   }
@@ -446,7 +487,17 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String offerFromBody(String peer, String name, int count, String size) {
+    return '$peer · $name · $count mục · $size';
+  }
+
+  @override
   String get incomingTitle => 'Có bản gửi đến';
+
+  @override
+  String incomingFrom(String name) {
+    return 'Từ $name';
+  }
 
   @override
   String incomingItems(int count, String size) {

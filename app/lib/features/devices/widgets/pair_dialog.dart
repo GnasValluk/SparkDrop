@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/features/devices/widgets/qr_scanner_page.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -15,18 +18,27 @@ enum PairMode { receive, send }
 /// device's PIN or QR link. The SAS confirmation appears as soon as the node
 /// reports it, and the dialog closes once trust is stored.
 class PairDeviceDialog extends ConsumerStatefulWidget {
-  const PairDeviceDialog({super.key, this.initialMode = PairMode.receive});
+  const PairDeviceDialog({
+    super.key,
+    this.initialMode = PairMode.receive,
+    this.initialAddress,
+  });
 
   final PairMode initialMode;
+  final String? initialAddress;
 
   static Future<bool> show(
     BuildContext context, {
     PairMode initialMode = PairMode.receive,
+    String? initialAddress,
   }) async {
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => PairDeviceDialog(initialMode: initialMode),
+      builder: (context) => PairDeviceDialog(
+        initialMode: initialMode,
+        initialAddress: initialAddress,
+      ),
     );
     return result ?? false;
   }
@@ -47,6 +59,9 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialAddress != null) {
+      _address.text = widget.initialAddress!;
+    }
     if (_mode == PairMode.receive) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _startReceive());
     }
@@ -76,15 +91,16 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   }
 
   Future<void> _startSend() async {
+    final l10n = AppLocalizations.of(context);
     final address = _address.text.trim();
     final pin = _pin.text.trim();
     final qr = _qr.text.trim();
     if (qr.isEmpty && address.isEmpty) {
-      setState(() => _localError = 'Enter an address or a QR link.');
+      setState(() => _localError = l10n.pairNeedTarget);
       return;
     }
     if (qr.isEmpty && !RegExp(r'^\d{6}$').hasMatch(pin)) {
-      setState(() => _localError = 'The PIN must have six digits.');
+      setState(() => _localError = l10n.pairPinInvalid);
       return;
     }
     setState(() {
@@ -112,12 +128,56 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
     if (mounted) Navigator.of(context).pop(result);
   }
 
+  bool get _cameraScanSupported {
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+  }
+
+  Future<void> _scanQr() async {
+    final l10n = AppLocalizations.of(context);
+    if (!_cameraScanSupported) {
+      setState(() => _localError = l10n.pairCameraUnavailable);
+      return;
+    }
+    try {
+      final value = await QrScannerPage.show(context);
+      if (value == null || !mounted) return;
+      _qr.text = value;
+      await _startSend();
+    } catch (error) {
+      if (mounted) setState(() => _localError = '$error');
+    }
+  }
+
+  Future<void> _pasteLink() async {
+    final l10n = AppLocalizations.of(context);
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (!text.startsWith('sparkdrop://pair')) {
+      setState(
+        () => _localError = text.isEmpty
+            ? l10n.pairLinkMissing
+            : l10n.pairQrInvalid,
+      );
+      return;
+    }
+    _qr.text = text;
+    await _startSend();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final pairing = ref.watch(
       nodeProvider.select((state) => state.snapshot.pairing),
     );
+    final nearby = ref
+        .watch(nodeProvider.select((state) => state.snapshot.peers))
+        .where((peer) => peer.online && peer.address != null)
+        .toList(growable: false);
 
     ref.listen(nodeProvider.select((state) => state.snapshot.pairing), (
       _,
@@ -155,7 +215,7 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
                   style: Theme.of(context).textTheme.bodySmall,
                 )
               else if (pairing == null && !_started)
-                _sendForm(l10n)
+                _sendForm(l10n, nearby)
               else if (pairing == null)
                 const Center(
                   child: Padding(
@@ -208,14 +268,74 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
     );
   }
 
-  Widget _sendForm(AppLocalizations l10n) {
+  Widget _sendForm(AppLocalizations l10n, List<PeerDevice> nearby) {
+    final text = Theme.of(context).textTheme;
+    final palette = SparkPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l10n.pairBody, style: Theme.of(context).textTheme.bodySmall),
+        Text(l10n.pairBody, style: text.bodySmall),
         const SizedBox(height: SparkSpacing.lg),
+        Row(
+          children: [
+            if (_cameraScanSupported) ...[
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _scanQr,
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                  label: Text(l10n.pairScanQrAction),
+                ),
+              ),
+              const SizedBox(width: SparkSpacing.sm),
+            ],
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _pasteLink,
+                icon: const Icon(Icons.content_paste_rounded, size: 18),
+                label: Text(l10n.pairPasteLink),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: SparkSpacing.lg),
+        if (nearby.isNotEmpty) ...[
+          Text(
+            l10n.pairNearbyDevices,
+            style: text.labelMedium?.copyWith(color: palette.textSecondary),
+          ),
+          const SizedBox(height: SparkSpacing.xs),
+          Text(
+            l10n.pairNearbyHint,
+            style: text.labelSmall?.copyWith(color: palette.textTertiary),
+          ),
+          const SizedBox(height: SparkSpacing.sm),
+          Wrap(
+            spacing: SparkSpacing.sm,
+            runSpacing: SparkSpacing.xs,
+            children: [
+              for (final peer in nearby)
+                ActionChip(
+                  avatar: Icon(peer.icon, size: 16),
+                  label: Text(peer.name),
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          setState(() {
+                            _address.text = peer.address ?? '';
+                            _qr.clear();
+                            _localError = null;
+                          });
+                        },
+                ),
+            ],
+          ),
+          const SizedBox(height: SparkSpacing.lg),
+        ],
         TextField(
           controller: _address,
+          onChanged: (_) {
+            if (_qr.text.isNotEmpty) _qr.clear();
+          },
           decoration: InputDecoration(
             labelText: l10n.pairAddress,
             hintText: '192.168.1.24:47200',
@@ -228,6 +348,9 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
           maxLength: 6,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
+          onChanged: (_) {
+            if (_qr.text.isNotEmpty) _qr.clear();
+          },
           style: SparkType.mono(size: 24, weight: 600),
           decoration: const InputDecoration(
             counterText: '',
@@ -245,7 +368,7 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
           ),
         ),
         const SizedBox(height: SparkSpacing.xs),
-        Text(l10n.pairQrHint, style: Theme.of(context).textTheme.labelSmall),
+        Text(l10n.pairQrHint, style: text.labelSmall),
       ],
     );
   }

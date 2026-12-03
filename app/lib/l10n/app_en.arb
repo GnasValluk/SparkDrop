@@ -150,6 +150,18 @@
   "pairEnterCode": "Enter their code",
   "pairReceiveHint": "Show this code on the other device, then confirm the same digits.",
   "pairQrHint": "Or paste a sparkdrop:// pair link.",
+  "pairScanQrAction": "Scan QR code",
+  "pairPasteLink": "Paste link",
+  "pairNearbyDevices": "Nearby devices",
+  "pairNearbyHint": "Tap a device to fill its address, then enter its six-digit code.",
+  "pairScanTitle": "Scan pairing QR",
+  "pairScanHint": "Point the camera at the QR code shown on the other device.",
+  "pairLinkMissing": "The clipboard does not contain a sparkdrop:// pair link.",
+  "pairQrInvalid": "That is not a SparkDrop pairing QR code.",
+  "pairNeedTarget": "Enter an address or scan the other device's QR code.",
+  "pairPinInvalid": "The PIN must have six digits.",
+  "pairCameraUnavailable": "Camera scanning is unavailable on this device. Paste the QR link instead.",
+  "oneOffSendHint": "Not paired yet — the receiver will be asked to accept.",
   "pairSuccess": "Paired with {name}",
   "@pairSuccess": {
     "placeholders": {
@@ -176,7 +188,22 @@
       "size": { "type": "String" }
     }
   },
+  "offerFromBody": "{peer} · {name} · {count} items · {size}",
+  "@offerFromBody": {
+    "placeholders": {
+      "peer": { "type": "String" },
+      "name": { "type": "String" },
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
   "incomingTitle": "Incoming transfer",
+  "incomingFrom": "From {name}",
+  "@incomingFrom": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "incomingItems": "{count} items · {size}",
   "@incomingItems": {
     "placeholders": {

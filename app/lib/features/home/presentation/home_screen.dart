@@ -236,11 +236,18 @@ class _OfferBanner extends ConsumerWidget {
                       const SizedBox(width: SparkSpacing.md),
                       Expanded(
                         child: Text(
-                          l10n.offerBody(
-                            offer.name,
-                            offer.items,
-                            formatBytes(offer.bytes),
-                          ),
+                          offer.peerName.isEmpty
+                              ? l10n.offerBody(
+                                  offer.name,
+                                  offer.items,
+                                  formatBytes(offer.bytes),
+                                )
+                              : l10n.offerFromBody(
+                                  offer.peerName,
+                                  offer.name,
+                                  offer.items,
+                                  formatBytes(offer.bytes),
+                                ),
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ),

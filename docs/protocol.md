@@ -245,7 +245,8 @@ u64    estimated_bytes   // 0 nếu chưa biết
 u64    estimated_items   // 0 nếu chưa biết
 ```
 
-Người nhận hiển thị hộp thoại ngay khi nhận OFFER. Các con số chỉ là ước lượng;
+Người nhận hiển thị hộp thoại ngay khi nhận OFFER, kể cả khi chưa ghép đôi với
+bên gửi. Các con số chỉ là ước lượng;
 danh sách thật đến sau trong manifest và người nhận áp giới hạn tăng dần.
 
 `session_id` do bên gửi sinh ngẫu nhiên cho phiên mới và giữ nguyên khi resume.

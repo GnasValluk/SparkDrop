@@ -848,6 +848,78 @@ abstract class AppLocalizations {
   /// **'Or paste a sparkdrop:// pair link.'**
   String get pairQrHint;
 
+  /// No description provided for @pairScanQrAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR code'**
+  String get pairScanQrAction;
+
+  /// No description provided for @pairPasteLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste link'**
+  String get pairPasteLink;
+
+  /// No description provided for @pairNearbyDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby devices'**
+  String get pairNearbyDevices;
+
+  /// No description provided for @pairNearbyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a device to fill its address, then enter its six-digit code.'**
+  String get pairNearbyHint;
+
+  /// No description provided for @pairScanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan pairing QR'**
+  String get pairScanTitle;
+
+  /// No description provided for @pairScanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at the QR code shown on the other device.'**
+  String get pairScanHint;
+
+  /// No description provided for @pairLinkMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The clipboard does not contain a sparkdrop:// pair link.'**
+  String get pairLinkMissing;
+
+  /// No description provided for @pairQrInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a SparkDrop pairing QR code.'**
+  String get pairQrInvalid;
+
+  /// No description provided for @pairNeedTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an address or scan the other device\'s QR code.'**
+  String get pairNeedTarget;
+
+  /// No description provided for @pairPinInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The PIN must have six digits.'**
+  String get pairPinInvalid;
+
+  /// No description provided for @pairCameraUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera scanning is unavailable on this device. Paste the QR link instead.'**
+  String get pairCameraUnavailable;
+
+  /// No description provided for @oneOffSendHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not paired yet — the receiver will be asked to accept.'**
+  String get oneOffSendHint;
+
   /// No description provided for @pairSuccess.
   ///
   /// In en, this message translates to:
@@ -932,11 +1004,23 @@ abstract class AppLocalizations {
   /// **'{name} · {count} items · {size}'**
   String offerBody(String name, int count, String size);
 
+  /// No description provided for @offerFromBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{peer} · {name} · {count} items · {size}'**
+  String offerFromBody(String peer, String name, int count, String size);
+
   /// No description provided for @incomingTitle.
   ///
   /// In en, this message translates to:
   /// **'Incoming transfer'**
   String get incomingTitle;
+
+  /// No description provided for @incomingFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From {name}'**
+  String incomingFrom(String name);
 
   /// No description provided for @incomingItems.
   ///

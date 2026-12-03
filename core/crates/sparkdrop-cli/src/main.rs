@@ -332,9 +332,9 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
     println!("waiting for one sender... (Ctrl+C to stop)");
 
     let confirm: ConfirmFn = if auto_yes {
-        Box::new(|_| true)
+        Box::new(|_, _| true)
     } else {
-        Box::new(|offer| {
+        Box::new(|offer, _| {
             println!();
             println!("incoming: {}", offer.session_name);
             if offer.scanning {

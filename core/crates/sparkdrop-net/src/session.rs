@@ -104,8 +104,9 @@ const SCAN_PAGE: usize = 256;
 /// knowing anything about the UI.
 pub type Progress = Arc<AtomicU64>;
 
-/// Callback invoked with the offer before a transfer is accepted.
-pub type ConfirmFn = Box<dyn Fn(&Offer) -> bool + Send + Sync>;
+/// Callback invoked with the offer and the sender certificate fingerprint
+/// before a transfer is accepted.
+pub type ConfirmFn = Box<dyn Fn(&Offer, [u8; 32]) -> bool + Send + Sync>;
 
 /// Lifecycle of one manifest file as reported to the UI (`file_event`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,7 +339,7 @@ impl ReceiveOptions {
             conflict: ConflictPolicy::Rename,
             max_bytes: DEFAULT_MAX_BYTES,
             max_items: DEFAULT_MAX_ITEMS,
-            confirm: Box::new(|_| true),
+            confirm: Box::new(|_, _| true),
             progress: None,
             on_file: None,
             limiter: None,
@@ -2388,7 +2389,7 @@ pub async fn receive_once(
                         reject_and_drain(&mut control, code, &message).await?;
                         return Err(NetError::Rejected { code, message });
                     }
-                    if !(options.confirm)(&offer) {
+                    if !(options.confirm)(&offer, peer_fingerprint) {
                         let message = "receiver declined the offer".to_owned();
                         reject_and_drain(&mut control, ErrorCode::REJECTED, &message).await?;
                         return Err(NetError::Rejected {

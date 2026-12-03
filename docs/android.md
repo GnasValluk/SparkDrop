@@ -43,6 +43,7 @@ Nếu `cargo ndk` báo thiếu NDK, đặt `ANDROID_NDK_HOME` trỏ tới
 |---|---|
 | `MainActivity.kt` | Kênh `sparkdrop/platform`: đường dẫn ứng dụng, multicast lock, SAF picker, mở file, điều khiển foreground service |
 | `TransferService.kt` | Foreground service `dataSync` giữ tiến trình sống khi tắt màn hình; notification tiến trình |
+| `mobile_scanner` | Quét QR ghép đôi bằng camera; cần quyền `CAMERA`, khai báo camera là không bắt buộc |
 | `jniLibs/libsparkdrop_bridge.so` | Cầu nối FRB do Gradle build |
 | Rust `sparkdrop-node` | Runtime, discovery, pairing, truyền file (không đổi so với desktop) |
 
