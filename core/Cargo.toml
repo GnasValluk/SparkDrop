@@ -55,6 +55,8 @@ rcgen = { version = "0.13", default-features = false, features = [
     "ring",
 ] }
 tempfile = "3"
+proptest = "1"
+sysinfo = "0.33"
 fs4 = "1"
 filetime = "0.2"
 rusqlite = { version = "0.37", features = ["bundled"] }

@@ -29,6 +29,8 @@ tokio-rustls.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["full"] }
+proptest.workspace = true
+sysinfo.workspace = true
 
 [lints]
 workspace = true
