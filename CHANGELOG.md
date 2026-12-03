@@ -96,6 +96,8 @@
 - M9: fuzz target `frame`, `control`, `batch`, `discovery`, `pairing` cho
   `cargo-fuzz` + workflow Linux hằng tuần.
 - M9: `docs/security-review.md` đối chiếu mục 8 của kế hoạch.
+- M9: giới hạn tần suất kết nối điều khiển theo địa chỉ IP (`ConnectionLimiter`:
+  burst 8, sau đó 1 kết nối/2 s, tối đa 256 địa chỉ được theo dõi).
 - Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
   cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
   tên, sai fingerprint, vượt hạn mức.
@@ -116,6 +118,7 @@
   link hoặc tham số dòng lệnh bị sửa); giờ trả `InvalidFingerprint`.
 - Nhận file: TLS handshake và frame `HELLO` đầu tiên có timeout 10 s, kết nối
   treo không còn chặn các thiết bị khác.
+- Nhận file: chờ `OFFER` quá 30 s thì ngắt kết nối và quay lại vòng `accept`.
 - Identity rỗng (ghi lần đầu bị gián đoạn, ví dụ tiến trình bị hệ điều hành
   dừng) được tạo lại thay vì chặn khởi động; file hỏng khác vẫn bị từ chối để
   không âm thầm đổi fingerprint.

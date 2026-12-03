@@ -92,6 +92,16 @@ nhỏ hơn `BATCH_THRESHOLD` với `chunk_size == 0`.
 - Handshake TLS và frame `HELLO` đầu tiên trên kênh điều khiển có timeout 10 s;
   quá hạn thì đóng kết nối và quay lại vòng `accept` thay vì làm hỏng phiên
   đang chờ (`session.rs`, hằng `DATA_HELLO_TIMEOUT`).
+- Sau `HELLO`, mỗi lần chờ thông điệp kế tiếp (thường là `OFFER`) có timeout
+  30 s (`OFFER_WAIT_TIMEOUT`). Peer qua TLS rồi im lặng bị ngắt, không giữ chỗ
+  của thiết bị khác. Thời gian phục vụ `PROBE` không bị tính vào timeout này.
+- `ConnectionLimiter`: token bucket theo địa chỉ IP, burst 8 kết nối điều khiển
+  và sau đó 1 kết nối mỗi 2 s (`CONNECT_BURST`, `CONNECT_INTERVAL`). Vượt hạn
+  mức thì đóng socket trước khi bắt tay TLS. Node tạo một limiter cho cả tiến
+  trình vì `receive_once` trả về sau mỗi phiên.
+- Vòng `accept` chỉ xử lý một kết nối điều khiển tại một thời điểm, nên không
+  cần semaphore cho số kết nối đồng thời; bảng theo dõi bị giới hạn 256 địa chỉ
+  và loại địa chỉ ít dùng gần nhất khi đầy.
 - Kênh dữ liệu: TLS handshake + `DATA_HELLO` cũng 10 s.
 - Chờ ACK: 60 s. Cửa sổ reconnect: 5 phút, backoff tối đa 30 s.
 - Ghép đôi: 300 s (`PAIR_TIMEOUT`).
@@ -143,12 +153,17 @@ bằng kiểm tra `is_ascii()` trước khi cắt, thêm test hồi quy
 
 | # | Rủi ro | Mức | Khuyến nghị |
 |---|---|---|---|
-| R1 | Không giới hạn số kết nối đồng thời hoặc tốc độ handshake theo IP; kẻ tấn công trong LAN có thể mở nhiều kết nối | Trung bình | Thêm semaphore + rate limit theo IP ở vòng `accept` của node |
-| R2 | Sau khi qua TLS, peer giữ kết nối mà không gửi `OFFER` sẽ chiếm slot phiên đang chờ | Trung bình | Timeout cho bước chờ `OFFER` (ví dụ 30 s, trừ khi đang probe) |
 | R3 | Khóa riêng lưu trong file, chưa dùng DPAPI/Keychain/Keystore | Trung bình | M10: bọc identity bằng keystore nền tảng |
 | R4 | Announcement không có chữ ký; ai trong LAN cũng phát được tên/port giả | Thấp (đã có fingerprint + SAS) | Ký announcement bằng khóa thiết bị nếu cần chống spam hiển thị |
 | R5 | Chưa có test mạng xấu bằng `netem` (chỉ loopback) | Trung bình | Chạy B6 với `tc netem` trên Linux trước beta |
 | R6 | Soak 24 giờ mới chạy rút gọn 20 s trên Windows | Trung bình | Chạy đủ 24 giờ trên máy build trước phát hành |
+| R7 | Rate limit chỉ áp dụng cho node nhận (`receive_loop`); CLI `receive` một lần và `pair --listen` không dùng limiter | Thấp | Chấp nhận: CLI là công cụ dev, ghép đôi đã có `PAIR_TIMEOUT` 300 s |
+
+Đã xử lý trong đợt này:
+
+- **R1** – thêm `ConnectionLimiter` theo IP (burst 8, sau đó 1/2 s) và giới hạn
+  256 địa chỉ; số kết nối đồng thời vốn đã là 1 do vòng `accept` tuần tự.
+- **R2** – timeout 30 s cho bước chờ `OFFER` sau `HELLO`.
 
 ## 5. Checklist trước phát hành
 
@@ -156,10 +171,10 @@ bằng kiểm tra `is_ascii()` trước khi cắt, thêm test hồi quy
 - [x] `validate_rel_path` + `safe_join` + chặn symlink
 - [x] Hạn mức frame/batch/manifest/packet
 - [x] Timeout handshake và ACK
+- [x] Rate limit kết nối điều khiển theo IP (R1)
+- [x] Timeout bước chờ `OFFER` (R2)
 - [x] Fuzz target + workflow Linux
 - [x] Property test chạy trên Windows
-- [ ] Rate limit theo IP (R1)
-- [ ] Timeout bước chờ `OFFER` (R2)
 - [ ] Keystore hệ điều hành cho khóa riêng (R3)
 - [ ] Soak 24 giờ đầy đủ (R6)
 - [ ] `netem`: mất gói 1–5 %, trễ cao (R5)

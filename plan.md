@@ -629,8 +629,8 @@ Kết quả ghi vào `docs/benchmarks.md` sau mỗi mốc để thấy xu hướ
 > **Trạng thái M9 (2026-12-03):** đã có fuzz target (`core/fuzz`), property test
 > chạy trên Windows, soak harness, timeout handshake và `docs/security-review.md`;
 > số đo loopback nằm trong `docs/benchmarks.md`. Còn thiếu: KPI LAN thật (chưa có
-> hai máy), B3 3.000 file/s (hiện 2.400), soak 24 giờ đầy đủ, `netem`, rate limit
-> theo IP và keystore hệ điều hành (mục 4 của báo cáo bảo mật).
+> hai máy), B3 3.000 file/s (hiện 2.400), soak 24 giờ đầy đủ, `netem`, keystore
+> hệ điều hành (mục 4 của báo cáo bảo mật).
 
 ### M10 – Đóng gói và phát hành beta (2 tuần)
 

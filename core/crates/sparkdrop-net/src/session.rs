@@ -14,6 +14,7 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     fmt,
+    net::IpAddr,
     path::{Component, Path, PathBuf},
     sync::{
         Arc, Mutex, RwLock,
@@ -86,6 +87,14 @@ const ADAPT_INTERVAL: Duration = Duration::from_secs(2);
 const MANIFEST_WAIT: Duration = Duration::from_secs(60);
 /// Keep this much space free on the destination volume after an offer.
 const FREE_SPACE_RESERVE: u64 = 64 * 1024 * 1024;
+/// How long a peer may wait between HELLO and OFFER before it is dropped.
+const OFFER_WAIT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Default number of control connections one address may open back to back.
+pub const CONNECT_BURST: u32 = 8;
+/// After the burst, one new control connection per address every this often.
+pub const CONNECT_INTERVAL: Duration = Duration::from_secs(2);
+/// Addresses tracked before idle buckets are pruned.
+const LIMITER_SLOTS: usize = 256;
 /// Bound the sender's work queue so a huge scan cannot outrun the workers.
 const WORK_QUEUE_LIMIT: usize = 4096;
 /// Entries produced by one scan page.
@@ -210,6 +219,78 @@ impl SendOptions {
     }
 }
 
+#[derive(Debug)]
+struct Bucket {
+    tokens: f64,
+    updated: Instant,
+}
+
+/// Per-address token bucket for inbound control connections.
+///
+/// [`receive_once`] handles one session at a time, so concurrency is already
+/// bounded by design. This stops a single address from retrying faster than
+/// [`CONNECT_INTERVAL`] after [`CONNECT_BURST`] quick attempts. Callers must
+/// share one limiter across calls because `receive_once` returns when its
+/// session ends.
+#[derive(Debug)]
+pub struct ConnectionLimiter {
+    buckets: Mutex<HashMap<IpAddr, Bucket>>,
+}
+
+impl Default for ConnectionLimiter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ConnectionLimiter {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            buckets: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Record one connection attempt from `addr`. `false` means "drop it".
+    #[must_use]
+    pub fn admit(&self, addr: IpAddr) -> bool {
+        self.admit_at(addr, Instant::now())
+    }
+
+    fn admit_at(&self, addr: IpAddr, now: Instant) -> bool {
+        let burst = f64::from(CONNECT_BURST);
+        let mut buckets = self
+            .buckets
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if buckets.len() >= LIMITER_SLOTS {
+            // Keep memory bounded under address rotation by evicting the
+            // least recently seen address.
+            if let Some(oldest) = buckets
+                .iter()
+                .min_by_key(|(_, bucket)| bucket.updated)
+                .map(|(addr, _)| *addr)
+            {
+                buckets.remove(&oldest);
+            }
+        }
+        let refill = 1.0 / CONNECT_INTERVAL.as_secs_f64();
+        let bucket = buckets.entry(addr).or_insert(Bucket {
+            tokens: burst,
+            updated: now,
+        });
+        let elapsed = now.saturating_duration_since(bucket.updated).as_secs_f64();
+        bucket.tokens = (bucket.tokens + elapsed * refill).min(burst);
+        bucket.updated = now;
+        if bucket.tokens >= 1.0 {
+            bucket.tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 /// Options for [`receive_once`].
 pub struct ReceiveOptions {
     pub device_name: String,
@@ -226,6 +307,9 @@ pub struct ReceiveOptions {
     pub progress: Option<Progress>,
     /// Per-file status updates for the UI.
     pub on_file: Option<FileCallback>,
+    /// Shared per-address limiter for inbound control connections. `None`
+    /// accepts every connection; the node shares one limiter across sessions.
+    pub limiter: Option<Arc<ConnectionLimiter>>,
 }
 
 impl fmt::Debug for ReceiveOptions {
@@ -239,6 +323,7 @@ impl fmt::Debug for ReceiveOptions {
             .field("max_items", &self.max_items)
             .field("has_progress", &self.progress.is_some())
             .field("has_file_events", &self.on_file.is_some())
+            .field("has_limiter", &self.limiter.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -256,6 +341,7 @@ impl ReceiveOptions {
             confirm: Box::new(|_| true),
             progress: None,
             on_file: None,
+            limiter: None,
         }
     }
 }
@@ -2202,8 +2288,15 @@ pub async fn receive_once(
 
     let mut active: Option<(SessionId, Arc<ReceiveState>)> = None;
     'accept: loop {
-        let (tcp, _peer_addr) = listener.accept().await.map_err(NetError::Io)?;
+        let (tcp, peer_addr) = listener.accept().await.map_err(NetError::Io)?;
         tcp.set_nodelay(true).map_err(NetError::Io)?;
+        if let Some(limiter) = &options.limiter {
+            if !limiter.admit(peer_addr.ip()) {
+                // Drop the socket without a TLS handshake; the peer can retry
+                // after the bucket refills.
+                continue 'accept;
+            }
+        }
 
         let config = identity.server_config(options.expected_fingerprint)?;
         let acceptor = TlsAcceptor::from(config);
@@ -2237,7 +2330,13 @@ pub async fn receive_once(
         }
 
         let offer = loop {
-            match read_control(&mut control).await? {
+            let message = match timeout(OFFER_WAIT_TIMEOUT, read_control(&mut control)).await {
+                Ok(message) => message?,
+                // A peer that authenticates and then stalls must not hold the
+                // receive slot for everyone else.
+                Err(_) => continue 'accept,
+            };
+            match message {
                 ControlMessage::Offer(offer) => break offer,
                 ControlMessage::Probe { nonce, bytes } => {
                     serve_probe(&mut control, bytes).await?;
@@ -4274,4 +4373,63 @@ fn write_all_at(file: &std::fs::File, data: &[u8], offset: u64) -> std::io::Resu
     let mut file = file;
     file.seek(SeekFrom::Start(offset))?;
     file.write_all(data)
+}
+
+#[cfg(test)]
+mod inbound_limiter_tests {
+    use super::*;
+    use std::net::Ipv4Addr;
+
+    fn addr(last: u8) -> IpAddr {
+        IpAddr::V4(Ipv4Addr::new(192, 168, 1, last))
+    }
+
+    #[test]
+    fn burst_then_refill() {
+        let limiter = ConnectionLimiter::new();
+        let start = Instant::now();
+        let peer = addr(20);
+        for index in 0..CONNECT_BURST {
+            assert!(
+                limiter.admit_at(peer, start + Duration::from_millis(u64::from(index))),
+                "attempt {index} should fit in the burst"
+            );
+        }
+        assert!(!limiter.admit_at(peer, start + Duration::from_millis(100)));
+        assert!(limiter.admit_at(peer, start + CONNECT_INTERVAL + Duration::from_millis(200)));
+    }
+
+    #[test]
+    fn addresses_do_not_share_buckets() {
+        let limiter = ConnectionLimiter::new();
+        let start = Instant::now();
+        for _ in 0..CONNECT_BURST {
+            assert!(limiter.admit_at(addr(21), start));
+        }
+        assert!(!limiter.admit_at(addr(21), start));
+        assert!(limiter.admit_at(addr(22), start));
+    }
+
+    #[test]
+    fn address_table_stays_bounded() {
+        let limiter = ConnectionLimiter::new();
+        let start = Instant::now();
+        for index in 0..=LIMITER_SLOTS {
+            assert!(limiter.admit_at(
+                IpAddr::V4(Ipv4Addr::new(
+                    10,
+                    0,
+                    (index / 256) as u8,
+                    (index % 256) as u8
+                )),
+                start,
+            ));
+        }
+        let tracked = limiter
+            .buckets
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len();
+        assert!(tracked <= LIMITER_SLOTS, "tracked {tracked} addresses");
+    }
 }

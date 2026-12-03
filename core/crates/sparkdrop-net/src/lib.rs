@@ -32,9 +32,10 @@ pub use pairing::{
 };
 pub use probe::{DEFAULT_PROBE_BYTES, MAX_PROBE_BYTES, ProbeReport, probe_throughput};
 pub use session::{
-    ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, FLAG_LAST, FileCallback, FileEvent,
-    FileStatus, MAX_STREAMS_DESKTOP, MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport,
-    SendOptions, SendReport, SessionCommand, parse_peer, receive_once, send_file, send_path,
+    CONNECT_BURST, CONNECT_INTERVAL, ConfirmFn, ConnectionLimiter, DEFAULT_MAX_BYTES,
+    DEFAULT_MAX_ITEMS, FLAG_LAST, FileCallback, FileEvent, FileStatus, MAX_STREAMS_DESKTOP,
+    MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport,
+    SessionCommand, parse_peer, receive_once, send_file, send_path,
 };
 pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerprint};
 

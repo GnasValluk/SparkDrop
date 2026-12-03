@@ -23,12 +23,13 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sparkdrop_net::{
-    Announcement, ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_PORT, DEFAULT_PROBE_BYTES, DiscoveredPeer,
-    DiscoverySession, DiscoverySource, Identity, MAX_PROBE_BYTES, NetError, PairClientOptions,
-    PairServerOptions, PairTrust, PairingTicket, PeerAddr, Progress, ReceiveOptions, SendOptions,
-    SessionCommand, TrustLookup, format_sas, hex_fingerprint, hex_session, local_addresses,
-    pair_connect_timeout, pair_listen_timeout, parse_fingerprint, parse_session, probe_throughput,
-    random_pairing_secret, random_session, receive_once, send_path,
+    Announcement, ConfirmFn, ConnectionLimiter, DEFAULT_MAX_BYTES, DEFAULT_PORT,
+    DEFAULT_PROBE_BYTES, DiscoveredPeer, DiscoverySession, DiscoverySource, Identity,
+    MAX_PROBE_BYTES, NetError, PairClientOptions, PairServerOptions, PairTrust, PairingTicket,
+    PeerAddr, Progress, ReceiveOptions, SendOptions, SessionCommand, TrustLookup, format_sas,
+    hex_fingerprint, hex_session, local_addresses, pair_connect_timeout, pair_listen_timeout,
+    parse_fingerprint, parse_session, probe_throughput, random_pairing_secret, random_session,
+    receive_once, send_path,
 };
 use sparkdrop_net::{FileEvent, FileStatus};
 use sparkdrop_proto::{ConflictPolicy, ErrorCode, Offer, PROTOCOL_VERSION, Platform};
@@ -1471,6 +1472,9 @@ fn source_str(source: DiscoverySource) -> String {
 }
 
 async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
+    // One limiter for the process: `receive_once` returns after every session,
+    // so a per-call limiter would reset and never throttle anyone.
+    let limiter = Arc::new(ConnectionLimiter::new());
     while shared.running.load(Ordering::Relaxed) {
         let (settings, identity) = {
             let settings = shared.settings.lock().expect("settings").clone();
@@ -1509,6 +1513,7 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
         options.conflict = settings.conflict;
         options.max_bytes = settings.max_bytes;
         options.progress = Some(progress);
+        options.limiter = Some(Arc::clone(&limiter));
         options.on_file = Some({
             let shared = Arc::clone(&shared);
             let slot = Arc::clone(&current_session);
