@@ -61,9 +61,18 @@ impl Identity {
     }
 
     /// Load an identity from `path`, creating and persisting one on first run.
+    ///
+    /// A zero-length file is treated as an interrupted first-run write and is
+    /// replaced. Any other corrupt file is rejected so a damaged or replaced
+    /// identity is never silently trusted.
     pub fn load_or_create(path: &Path) -> Result<Self, NetError> {
         if path.exists() {
             let bytes = fs::read(path).map_err(NetError::Io)?;
+            if bytes.is_empty() {
+                let identity = Self::generate()?;
+                identity.save(path)?;
+                return Ok(identity);
+            }
             return Self::from_bytes(&bytes);
         }
         let identity = Self::generate()?;
@@ -420,6 +429,17 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp");
         let path = dir.path().join("identity.bin");
         let identity = Identity::load_or_create(&path).expect("create");
+        let loaded = Identity::load_or_create(&path).expect("load");
+        assert_eq!(identity.fingerprint(), loaded.fingerprint());
+    }
+
+    #[test]
+    fn empty_identity_is_recreated() {
+        let dir = tempfile::tempdir().expect("temp");
+        let path = dir.path().join("identity.bin");
+        fs::write(&path, b"").expect("empty");
+        let identity = Identity::load_or_create(&path).expect("recreate");
+        assert!(!identity.fingerprint().iter().all(|byte| *byte == 0));
         let loaded = Identity::load_or_create(&path).expect("load");
         assert_eq!(identity.fingerprint(), loaded.fingerprint());
     }
