@@ -23,8 +23,8 @@
   tuần tự, hỗ trợ file, thư mục rỗng và giới hạn 5.000.000 mục/phiên.
 - M3: batch file nhỏ hơn 256 KiB (tối đa 4 MiB hoặc 4.096 file/batch) với
   codec phòng thủ `encode_batch`/`decode_batch`.
-- M3: ghi batch song song trong một tác vụ blocking, ghi trực tiếp vào đích và
-  gộp `FILES_DONE` để tránh một frame control/fsync cho mỗi file nhỏ.
+- M3: ghi batch qua pool 8 luồng cố định, ghi trực tiếp vào đích và gộp
+  `FILES_DONE` để tránh một frame control/fsync cho mỗi file nhỏ.
 - M3: truyền cả cây thư mục, tạo thư mục đích, khôi phục `mtime` file/thư mục,
   kiểm tra dung lượng trống và `max_items` trước khi nhận.
 - M3: chính sách trùng tên `rename` (mặc định), `overwrite`, `skip`,
@@ -111,6 +111,19 @@
 - Tài liệu: UI/UX plan, brand, protocol draft, architecture, benchmarks.
 - CI: Rust (fmt/clippy/test trên 3 HĐH), Flutter (analyze/test/build Windows).
 - Script thiết lập môi trường Windows/macOS.
+
+### Changed
+
+- Ghi file nhỏ: batch đi qua pool 8 luồng cố định thay vì mỗi kết nối dữ liệu
+  tự mở 8 luồng riêng (trước đây 8 batch đồng thời = 64 luồng trên cùng thư
+  mục). Thư mục cha được tạo một lần cho mỗi batch; journal ghi cả batch trong
+  một lần lấy khóa.
+- `TransferView` chỉ giữ 256 mục file gần nhất. Trước đây mỗi file phải quét
+  tuyến tính danh sách (bậc hai với phiên nhiều file) và toàn bộ danh sách được
+  tuần tự hóa lại sau mỗi lần poll.
+- B3 (100.000 × 4 KB) đo được 940 file/s trên máy Windows hiện tại; trần tạo
+  file thô cùng máy là 1.210 file/s nên KPI 3.000 file/s phụ thuộc phần cứng/
+  cấu hình quét trực tuyến, không phải mã pipeline.
 
 ### Fixed
 

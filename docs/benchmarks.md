@@ -43,15 +43,42 @@
 | 2026-12-03 | release | 1 GiB một file, loopback, `--streams 4` (M9) | 244,3 MB/s, 4,39 s, RAM đỉnh 12,3 MiB | Digest phiên khớp |
 | 2026-12-03 | release | 1 GiB một file, loopback, `--streams 8` (M9) | 249,0 MB/s, 4,31 s, RAM đỉnh 12,3 MiB | Digest phiên khớp |
 | 2026-12-03 | release | Soak 20 s × 240 vòng × 16 MiB, loopback (M9) | 3,75 GiB, 201,0 MB/s, RSS đỉnh 15,3 MiB, tăng 5,4 MiB | Digest + kích thước khớp từng vòng |
+| 2026-12-03 | release | B3: 100.000 × 4 KB, một thư mục, loopback, `--streams 8` | 940 file/s, 106,4 s, 409,6 MB | Digest phiên + SHA-256 file đầu/cuối khớp |
+| 2026-12-03 | release | B3: 20.000 × 4 KB, một thư mục, loopback, `--streams 8` | 1.146 file/s, 17,5 s | Digest phiên khớp |
+| 2026-12-03 | release | B3: 20.000 × 4 KB chia 8 thư mục, loopback, `--streams 8` | 1.556 file/s, 12,9 s | Digest phiên khớp |
 
 > Số trên chỉ xác nhận pipeline TLS + đa luồng + chunk/batch + ghi đĩa hoạt
 > động; chưa dùng để tính KPI. Benchmark LAN thật sẽ chạy bằng bản release
 > giữa hai máy.
 >
-> Trên máy đo Windows này, riêng vòng lặp tạo + ghi + set mtime 20.000 file
-> 4 KB đạt ~2.550 file/s tuần tự và ~3.030 file/s với 8 luồng. Pipeline M3 đạt
-> ~2.400 file/s với 8 luồng, tức gần sát chi phí hệ thống tệp; KPI 3.000 file/s
-> của B3 cần thêm tối ưu ghi song song/ít syscall hơn.
+> **B3 trên máy đo này bị chặn bởi chi phí tạo file, không phải pipeline.**
+> Vòng lặp Rust chỉ `create + write 4 KB + set mtime` (cùng máy, cùng ổ NVMe,
+> Windows Defender bật) đạt:
+>
+> | Số file | Luồng | Thời gian | Tốc độ |
+> |---|---|---|---|
+> | 20.000, một thư mục | 8 | 14,8 s | 1.348 file/s |
+> | 20.000, một thư mục | 1 | 19,0 s | 1.054 file/s |
+> | 20.000, 8 thư mục | 8 | 7,8 s | 2.567 file/s |
+> | 100.000, một thư mục | 8 | 82,6 s | 1.210 file/s |
+>
+> Tạo file rỗng cũng chỉ 1.675 file/s (20.000 file, 8 luồng, một thư mục), nên
+> giới hạn nằm ở metadata/open của NTFS + quét trực tuyến, không phải ở dữ liệu
+> 4 KB. Pipeline đạt 78 % tốc độ vòng lặp thô khi ghi 100.000 file vào một thư
+> mục; KPI 3.000 file/s **không thể đạt** trên cấu hình này dù tối ưu thêm.
+> Con số 2.550/3.030 file/s ghi ở bản trước không tái lập được trên máy này và
+> đã được thay bằng bảng đo ở trên.
+>
+> Thay đổi kéo theo (2026-12-03):
+>
+> - Ghi batch qua pool 8 luồng cố định thay vì mỗi kết nối tự gom 8 luồng
+>   (trước đây 8 batch × 8 luồng = 64 luồng cùng một thư mục).
+> - Tạo thư mục cha một lần cho mỗi batch thay vì mỗi file.
+> - Journal ghi cả batch trong một lần lấy khóa (`Journal::record_many`).
+> - Node chỉ giữ 256 mục file gần nhất trong `TransferView`; trước đây mỗi file
+>   phải quét tuyến tính danh sách và Flutter nhận lại toàn bộ danh sách sau
+>   mỗi lần poll.
+
 
 ## KPI
 
@@ -61,7 +88,7 @@
 | 1 file lớn có mobile | ≥ 80% TCP thô | — (chưa có thiết bị thật) | — |
 | RAM đỉnh desktop | < 150 MB | 15,3 MiB cho tiến trình test core; chưa gồm UI Flutter | ⚠️ một phần |
 | RAM đỉnh mobile | < 100 MB | — | — |
-| 100k × 4 KB (SSD) | ≥ 3.000 file/s | 2.400 file/s (20k × 4 KB, 8 luồng) | ❌ |
+| 100k × 4 KB (SSD) | ≥ 3.000 file/s | 940 file/s (100k × 4 KB, một thư mục); trần tạo file thô 1.210 file/s | ❌ (giới hạn NTFS/AV) |
 | Resume | 0 byte thừa > 1 chunk/luồng | 0 byte thừa sau 3 lần cắt (loopback 6 MiB) | ✅ loopback |
 | Sai lệch dữ liệu | 0 | 0 (loopback M1–M9, gồm soak 240 vòng) | ✅ loopback |
 | Chọn file → byte đầu | < 2 s | — | — |
@@ -109,7 +136,7 @@ LAN thật. Vì vậy các ô KPI LAN ở trên vẫn để trống thay vì suy
 |---|---|---|---|---|---|---|
 | B1 | 1 file 10 GB | chưa chạy | — | — | — | — |
 | B2 | 1 file 100 GB | chưa chạy | — | — | — | — |
-| B3 | 100.000 × 4 KB | chưa chạy | — | — | — | — |
+| B3 | 100.000 × 4 KB | loopback, 8 luồng, một thư mục | 940 file/s (106,4 s, 409,6 MB) | — | — | — |
 | B4 | 10.000 × 1 MB | chưa chạy | — | — | — | — |
 | B5 | 20 GB / 50.000 file | chưa chạy | — | — | — | — |
 | B6 | Ngắt 3 lần + resume | loopback, 6 MiB, 3 lần cắt | 0,72 MB/s (gồm backoff), wire 1:1 | — | — | — |
@@ -129,6 +156,7 @@ LAN thật. Vì vậy các ô KPI LAN ở trên vẫn để trống thay vì suy
 
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
+| 2026-12-03 | M9 | B3 + pool ghi batch cố định 8 luồng; node giữ 256 file gần nhất | 100k × 4 KB một thư mục: 940 file/s (trần tạo file thô 1.210 file/s); 20k chia 8 thư mục: 1.556 file/s; digest + SHA-256 khớp |
 | 2026-12-03 | M9 | Fuzz/proptest parser, soak harness, timeout handshake, rà soát bảo mật | proptest 10 property × 512 case pass; phát hiện và sửa panic UTF-8 trong `parse_fingerprint`; soak 20 s tăng RSS 5,4 MiB, digest khớp |
 | 2026-12-01 | M4 | Journal resume + pause/cancel + reconnect | Loopback 6 MiB cắt 3 lần: 3 reconnect, 0 byte gửi lại, digest + nội dung khớp; 256 MiB kill + `--resume`: gửi lại 92,3 MB, SHA-256 khớp |
 | 2026-12-01 | M3 | Manifest theo trang + batch + thư mục | Loopback 20k × 4 KB: digest khớp, 2.400 file/s (release, 8 luồng) |

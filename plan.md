@@ -629,8 +629,10 @@ Kết quả ghi vào `docs/benchmarks.md` sau mỗi mốc để thấy xu hướ
 > **Trạng thái M9 (2026-12-03):** đã có fuzz target (`core/fuzz`), property test
 > chạy trên Windows, soak harness, timeout handshake và `docs/security-review.md`;
 > số đo loopback nằm trong `docs/benchmarks.md`. Còn thiếu: KPI LAN thật (chưa có
-> hai máy), B3 3.000 file/s (hiện 2.400), soak 24 giờ đầy đủ, `netem`, keystore
-> hệ điều hành (mục 4 của báo cáo bảo mật).
+> hai máy), soak 24 giờ đầy đủ, `netem`, keystore hệ điều hành (mục 4 của báo cáo
+> bảo mật). B3 đã đo đủ 100.000 × 4 KB: 940 file/s, thấp hơn KPI 3.000; trần tạo
+> file thô cùng máy chỉ 1.210 file/s (NTFS + Defender), nên KPI cần máy/ổ khác
+> hoặc tắt quét trực tuyến khi đo, không phải tối ưu thêm trong mã.
 
 ### M10 – Đóng gói và phát hành beta (2 tuần)
 
