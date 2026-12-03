@@ -3,12 +3,13 @@
 
 use std::{
     path::Path,
+    sync::{Arc, Mutex},
     time::{Duration, SystemTime},
 };
 
 use meshgate_net::{
-    Identity, PeerAddr, ReceiveOptions, SendOptions, SessionCommand, receive_once, send_file,
-    send_path,
+    FileStatus, Identity, PeerAddr, ReceiveOptions, SendOptions, SessionCommand, probe_throughput,
+    receive_once, send_file, send_path,
 };
 use meshgate_proto::ConflictPolicy;
 use tokio::{net::TcpListener, sync::mpsc};
@@ -57,7 +58,7 @@ async fn transfers_one_file_over_mutual_tls() {
         async move {
             let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
             options.expected_fingerprint = Some(sender_fp);
-            receive_once(listener, &receiver, options).await
+            receive_once(&listener, &receiver, options).await
         }
     });
 
@@ -110,7 +111,7 @@ async fn transfers_a_medium_file_with_bounded_chunks() {
         let out_dir = out_dir.clone();
         async move {
             receive_once(
-                listener,
+                &listener,
                 &receiver,
                 ReceiveOptions::auto_accept("receiver", out_dir),
             )
@@ -153,7 +154,7 @@ async fn transfers_an_empty_file() {
         let out_dir = out_dir.clone();
         async move {
             receive_once(
-                listener,
+                &listener,
                 &receiver,
                 ReceiveOptions::auto_accept("receiver", out_dir),
             )
@@ -206,7 +207,7 @@ async fn transfers_a_directory_tree_with_mtime() {
         let out_dir = out_dir.clone();
         async move {
             receive_once(
-                listener,
+                &listener,
                 &receiver,
                 ReceiveOptions::auto_accept("receiver", out_dir),
             )
@@ -271,7 +272,7 @@ async fn pages_a_manifest_with_many_files() {
         let out_dir = out_dir.clone();
         async move {
             receive_once(
-                listener,
+                &listener,
                 &receiver,
                 ReceiveOptions::auto_accept("receiver", out_dir),
             )
@@ -322,7 +323,7 @@ async fn run_conflict_case(conflict: ConflictPolicy) -> (u64, u64, Vec<u8>, Opti
         async move {
             let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
             options.conflict = conflict;
-            receive_once(listener, &receiver, options).await
+            receive_once(&listener, &receiver, options).await
         }
     });
 
@@ -384,7 +385,7 @@ async fn rejects_manifests_above_the_item_limit() {
         async move {
             let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
             options.max_items = 5;
-            receive_once(listener, &receiver, options).await
+            receive_once(&listener, &receiver, options).await
         }
     });
 
@@ -414,7 +415,7 @@ async fn rejects_a_wrong_server_fingerprint() {
         let out_dir = dir.path().join("received");
         async move {
             receive_once(
-                listener,
+                &listener,
                 &receiver,
                 ReceiveOptions::auto_accept("receiver", out_dir),
             )
@@ -450,7 +451,7 @@ async fn rejects_offers_above_the_size_limit() {
         async move {
             let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
             options.max_bytes = 1024;
-            receive_once(listener, &receiver, options).await
+            receive_once(&listener, &receiver, options).await
         }
     });
 
@@ -484,7 +485,7 @@ async fn resumes_after_a_data_connection_drop() {
         async move {
             let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
             options.expected_fingerprint = Some(sender_fp);
-            receive_once(listener, &receiver, options).await
+            receive_once(&listener, &receiver, options).await
         }
     });
 
@@ -546,7 +547,7 @@ async fn survives_three_data_connection_drops() {
         async move {
             let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
             options.expected_fingerprint = Some(sender_fp);
-            receive_once(listener, &receiver, options).await
+            receive_once(&listener, &receiver, options).await
         }
     });
 
@@ -622,7 +623,7 @@ async fn pauses_and_resumes_the_data_path() {
         async move {
             let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
             options.expected_fingerprint = Some(sender_fp);
-            receive_once(listener, &receiver, options).await
+            receive_once(&listener, &receiver, options).await
         }
     });
 
@@ -673,7 +674,7 @@ async fn cancelling_a_session_fails_both_sides() {
     let dir = tempfile::tempdir().expect("temp dir");
     let source = dir.path().join("cancelled.bin");
     let out_dir = dir.path().join("received");
-    let data = payload(4 * 1024 * 1024 + 11);
+    let data = payload(24 * 1024 * 1024 + 11);
     std::fs::write(&source, &data).expect("write source");
 
     let sender = Identity::generate().expect("sender identity");
@@ -684,7 +685,7 @@ async fn cancelling_a_session_fails_both_sides() {
         let out_dir = out_dir.clone();
         async move {
             receive_once(
-                listener,
+                &listener,
                 &receiver,
                 ReceiveOptions::auto_accept("receiver", out_dir),
             )
@@ -717,4 +718,107 @@ async fn cancelling_a_session_fails_both_sides() {
         })
     ));
     assert!(server.await.expect("join").is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn probes_throughput_on_the_control_connection() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let out_dir = dir.path().join("received");
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let sender_fp = sender.fingerprint();
+    let receiver_fp = receiver.fingerprint();
+    let (listener, addr) = listener().await;
+
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.expected_fingerprint = Some(sender_fp);
+            receive_once(&listener, &receiver, options).await
+        }
+    });
+
+    let report = tokio::time::timeout(
+        Duration::from_secs(30),
+        probe_throughput(&addr, &sender, Some(receiver_fp), 512 * 1024),
+    )
+    .await
+    .expect("probe timed out")
+    .expect("probe");
+    assert_eq!(report.bytes, 512 * 1024);
+    assert_eq!(report.peer_fingerprint, receiver_fp);
+    assert!(report.bytes_per_second() > 0);
+    assert!(report.elapsed < Duration::from_secs(30));
+
+    // The probe says goodbye instead of sending an offer, so the receiver is
+    // still waiting for a real session.
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reports_pending_then_completed_file_events() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("events");
+    std::fs::create_dir_all(&source).expect("create tree");
+    std::fs::write(source.join("one.bin"), payload(64 * 1024)).expect("write one");
+    std::fs::write(source.join("two.bin"), payload(48 * 1024 + 7)).expect("write two");
+    let out_dir = dir.path().join("received");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let receiver_fp = receiver.fingerprint();
+    let (listener, addr) = listener().await;
+
+    let sender_events = Arc::new(Mutex::new(Vec::new()));
+    let receiver_events = Arc::new(Mutex::new(Vec::new()));
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        let events = Arc::clone(&receiver_events);
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.on_file = Some(Arc::new(move |event| {
+                events.lock().expect("events").push(event);
+            }));
+            receive_once(&listener, &receiver, options).await
+        }
+    });
+
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.streams = Some(2);
+    options.on_file = Some({
+        let events = Arc::clone(&sender_events);
+        Arc::new(move |event| {
+            events.lock().expect("events").push(event);
+        })
+    });
+    send_path(&addr, &source, &sender, options)
+        .await
+        .expect("send");
+    server.await.expect("join").expect("receive");
+
+    for (side, events) in [("sender", &sender_events), ("receiver", &receiver_events)] {
+        let events = events.lock().expect("events");
+        let pending = events
+            .iter()
+            .filter(|event| event.status == FileStatus::Pending)
+            .count();
+        let completed = events
+            .iter()
+            .filter(|event| event.status == FileStatus::Completed)
+            .count();
+        assert_eq!(pending, 2, "{side}: expected one pending event per file");
+        assert_eq!(
+            completed, 2,
+            "{side}: expected one completed event per file, got {events:?}"
+        );
+        let mut names: Vec<&str> = events
+            .iter()
+            .filter(|event| event.status == FileStatus::Completed)
+            .map(|event| event.path.rsplit(['/', '\\']).next().unwrap_or(&event.path))
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["one.bin", "two.bin"]);
+    }
 }

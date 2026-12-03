@@ -191,6 +191,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get yesterday => 'Yesterday';
 
   @override
+  String get earlier => 'Earlier';
+
+  @override
   String get noHistoryTitle => 'No history yet';
 
   @override
@@ -345,5 +348,176 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readyToSend => 'Ready to send';
 
   @override
-  String get demoNotice => 'Demo data — transfer engine lands in M2';
+  String get pairShowCode => 'Show my code';
+
+  @override
+  String get pairEnterCode => 'Enter their code';
+
+  @override
+  String get pairReceiveHint =>
+      'Show this code on the other device, then confirm the same digits.';
+
+  @override
+  String get pairQrHint => 'Or paste a meshgate:// pair link.';
+
+  @override
+  String pairSuccess(String name) {
+    return 'Paired with $name';
+  }
+
+  @override
+  String get pairSasTitle => 'Confirm the code';
+
+  @override
+  String get pairSasBody => 'Both devices must show the same six digits.';
+
+  @override
+  String get pairPeer => 'Peer';
+
+  @override
+  String get pairFailed => 'Pairing failed';
+
+  @override
+  String get pairPinTitle => 'Pairing code';
+
+  @override
+  String get pairWaiting => 'Waiting for the other device…';
+
+  @override
+  String get pairAddress => 'Address';
+
+  @override
+  String get pairReject => 'Reject';
+
+  @override
+  String get pairDeviceFound => 'Device found';
+
+  @override
+  String get noDevicesTitle => 'No devices yet';
+
+  @override
+  String get noDevicesBody => 'Make sure both devices are on the same network.';
+
+  @override
+  String get accept => 'Accept';
+
+  @override
+  String offerBody(String name, int count, String size) {
+    return '$name · $count items · $size';
+  }
+
+  @override
+  String get incomingTitle => 'Incoming transfer';
+
+  @override
+  String incomingItems(int count, String size) {
+    return '$count items · $size';
+  }
+
+  @override
+  String get savedTo => 'Save to';
+
+  @override
+  String get conflictPolicy => 'Name conflicts';
+
+  @override
+  String get conflictRename => 'Keep both';
+
+  @override
+  String get conflictOverwrite => 'Replace';
+
+  @override
+  String get conflictSkip => 'Skip';
+
+  @override
+  String get scanningFiles => 'Still scanning the sender\'s files…';
+
+  @override
+  String get reject => 'Reject';
+
+  @override
+  String get desktopSection => 'Desktop';
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get notificationsHint =>
+      'Show a system notification when transfers start or finish';
+
+  @override
+  String get minimizeToTray => 'Keep running in the tray';
+
+  @override
+  String get minimizeToTrayHint =>
+      'Closing the window keeps Meshgate in the system tray';
+
+  @override
+  String get trayOpen => 'Open Meshgate';
+
+  @override
+  String get trayQuit => 'Quit Meshgate';
+
+  @override
+  String get filesTitle => 'Files';
+
+  @override
+  String get fileStatusPending => 'waiting';
+
+  @override
+  String get fileStatusCompleted => 'done';
+
+  @override
+  String get fileStatusSkipped => 'skipped';
+
+  @override
+  String get fileStatusFailed => 'failed';
+
+  @override
+  String get resumeTransfer => 'Continue';
+
+  @override
+  String get resumeStarted => 'Continuing the transfer';
+
+  @override
+  String get resumeNeedsPeer =>
+      'The other device must be online to continue this transfer.';
+
+  @override
+  String get speedTestNoPeer =>
+      'Pair a device and make sure it is online first.';
+
+  @override
+  String get speedTestRunning => 'Measuring…';
+
+  @override
+  String speedTestResult(String speed, int elapsed) {
+    return '$speed over $elapsed ms';
+  }
+
+  @override
+  String get speedTestFailed => 'Speed test failed';
+
+  @override
+  String logsExported(String path) {
+    return 'Diagnostics saved to $path';
+  }
+
+  @override
+  String get noWarnings => 'No warnings recorded.';
+
+  @override
+  String get interfacesHint => 'Addresses other devices can reach';
+
+  @override
+  String get port => 'Port';
+
+  @override
+  String get portHint => 'Listening port for transfers (1024–65535)';
+
+  @override
+  String get portRestart => 'Port saved — restart Meshgate to apply';
+
+  @override
+  String get portInvalid => 'Enter a port between 1024 and 65535';
 }

@@ -25,6 +25,7 @@ unimplemented = "warn"
 # Only dependencies used by the current milestone live here. M2–M5 add
 # mdns-sd, zstd, rusqlite and tracing as their crates start using them.
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
 postcard = { version = "1", features = ["use-std"] }
 blake3 = "1"
@@ -65,6 +66,7 @@ meshgate-proto = { path = "crates/meshgate-proto" }
 meshgate-engine = { path = "crates/meshgate-engine" }
 meshgate-net = { path = "crates/meshgate-net" }
 meshgate-store = { path = "crates/meshgate-store" }
+meshgate-node = { path = "crates/meshgate-node" }
 
 [profile.release]
 lto = "thin"

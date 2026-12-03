@@ -98,6 +98,46 @@ pub type Progress = Arc<AtomicU64>;
 /// Callback invoked with the offer before a transfer is accepted.
 pub type ConfirmFn = Box<dyn Fn(&Offer) -> bool + Send + Sync>;
 
+/// Lifecycle of one manifest file as reported to the UI (`file_event`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileStatus {
+    /// Known, but no bytes have been transferred yet.
+    Pending,
+    /// The receiver verified the file and it is in its final place.
+    Completed,
+    /// The receiver skipped the file because it already existed.
+    Skipped,
+}
+
+/// One `file_event` for the UI: a manifest file and its current status.
+#[derive(Debug, Clone)]
+pub struct FileEvent {
+    pub file_id: u32,
+    pub path: String,
+    pub size: u64,
+    pub status: FileStatus,
+}
+
+/// Callback invoked as each file moves through a session.
+pub type FileCallback = Arc<dyn Fn(FileEvent) + Send + Sync>;
+
+fn emit_file(
+    callback: &Option<FileCallback>,
+    file_id: u32,
+    path: &str,
+    size: u64,
+    status: FileStatus,
+) {
+    if let Some(callback) = callback {
+        callback(FileEvent {
+            file_id,
+            path: path.to_owned(),
+            size,
+            status,
+        });
+    }
+}
+
 /// Runtime command accepted by [`SendOptions::commands`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionCommand {
@@ -126,6 +166,8 @@ pub struct SendOptions {
     pub session_id: Option<SessionId>,
     /// Pause/resume/cancel from the UI or a test.
     pub commands: Option<mpsc::UnboundedReceiver<SessionCommand>>,
+    /// Per-file status updates for the UI.
+    pub on_file: Option<FileCallback>,
     /// Test hook: drop a data connection each time the cumulative payload
     /// crosses one of these byte offsets. The reconnect path must recover
     /// without losing data.
@@ -144,6 +186,7 @@ impl fmt::Debug for SendOptions {
             .field("resume", &self.resume.map(|id| hex_session(&id)))
             .field("session_id", &self.session_id.map(|id| hex_session(&id)))
             .field("has_commands", &self.commands.is_some())
+            .field("has_file_events", &self.on_file.is_some())
             .field("drop_at_bytes", &self.drop_at_bytes)
             .finish()
     }
@@ -161,6 +204,7 @@ impl SendOptions {
             resume: None,
             session_id: None,
             commands: None,
+            on_file: None,
             drop_at_bytes: None,
         }
     }
@@ -180,6 +224,8 @@ pub struct ReceiveOptions {
     pub max_items: u64,
     pub confirm: ConfirmFn,
     pub progress: Option<Progress>,
+    /// Per-file status updates for the UI.
+    pub on_file: Option<FileCallback>,
 }
 
 impl fmt::Debug for ReceiveOptions {
@@ -192,6 +238,7 @@ impl fmt::Debug for ReceiveOptions {
             .field("max_bytes", &self.max_bytes)
             .field("max_items", &self.max_items)
             .field("has_progress", &self.progress.is_some())
+            .field("has_file_events", &self.on_file.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -208,6 +255,7 @@ impl ReceiveOptions {
             max_items: DEFAULT_MAX_ITEMS,
             confirm: Box::new(|_| true),
             progress: None,
+            on_file: None,
         }
     }
 }
@@ -684,6 +732,17 @@ async fn run_send_attempt(
         // with the exact same manifest and file ids.
         *plan = Some(built);
         let stored = plan.as_ref().expect("plan");
+        for entry in &stored.manifest {
+            if entry.kind == ManifestEntryKind::File {
+                emit_file(
+                    &options.on_file,
+                    entry.file_id,
+                    &entry.rel_path,
+                    entry.size,
+                    FileStatus::Pending,
+                );
+            }
+        }
         let remote_completed = if defer_work {
             let remote_completed = collect_resume_state(
                 &control_tx,
@@ -715,6 +774,7 @@ async fn run_send_attempt(
             started,
             streams,
             &remote_completed,
+            &options.on_file,
         )
         .await;
     }
@@ -751,6 +811,7 @@ async fn run_send_attempt(
         started,
         streams,
         &remote_completed,
+        &options.on_file,
     )
     .await
 }
@@ -985,6 +1046,7 @@ async fn finish_attempt(
     started: Instant,
     streams: usize,
     remote_completed: &HashSet<u32>,
+    on_file: &Option<FileCallback>,
 ) -> Result<SendReport, NetError> {
     for file in &plan.chunk_files {
         if remote_completed.contains(&file.file_id) {
@@ -1005,6 +1067,17 @@ async fn finish_attempt(
             }))
             .await
             .map_err(|_| NetError::Protocol("control writer stopped".into()))?;
+    }
+    for entry in &plan.manifest {
+        if entry.kind != ManifestEntryKind::File {
+            continue;
+        }
+        let status = if remote_completed.contains(&entry.file_id) {
+            FileStatus::Skipped
+        } else {
+            FileStatus::Completed
+        };
+        emit_file(on_file, entry.file_id, &entry.rel_path, entry.size, status);
     }
 
     let digest = digest_from_digests(digests, &plan.file_order)?;
@@ -2081,11 +2154,40 @@ pub(crate) async fn connect_tls(
     })
 }
 
+/// Drain the raw payload that follows a [`ControlMessage::Probe`] frame.
+async fn serve_probe<R>(reader: &mut R, bytes: u64) -> Result<(), NetError>
+where
+    R: AsyncRead + Unpin,
+{
+    if bytes == 0 || bytes > crate::probe::MAX_PROBE_BYTES {
+        return Err(NetError::Rejected {
+            code: ErrorCode::LIMIT_EXCEEDED,
+            message: format!("probe size {bytes} is out of range"),
+        });
+    }
+    let mut buffer = vec![0_u8; 64 * 1024];
+    let mut remaining = bytes;
+    timeout(Duration::from_secs(60), async {
+        while remaining > 0 {
+            let len = remaining.min(buffer.len() as u64) as usize;
+            reader.read_exact(&mut buffer[..len]).await?;
+            remaining -= len as u64;
+        }
+        Ok::<(), std::io::Error>(())
+    })
+    .await
+    .map_err(|_| NetError::Rejected {
+        code: ErrorCode::TIMEOUT,
+        message: "probe payload timed out".to_owned(),
+    })??;
+    Ok(())
+}
+
 /// Accept one control connection, receive a paged manifest, accept data
 /// connections until the sender is done, and verify the result. A dropped
 /// connection keeps the durable journal and waits for the sender to reconnect.
 pub async fn receive_once(
-    listener: TcpListener,
+    listener: &TcpListener,
     identity: &Identity,
     options: ReceiveOptions,
 ) -> Result<ReceiveReport, NetError> {
@@ -2099,7 +2201,7 @@ pub async fn receive_once(
     let started = Instant::now();
 
     let mut active: Option<(SessionId, Arc<ReceiveState>)> = None;
-    loop {
+    'accept: loop {
         let (tcp, _peer_addr) = listener.accept().await.map_err(NetError::Io)?;
         tcp.set_nodelay(true).map_err(NetError::Io)?;
 
@@ -2125,13 +2227,23 @@ pub async fn receive_once(
             }
         }
 
-        let offer = match read_control(&mut control).await? {
-            ControlMessage::Offer(offer) => offer,
-            ControlMessage::Error { code, message } => {
-                return Err(NetError::Peer { code, message });
-            }
-            other => {
-                return Err(NetError::Protocol(format!("expected OFFER, got {other:?}")));
+        let offer = loop {
+            match read_control(&mut control).await? {
+                ControlMessage::Offer(offer) => break offer,
+                ControlMessage::Probe { nonce, bytes } => {
+                    serve_probe(&mut control, bytes).await?;
+                    write_control(&mut control, &ControlMessage::ProbeAck { nonce }).await?;
+                }
+                // The probe client says goodbye instead of sending an offer.
+                ControlMessage::Cancel { reason } if reason == "probe complete" => {
+                    continue 'accept;
+                }
+                ControlMessage::Error { code, message } => {
+                    return Err(NetError::Peer { code, message });
+                }
+                other => {
+                    return Err(NetError::Protocol(format!("expected OFFER, got {other:?}")));
+                }
             }
         };
 
@@ -2161,6 +2273,7 @@ pub async fn receive_once(
                         max_bytes,
                         options.max_items,
                         options.progress.clone(),
+                        options.on_file.clone(),
                     ))
                 } else {
                     if let Err((code, message)) = validate_offer(&offer, &options) {
@@ -2185,6 +2298,7 @@ pub async fn receive_once(
                         max_bytes,
                         options.max_items,
                         options.progress.clone(),
+                        options.on_file.clone(),
                     ))
                 }
             }
@@ -2207,7 +2321,7 @@ pub async fn receive_once(
 
         state.begin_attempt();
         let result = run_receive_attempt(
-            &listener,
+            listener,
             control,
             token,
             peer_fingerprint,
@@ -2507,6 +2621,7 @@ struct ReceiveState {
     offered_bytes: AtomicU64,
     entry_count: AtomicU64,
     progress: Option<Progress>,
+    on_file: Option<FileCallback>,
     paused: AtomicBool,
 }
 
@@ -2545,6 +2660,7 @@ impl ReceiveState {
         max_bytes: u64,
         max_items: u64,
         progress: Option<Progress>,
+        on_file: Option<FileCallback>,
     ) -> Self {
         Self {
             root,
@@ -2567,6 +2683,7 @@ impl ReceiveState {
             offered_bytes: AtomicU64::new(0),
             entry_count: AtomicU64::new(0),
             progress,
+            on_file,
             paused: AtomicBool::new(false),
         }
     }
@@ -2865,6 +2982,19 @@ impl ReceiveState {
                     digest: Mutex::new(digest),
                     finalized: AtomicBool::new(resumed_complete),
                 }));
+                emit_file(
+                    &self.on_file,
+                    entry.file_id,
+                    &entry.rel_path,
+                    entry.size,
+                    if skip {
+                        FileStatus::Skipped
+                    } else if resumed_complete {
+                        FileStatus::Completed
+                    } else {
+                        FileStatus::Pending
+                    },
+                );
             }
         }
         Ok(())
@@ -3096,6 +3226,17 @@ impl ReceiveState {
             .completed
             .insert(done.file_id, digest);
         meta.finalized.store(true, Ordering::Relaxed);
+        emit_file(
+            &self.on_file,
+            meta.file_id,
+            &meta.rel_path,
+            meta.size,
+            if meta.skip {
+                FileStatus::Skipped
+            } else {
+                FileStatus::Completed
+            },
+        );
         Ok(())
     }
 
@@ -3660,6 +3801,16 @@ async fn process_batch(
             .completed
             .insert(meta.file_id, digest);
         meta.finalized.store(true, Ordering::Relaxed);
+        // Skipped files were already reported when the manifest was applied.
+        if !meta.skip {
+            emit_file(
+                &state.on_file,
+                meta.file_id,
+                &meta.rel_path,
+                meta.size,
+                FileStatus::Completed,
+            );
+        }
     }
     Ok(acks)
 }

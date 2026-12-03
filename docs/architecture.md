@@ -23,16 +23,20 @@
 │ meshgate-net        discovery · TLS · connections          │
 │ meshgate-proto      frame · manifest · codec               │
 │ meshgate-store      SQLite · trust · history · settings    │
+│ meshgate-node       runtime · commands · snapshots         │
+│ meshgate-bridge     cdylib · mg_call (JSON)                │
 └────────────────────────────────────────────────────────────┘
 ```
 
 | Crate | Trách nhiệm | Không được làm |
 |---|---|---|
 | `meshgate-proto` | Encode/decode frame, manifest, version | I/O, async, platform |
-| `meshgate-net` | mDNS/UDP discovery, PIN/QR pairing, TLS, accept/connect, heartbeat | Đọc/ghi file nội dung |
+| `meshgate-net` | mDNS/UDP discovery, PIN/QR pairing, TLS, accept/connect, heartbeat, probe | Đọc/ghi file nội dung |
 | `meshgate-engine` | Chunk, queue, ACK, hash, resume, path policy | Mở UI, biết widget |
 | `meshgate-store` | Schema, migration, query | Giữ socket |
 | `meshgate-api` | Facade cho FFI, DTO, event | Logic mạng/đĩa |
+| `meshgate-node` | Vòng đời node, lệnh UI, snapshot JSON, lịch sử | Widget, layout |
+| `meshgate-bridge` | Cdylib mỏng, chỉ chuyển JSON qua FRB | Logic mạng/đĩa |
 | `meshgate-cli` | Nettest, send/receive harness | Phụ thuộc Flutter |
 
 ## 3. Luồng dữ liệu
@@ -95,12 +99,18 @@ discovery::DiscoverySession
 
 ## 4. FFI
 
-- `flutter_rust_bridge` v2, sinh code trong `app/lib/bridge/` (không sửa tay).
-- Lệnh trả về nhanh; việc dài trả `session_id` và tiến trình qua stream.
-- Kiểu qua biên: `String`, `Vec<u8>` chỉ cho metadata nhỏ; nội dung file dùng path/fd.
-- Mobile: truyền file descriptor (Android `ParcelFileDescriptor`, iOS security-scoped URL đã mở).
-- Lỗi: một enum `ApiError { code, message, retryable }`; không panic qua FFI.
-- Mọi hàm public có `#[frb]` rõ ràng, không expose type nội bộ.
+- `flutter_rust_bridge` v2, code sinh trong `app/lib/src/rust/` (không sửa tay).
+- Bề mặt bridge tối thiểu: `mg_call(cmd: String) -> String`, `mg_version`,
+  `mg_protocol_version`, `mg_pick_paths`, `mg_open_path`; Dart trao đổi JSON với
+  `meshgate-node` và poll snapshot 600 ms.
+- Lệnh trả về nhanh; việc dài (gửi/nhận/probe) chạy trong task của node và tiến
+  trình được đọc từ snapshot. Lệnh điều khiển phiên (`pause`/`resume`/`cancel`)
+  gửi qua kênh riêng, không chờ engine.
+- Kiểu qua biên: `String`/JSON cho metadata nhỏ; nội dung file không bao giờ qua
+  FRB — Rust nhận path và tự mở file.
+- Hộp thoại chọn file/thư mục và "mở đường dẫn" nằm trong Rust (`rfd`) để tránh
+  plugin symlink trên Windows; tray/thông báo do runner nền tảng đảm nhận.
+- Lỗi trả về dạng `{ "ok": false, "error": "..." }`; không panic qua FFI.
 
 ## 5. Đa nền tảng
 
@@ -112,6 +122,16 @@ discovery::DiscoverySession
 | iOS | `aarch64-apple-ios`, `aarch64-apple-ios-sim` | xcframework |
 
 Adapter nền tảng: key store, app-data path, tray/notification, multicast lock, foreground service. Phần lõi không biết những thứ này.
+
+M6 desktop dùng tích hợp native thay cho plugin để tránh yêu cầu bật Windows Developer Mode:
+
+| Nền tảng | Tray / menu bar | Thông báo | Kéo-thả |
+|---|---|---|---|
+| Windows | `Shell_NotifyIconW` trong runner C++ | balloon qua tray icon | `WM_DROPFILES` → `meshgate/desktop` → `/send` |
+| macOS | chưa có (mở rộng runner Swift ở M8) | `osascript display notification` | chưa có |
+| Linux | chưa có | `notify-send` | chưa có |
+
+Hộp thoại chọn file/thư mục và "mở đường dẫn" nằm trong Rust (`rfd`), nên không phụ thuộc plugin ở mọi nền tảng desktop.
 
 ## 6. Ngân sách hiệu năng
 
@@ -136,7 +156,11 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 - Dữ liệu dở nằm cạnh file đích (`.meshgate-part`); trạng thái resume là journal
   append-only theo phiên trong `<thư-mục-nhận>/.meshgate-state/<session>.journal`,
   không trong DB. Journal có checksum từng bản ghi để bỏ qua đuôi ghi dở.
-- Log: `tracing` JSON, xoay vòng, không chứa nội dung file; xuất zip khi người dùng yêu cầu.
+- `transfers.source_paths` (schema v2) lưu JSON các path nguồn của phiên gửi để UI
+  có thể "Tiếp tục" sau khi khởi động lại; phiên nhận để `NULL`. Resume thủ công
+  dùng lại `session_id` + journal ở bên nhận.
+- Log: `tracing` JSON, xoay vòng, không chứa nội dung file; "Xuất chẩn đoán" ghi
+  snapshot JSON (trạng thái, peer, transfer, cảnh báo) vào `<store>/logs/`.
 
 ## 8. Bảo mật
 

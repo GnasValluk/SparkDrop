@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:meshgate/core/state/node_state.dart';
 import 'package:meshgate/core/theme/tokens.dart';
 import 'package:meshgate/core/widgets/aurora_background.dart';
 import 'package:meshgate/core/widgets/mesh_logo.dart';
@@ -20,6 +21,10 @@ class AppShell extends ConsumerWidget {
     final width = MediaQuery.sizeOf(context).width;
     final showRail = width >= 1000;
     final expandedRail = width >= 1240;
+    final node = ref.watch(nodeProvider);
+    final status = node.snapshot.status;
+    final deviceName = status?.name ?? 'Meshgate';
+    final online = node.snapshot.running;
 
     final destinations = <_NavDestination>[
       _NavDestination(icon: Icons.radar_rounded, label: l10n.navNearby),
@@ -42,6 +47,8 @@ class AppShell extends ConsumerWidget {
                       expanded: expandedRail,
                       destinations: destinations,
                       selectedIndex: navigationShell.currentIndex,
+                      deviceName: deviceName,
+                      port: status?.port,
                       onSelected: (index) => _go(index),
                     ),
                     Expanded(
@@ -52,6 +59,8 @@ class AppShell extends ConsumerWidget {
                                 .label,
                             showStatus: width >= 1180,
                             l10n: l10n,
+                            online: online,
+                            deviceName: deviceName,
                           ),
                           Expanded(child: navigationShell),
                         ],
@@ -61,7 +70,12 @@ class AppShell extends ConsumerWidget {
                 )
               : Column(
                   children: [
-                    _MobileTopBar(l10n: l10n, showStatus: width >= 520),
+                    _MobileTopBar(
+                      l10n: l10n,
+                      showStatus: width >= 520,
+                      online: online,
+                      deviceName: deviceName,
+                    ),
                     Expanded(child: navigationShell),
                   ],
                 ),
@@ -104,12 +118,16 @@ class _SideRail extends StatelessWidget {
     required this.expanded,
     required this.destinations,
     required this.selectedIndex,
+    required this.deviceName,
+    required this.port,
     required this.onSelected,
   });
 
   final bool expanded;
   final List<_NavDestination> destinations;
   final int selectedIndex;
+  final String deviceName;
+  final int? port;
   final ValueChanged<int> onSelected;
 
   @override
@@ -180,14 +198,15 @@ class _SideRail extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Home-5G',
+                            deviceName,
                             style: text.labelLarge?.copyWith(
                               color: palette.textPrimary,
                             ),
+                            overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 1),
                           Text(
-                            'TLS 1.3 · AES-256',
+                            'TLS 1.3 · :${port ?? 47200}',
                             style: MeshType.mono(
                               size: 10,
                               color: palette.textTertiary,
@@ -209,7 +228,7 @@ class _SideRail extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: MeshSpacing.lg),
               child: Tooltip(
-                message: 'Home-5G · TLS 1.3',
+                message: '$deviceName · TLS 1.3',
                 child: Icon(
                   Icons.shield_outlined,
                   color: palette.accentText,
@@ -226,7 +245,7 @@ class _SideRail extends StatelessWidget {
                 MeshSpacing.lg,
               ),
               child: Text(
-                'v0.1.0 · M0',
+                'v0.1.0 · M6',
                 style: MeshType.mono(size: 10, color: palette.textTertiary),
               ),
             ),
@@ -350,11 +369,15 @@ class _DesktopTopBar extends StatelessWidget {
     required this.title,
     required this.showStatus,
     required this.l10n,
+    required this.online,
+    required this.deviceName,
   });
 
   final String title;
   final bool showStatus;
   final AppLocalizations l10n;
+  final bool online;
+  final String deviceName;
 
   @override
   Widget build(BuildContext context) {
@@ -383,9 +406,11 @@ class _DesktopTopBar extends StatelessWidget {
           const Spacer(),
           if (showStatus) ...[
             StatusPill(
-              label: 'DEMO',
-              icon: Icons.science_outlined,
-              color: palette.warning,
+              label: online ? deviceName : l10n.networkScanning,
+              icon: online
+                  ? Icons.shield_outlined
+                  : Icons.sync_problem_rounded,
+              color: online ? palette.success : palette.warning,
               dense: true,
             ),
             const SizedBox(width: MeshSpacing.sm),
@@ -410,10 +435,17 @@ class _DesktopTopBar extends StatelessWidget {
 }
 
 class _MobileTopBar extends StatelessWidget {
-  const _MobileTopBar({required this.l10n, required this.showStatus});
+  const _MobileTopBar({
+    required this.l10n,
+    required this.showStatus,
+    required this.online,
+    required this.deviceName,
+  });
 
   final AppLocalizations l10n;
   final bool showStatus;
+  final bool online;
+  final String deviceName;
 
   @override
   Widget build(BuildContext context) {
@@ -436,14 +468,14 @@ class _MobileTopBar extends StatelessWidget {
             ).textTheme.titleMedium?.copyWith(letterSpacing: -0.4),
           ),
           const Spacer(),
-          StatusPill(
-            label: 'DEMO',
-            icon: Icons.science_outlined,
-            color: palette.warning,
-            dense: true,
-          ),
-          const SizedBox(width: MeshSpacing.sm),
           if (showStatus) ...[
+            StatusPill(
+              label: online ? deviceName : l10n.networkScanning,
+              icon: online ? Icons.shield_outlined : Icons.sync_problem_rounded,
+              color: online ? palette.success : palette.warning,
+              dense: true,
+            ),
+            const SizedBox(width: MeshSpacing.sm),
             StatusPill(label: l10n.networkScanning, pulse: true, dense: true),
             const SizedBox(width: MeshSpacing.sm),
           ],

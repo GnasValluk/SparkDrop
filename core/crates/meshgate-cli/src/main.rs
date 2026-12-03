@@ -363,7 +363,7 @@ fn run_receive(args: &[String]) -> Result<(), Box<dyn Error>> {
         options.max_bytes = max_bytes;
         options.confirm = confirm;
         options.progress = Some(progress);
-        let result = receive_once(listener, &identity, options).await;
+        let result = receive_once(&listener, &identity, options).await;
         ticker.abort();
         result
     })?;

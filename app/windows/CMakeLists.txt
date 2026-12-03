@@ -93,6 +93,28 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
+# Bundle the Rust bridge next to the executable. The file is produced by
+# `cargo build -p meshgate-bridge`; debug builds fall back to the dev artifact.
+set(MESH_BRIDGE_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/debug/meshgate_bridge.dll")
+set(MESH_BRIDGE_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/release/meshgate_bridge.dll")
+# The bundle directory is a generator expression, so resolve it with the
+# target file directory rather than CMAKE_INSTALL_PREFIX (which is unset in the
+# generated install script and made file(COPY) fail).
+install(CODE "
+  set(bundle \"$<TARGET_FILE_DIR:${BINARY_NAME}>\")
+  if(CMAKE_INSTALL_CONFIG_NAME STREQUAL \"Debug\")
+    set(candidates \"${MESH_BRIDGE_DEBUG}\" \"${MESH_BRIDGE_RELEASE}\")
+  else()
+    set(candidates \"${MESH_BRIDGE_RELEASE}\" \"${MESH_BRIDGE_DEBUG}\")
+  endif()
+  foreach(candidate \${candidates})
+    if(EXISTS \"\${candidate}\")
+      file(COPY \"\${candidate}\" DESTINATION \"\${bundle}\")
+      break()
+    endif()
+  endforeach()
+" COMPONENT Runtime)
+
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")

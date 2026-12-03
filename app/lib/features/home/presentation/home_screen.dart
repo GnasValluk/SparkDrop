@@ -1,19 +1,24 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/demo/demo_data.dart';
+import 'package:meshgate/core/bridge/models.dart';
+import 'package:meshgate/core/bridge/node_service.dart';
 import 'package:meshgate/core/state/app_state.dart';
+import 'package:meshgate/core/state/node_state.dart';
 import 'package:meshgate/core/theme/tokens.dart';
 import 'package:meshgate/core/utils/formatters.dart';
 import 'package:meshgate/core/widgets/drop_zone.dart';
+import 'package:meshgate/core/widgets/empty_state.dart';
 import 'package:meshgate/core/widgets/mesh_card.dart';
 import 'package:meshgate/core/widgets/mesh_logo.dart';
 import 'package:meshgate/core/widgets/radar_view.dart';
 import 'package:meshgate/core/widgets/section_header.dart';
 import 'package:meshgate/core/widgets/status_pill.dart';
+import 'package:meshgate/features/devices/widgets/pair_dialog.dart';
 import 'package:meshgate/features/home/widgets/device_card.dart';
 import 'package:meshgate/features/transfers/widgets/transfer_card.dart';
 import 'package:meshgate/l10n/generated/app_localizations.dart';
@@ -26,7 +31,11 @@ class HomeScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final palette = MeshPalette.of(context);
     final locale = ref.watch(localeProvider);
+    final node = ref.watch(nodeProvider);
+    final snapshot = node.snapshot;
+    final status = snapshot.status;
     final text = Theme.of(context).textTheme;
+    final active = snapshot.transfers.where((item) => item.active).toList();
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -40,9 +49,7 @@ class HomeScreen extends ConsumerWidget {
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: MeshSpacing.maxContent,
-              ),
+              constraints: const BoxConstraints(maxWidth: MeshSpacing.maxContent),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -65,14 +72,20 @@ class HomeScreen extends ConsumerWidget {
                             const SizedBox(height: 6),
                             Row(
                               children: [
-                                const PulseDot(
-                                  color: MeshColors.teal400,
+                                PulseDot(
+                                  color: snapshot.running
+                                      ? MeshColors.teal400
+                                      : palette.warning,
                                   size: 7,
                                 ),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    l10n.homeSubtitle('Home-5G'),
+                                    l10n.homeSubtitle(
+                                      status == null
+                                          ? 'Meshgate'
+                                          : '${status.name} · :${status.port}',
+                                    ),
                                     style: text.bodyMedium?.copyWith(
                                       color: palette.textSecondary,
                                     ),
@@ -85,18 +98,30 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       if (wide)
                         OutlinedButton.icon(
-                          onPressed: () => _manualConnect(context, l10n),
+                          onPressed: () =>
+                              _pair(context, PairMode.send),
                           icon: const Icon(Icons.link_rounded, size: 18),
                           label: Text(l10n.manualConnect),
                         )
                       else
                         IconButton(
                           tooltip: l10n.manualConnect,
-                          onPressed: () => _manualConnect(context, l10n),
+                          onPressed: () => _pair(context, PairMode.send),
                           icon: const Icon(Icons.link_rounded),
                         ),
                     ],
                   ),
+                  if (node.error != null) ...[
+                    const SizedBox(height: MeshSpacing.md),
+                    _ErrorBanner(
+                      message: node.error!,
+                      onRetry: () => ref.read(nodeProvider.notifier).refresh(),
+                    ),
+                  ],
+                  if (snapshot.offers.isNotEmpty) ...[
+                    const SizedBox(height: MeshSpacing.lg),
+                    _OfferBanner(offers: snapshot.offers),
+                  ],
                   SizedBox(height: wide ? MeshSpacing.xxxl : MeshSpacing.xxl),
                   if (wide)
                     SizedBox(
@@ -104,29 +129,48 @@ class HomeScreen extends ConsumerWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(flex: 3, child: _RadarCard(l10n: l10n)),
+                          Expanded(
+                            flex: 3,
+                            child: _RadarCard(
+                              l10n: l10n,
+                              deviceCount: snapshot.peers.length,
+                            ),
+                          ),
                           const SizedBox(width: MeshSpacing.xl),
-                          Expanded(flex: 2, child: _buildDropZone(l10n)),
+                          Expanded(
+                            flex: 2,
+                            child: _buildDropZone(context, l10n),
+                          ),
                         ],
                       ),
                     )
                   else ...[
-                    _RadarCard(l10n: l10n),
+                    _RadarCard(
+                      l10n: l10n,
+                      deviceCount: snapshot.peers.length,
+                    ),
                     const SizedBox(height: MeshSpacing.lg),
-                    _buildDropZone(l10n),
+                    _buildDropZone(context, l10n),
                   ],
                   const SizedBox(height: MeshSpacing.huge),
                   SectionHeader(
                     title: l10n.nearbyTitle,
-                    subtitle: l10n.nearbyCount(demoDevices.length),
+                    subtitle: l10n.nearbyCount(snapshot.peers.length),
                     trailing: TextButton.icon(
-                      onPressed: () => _notImplemented(context, l10n),
+                      onPressed: () => ref.read(nodeProvider.notifier).refresh(),
                       icon: const Icon(Icons.refresh_rounded, size: 16),
                       label: Text(l10n.refresh),
                     ),
                   ),
                   const SizedBox(height: MeshSpacing.lg),
-                  _DeviceGrid(wide: wide),
+                  if (snapshot.peers.isEmpty)
+                    EmptyState(
+                      icon: Icons.radar_rounded,
+                      title: l10n.noDevicesTitle,
+                      body: l10n.noDevicesBody,
+                    )
+                  else
+                    _DeviceGrid(devices: snapshot.peers),
                   const SizedBox(height: MeshSpacing.huge),
                   SectionHeader(
                     title: l10n.activeTransfers,
@@ -136,14 +180,26 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: MeshSpacing.md),
-                  TransferCard(
-                    transfer: demoTransfers.first,
-                    expanded: false,
-                    pausedLabel: l10n.paused,
-                    etaLabel: l10n.eta,
-                    onPause: () => _notImplemented(context, l10n),
-                    onTap: () => context.go('/transfers'),
-                  ).animate().fadeIn(duration: 360.ms).slideY(begin: 0.04),
+                  if (active.isEmpty)
+                    EmptyState(
+                      icon: Icons.check_rounded,
+                      title: l10n.noTransfersTitle,
+                      body: l10n.noTransfersBody,
+                    )
+                  else
+                    for (final transfer in active.take(2))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: MeshSpacing.md),
+                        child: TransferCard(
+                          transfer: transfer,
+                          expanded: false,
+                          pausedLabel: l10n.paused,
+                          etaLabel: l10n.eta,
+                          onPause: () =>
+                              ref.read(nodeProvider.notifier).pause(transfer),
+                          onTap: () => context.go('/transfers'),
+                        ),
+                      ).animate().fadeIn(duration: 360.ms).slideY(begin: 0.04),
                   const SizedBox(height: MeshSpacing.huge),
                 ],
               ),
@@ -154,7 +210,7 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDropZone(AppLocalizations l10n) {
+  Widget _buildDropZone(BuildContext context, AppLocalizations l10n) {
     return Builder(
       builder: (context) => DropZone(
         height: 320,
@@ -162,37 +218,171 @@ class HomeScreen extends ConsumerWidget {
         subtitle: l10n.dropSubtitle,
         chooseFilesLabel: l10n.chooseFiles,
         chooseFolderLabel: l10n.chooseFolder,
-        onChooseFiles: () => _notImplemented(context, l10n),
-        onChooseFolder: () => _notImplemented(context, l10n),
+        onChooseFiles: () => _pickAndSend(context, folders: false),
+        onChooseFolder: () => _pickAndSend(context, folders: true),
       ),
     );
   }
 
-  void _notImplemented(BuildContext context, AppLocalizations l10n) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l10n.demoNotice), width: 420));
+  Future<void> _pickAndSend(
+    BuildContext context, {
+    required bool folders,
+  }) async {
+    List<String> paths;
+    try {
+      paths = await NodeService.instance.pickPaths(
+        folders: folders,
+        multiple: !folders,
+      );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error'), width: 520),
+        );
+      }
+      return;
+    }
+    if (paths.isEmpty || !context.mounted) return;
+    final peer = await showDialog<String>(
+      context: context,
+      builder: (context) => const _SelectPeerDialog(),
+    );
+    if (peer == null || !context.mounted) return;
+    final encoded = Uri.encodeComponent(jsonEncode(paths));
+    context.push('/send?device=${Uri.encodeComponent(peer)}&paths=$encoded');
   }
 
-  Future<void> _manualConnect(
-    BuildContext context,
-    AppLocalizations l10n,
-  ) async {
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => _ManualConnectDialog(l10n: l10n),
+  Future<void> _pair(BuildContext context, PairMode mode) async {
+    await PairDeviceDialog.show(context, initialMode: mode);
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MeshPalette.of(context);
+    return MeshCard(
+      padding: const EdgeInsets.all(MeshSpacing.md),
+      liftOnHover: false,
+      borderColor: palette.danger.withValues(alpha: 0.4),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, color: palette.danger, size: 18),
+          const SizedBox(width: MeshSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: palette.danger),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
     );
-    if (result == null || !context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${l10n.manualConnect}: $result'), width: 420),
+  }
+}
+
+class _OfferBanner extends ConsumerWidget {
+  const _OfferBanner({required this.offers});
+
+  final List<IncomingOffer> offers;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final palette = MeshPalette.of(context);
+    return Column(
+      children: [
+        for (final offer in offers)
+          Padding(
+            padding: const EdgeInsets.only(bottom: MeshSpacing.sm),
+            child: MeshCard(
+              padding: const EdgeInsets.all(MeshSpacing.md),
+              liftOnHover: false,
+              borderColor: palette.accent.withValues(alpha: 0.35),
+              child: Row(
+                children: [
+                  Icon(Icons.download_rounded, color: palette.accentText),
+                  const SizedBox(width: MeshSpacing.md),
+                  Expanded(
+                    child: Text(
+                      l10n.offerBody(
+                        offer.name,
+                        offer.items,
+                        formatBytes(offer.bytes),
+                      ),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref
+                        .read(nodeProvider.notifier)
+                        .respondOffer(offer, false),
+                    child: Text(l10n.cancel),
+                  ),
+                  FilledButton(
+                    onPressed: () => ref
+                        .read(nodeProvider.notifier)
+                        .respondOffer(offer, true),
+                    child: Text(l10n.accept),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SelectPeerDialog extends ConsumerWidget {
+  const _SelectPeerDialog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final peers = ref.watch(nodeProvider).snapshot.peers.where((p) => p.online);
+    return AlertDialog(
+      title: Text(l10n.destination),
+      content: SizedBox(
+        width: 380,
+        child: peers.isEmpty
+            ? Text(l10n.noDevicesBody)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final peer in peers)
+                    ListTile(
+                      leading: Icon(peer.icon),
+                      title: Text(peer.name),
+                      subtitle: Text('${peer.platform} · ${peer.ip}'),
+                      onTap: () => Navigator.of(context).pop(peer.id),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+      ],
     );
   }
 }
 
 class _RadarCard extends StatelessWidget {
-  const _RadarCard({required this.l10n});
+  const _RadarCard({required this.l10n, required this.deviceCount});
 
   final AppLocalizations l10n;
+  final int deviceCount;
 
   @override
   Widget build(BuildContext context) {
@@ -224,10 +414,7 @@ class _RadarCard extends StatelessWidget {
                         0.92,
                   );
                   return Center(
-                    child: RadarView(
-                      size: size,
-                      deviceCount: demoDevices.length,
-                    ),
+                    child: RadarView(size: size, deviceCount: deviceCount),
                   );
                 },
               ),
@@ -262,7 +449,7 @@ class _RadarCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        l10n.radarFound(demoDevices.length),
+                        l10n.radarFound(deviceCount),
                         style: text.titleMedium?.copyWith(
                           color: palette.isDark
                               ? palette.textPrimary
@@ -271,7 +458,7 @@ class _RadarCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'mDNS · UDP 47200',
+                        'mDNS · UDP 47201',
                         style: MeshType.mono(
                           size: 11,
                           color: palette.isDark
@@ -300,9 +487,9 @@ class _RadarCard extends StatelessWidget {
 }
 
 class _DeviceGrid extends StatelessWidget {
-  const _DeviceGrid({required this.wide});
+  const _DeviceGrid({required this.devices});
 
-  final bool wide;
+  final List<PeerDevice> devices;
 
   @override
   Widget build(BuildContext context) {
@@ -320,7 +507,7 @@ class _DeviceGrid extends StatelessWidget {
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: demoDevices.length,
+          itemCount: devices.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: MeshSpacing.lg,
@@ -328,13 +515,14 @@ class _DeviceGrid extends StatelessWidget {
             mainAxisExtent: 168,
           ),
           itemBuilder: (context, index) {
-            final device = demoDevices[index];
+            final device = devices[index];
             return DeviceCard(
                   device: device,
                   trustedLabel: l10n.trusted,
                   newLabel: l10n.newDevice,
                   sendLabel: l10n.send,
-                  onSend: () => context.push('/send?device=${device.id}'),
+                  onSend: () =>
+                      context.push('/send?device=${device.id}'),
                 )
                 .animate()
                 .fadeIn(
@@ -353,79 +541,5 @@ class _DeviceGrid extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-class _ManualConnectDialog extends StatefulWidget {
-  const _ManualConnectDialog({required this.l10n});
-
-  final AppLocalizations l10n;
-
-  @override
-  State<_ManualConnectDialog> createState() => _ManualConnectDialogState();
-}
-
-class _ManualConnectDialogState extends State<_ManualConnectDialog> {
-  final _controller = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
-    final text = Theme.of(context).textTheme;
-    return AlertDialog(
-      title: Text(widget.l10n.manualConnect),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Nhập địa chỉ IP và cổng của thiết bị kia.',
-              style: text.bodyMedium?.copyWith(color: palette.textSecondary),
-            ),
-            const SizedBox(height: MeshSpacing.lg),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              style: MeshType.mono(size: 14),
-              decoration: InputDecoration(
-                hintText: '192.168.1.24:47200',
-                errorText: _error,
-                prefixIcon: const Icon(Icons.lan_outlined, size: 18),
-              ),
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(widget.l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(widget.l10n.manualConnect),
-        ),
-      ],
-    );
-  }
-
-  void _submit() {
-    final value = _controller.text.trim();
-    final valid = RegExp(r'^.+:\d{1,5}$').hasMatch(value);
-    if (!valid) {
-      setState(() => _error = 'Định dạng: IP:cổng');
-      return;
-    }
-    Navigator.of(context).pop(value);
   }
 }

@@ -82,6 +82,7 @@
   "filterIncomplete": "Incomplete",
   "today": "Today",
   "yesterday": "Yesterday",
+  "earlier": "Earlier",
   "noHistoryTitle": "No history yet",
   "noHistoryBody": "Completed and interrupted transfers appear here.",
   "devicesTitle": "Devices",
@@ -133,5 +134,86 @@
   "verifyHint": "Re-hash every file before marking it complete",
   "keepMetadata": "Keep modified time",
   "readyToSend": "Ready to send",
-  "demoNotice": "Demo data — transfer engine lands in M2"
+  "pairShowCode": "Show my code",
+  "pairEnterCode": "Enter their code",
+  "pairReceiveHint": "Show this code on the other device, then confirm the same digits.",
+  "pairQrHint": "Or paste a meshgate:// pair link.",
+  "pairSuccess": "Paired with {name}",
+  "@pairSuccess": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pairSasTitle": "Confirm the code",
+  "pairSasBody": "Both devices must show the same six digits.",
+  "pairPeer": "Peer",
+  "pairFailed": "Pairing failed",
+  "pairPinTitle": "Pairing code",
+  "pairWaiting": "Waiting for the other device…",
+  "pairAddress": "Address",
+  "pairReject": "Reject",
+  "pairDeviceFound": "Device found",
+  "noDevicesTitle": "No devices yet",
+  "noDevicesBody": "Make sure both devices are on the same network.",
+  "accept": "Accept",
+  "offerBody": "{name} · {count} items · {size}",
+  "@offerBody": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "incomingTitle": "Incoming transfer",
+  "incomingItems": "{count} items · {size}",
+  "@incomingItems": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "savedTo": "Save to",
+  "conflictPolicy": "Name conflicts",
+  "conflictRename": "Keep both",
+  "conflictOverwrite": "Replace",
+  "conflictSkip": "Skip",
+  "scanningFiles": "Still scanning the sender's files…",
+  "reject": "Reject",
+  "desktopSection": "Desktop",
+  "notifications": "Notifications",
+  "notificationsHint": "Show a system notification when transfers start or finish",
+  "minimizeToTray": "Keep running in the tray",
+  "minimizeToTrayHint": "Closing the window keeps Meshgate in the system tray",
+  "trayOpen": "Open Meshgate",
+  "trayQuit": "Quit Meshgate",
+  "filesTitle": "Files",
+  "fileStatusPending": "waiting",
+  "fileStatusCompleted": "done",
+  "fileStatusSkipped": "skipped",
+  "fileStatusFailed": "failed",
+  "resumeTransfer": "Continue",
+  "resumeStarted": "Continuing the transfer",
+  "resumeNeedsPeer": "The other device must be online to continue this transfer.",
+  "speedTestNoPeer": "Pair a device and make sure it is online first.",
+  "speedTestRunning": "Measuring…",
+  "speedTestResult": "{speed} over {elapsed} ms",
+  "@speedTestResult": {
+    "placeholders": {
+      "speed": { "type": "String" },
+      "elapsed": { "type": "int" }
+    }
+  },
+  "speedTestFailed": "Speed test failed",
+  "logsExported": "Diagnostics saved to {path}",
+  "@logsExported": {
+    "placeholders": {
+      "path": { "type": "String" }
+    }
+  },
+  "noWarnings": "No warnings recorded.",
+  "interfacesHint": "Addresses other devices can reach",
+  "port": "Port",
+  "portHint": "Listening port for transfers (1024–65535)",
+  "portRestart": "Port saved — restart Meshgate to apply",
+  "portInvalid": "Enter a port between 1024 and 65535"
 }

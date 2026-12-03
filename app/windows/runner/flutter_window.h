@@ -2,9 +2,13 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
+#include <windows.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -23,11 +27,40 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // Sets up the `meshgate/desktop` method channel used by the Dart shell.
+  void RegisterDesktopChannel();
+
+  // Adds or removes the notification-area icon and its context menu.
+  bool EnsureTray();
+  void RemoveTray();
+  void UpdateTrayMenu();
+
+  // Shows a balloon notification through the tray icon.
+  void ShowNotification(const std::wstring& title, const std::wstring& body);
+
+  // Window helpers shared by the tray menu and methods.
+  void ShowFromTray();
+  void HideToTray();
+  void QuitFromTray();
+
   // The project to run.
   flutter::DartProject project_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Method channel for desktop integration.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      desktop_channel_;
+
+  // Tray icon state.
+  NOTIFYICONDATAW tray_data_{};
+  HMENU tray_menu_ = nullptr;
+  bool tray_added_ = false;
+  bool minimize_to_tray_ = false;
+  std::wstring tray_tooltip_ = L"Meshgate";
+  std::wstring tray_show_label_ = L"Open Meshgate";
+  std::wstring tray_quit_label_ = L"Quit";
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

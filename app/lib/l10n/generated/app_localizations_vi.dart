@@ -191,6 +191,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get yesterday => 'Hôm qua';
 
   @override
+  String get earlier => 'Trước đó';
+
+  @override
   String get noHistoryTitle => 'Chưa có lịch sử';
 
   @override
@@ -344,5 +347,174 @@ class AppLocalizationsVi extends AppLocalizations {
   String get readyToSend => 'Sẵn sàng gửi';
 
   @override
-  String get demoNotice => 'Dữ liệu demo — engine truyền có ở M2';
+  String get pairShowCode => 'Hiện mã của tôi';
+
+  @override
+  String get pairEnterCode => 'Nhập mã máy kia';
+
+  @override
+  String get pairReceiveHint =>
+      'Hiện mã này trên máy kia, rồi xác nhận đúng sáu chữ số.';
+
+  @override
+  String get pairQrHint => 'Hoặc dán liên kết meshgate://.';
+
+  @override
+  String pairSuccess(String name) {
+    return 'Đã ghép đôi với $name';
+  }
+
+  @override
+  String get pairSasTitle => 'Xác nhận mã';
+
+  @override
+  String get pairSasBody => 'Hai máy phải hiện cùng một dãy sáu chữ số.';
+
+  @override
+  String get pairPeer => 'Thiết bị';
+
+  @override
+  String get pairFailed => 'Ghép đôi thất bại';
+
+  @override
+  String get pairPinTitle => 'Mã ghép đôi';
+
+  @override
+  String get pairWaiting => 'Đang chờ thiết bị kia…';
+
+  @override
+  String get pairAddress => 'Địa chỉ';
+
+  @override
+  String get pairReject => 'Từ chối';
+
+  @override
+  String get pairDeviceFound => 'Đã tìm thấy thiết bị';
+
+  @override
+  String get noDevicesTitle => 'Chưa có thiết bị';
+
+  @override
+  String get noDevicesBody => 'Hãy chắc hai máy đang ở cùng một mạng.';
+
+  @override
+  String get accept => 'Nhận';
+
+  @override
+  String offerBody(String name, int count, String size) {
+    return '$name · $count mục · $size';
+  }
+
+  @override
+  String get incomingTitle => 'Có bản gửi đến';
+
+  @override
+  String incomingItems(int count, String size) {
+    return '$count mục · $size';
+  }
+
+  @override
+  String get savedTo => 'Lưu vào';
+
+  @override
+  String get conflictPolicy => 'Khi trùng tên';
+
+  @override
+  String get conflictRename => 'Giữ cả hai';
+
+  @override
+  String get conflictOverwrite => 'Ghi đè';
+
+  @override
+  String get conflictSkip => 'Bỏ qua';
+
+  @override
+  String get scanningFiles => 'Đang quét tệp từ máy gửi…';
+
+  @override
+  String get reject => 'Từ chối';
+
+  @override
+  String get desktopSection => 'Máy tính';
+
+  @override
+  String get notifications => 'Thông báo';
+
+  @override
+  String get notificationsHint =>
+      'Hiện thông báo hệ thống khi bắt đầu hoặc xong truyền';
+
+  @override
+  String get minimizeToTray => 'Chạy trong khay hệ thống';
+
+  @override
+  String get minimizeToTrayHint => 'Đóng cửa sổ vẫn giữ Meshgate trong khay';
+
+  @override
+  String get trayOpen => 'Mở Meshgate';
+
+  @override
+  String get trayQuit => 'Thoát Meshgate';
+
+  @override
+  String get filesTitle => 'Tệp';
+
+  @override
+  String get fileStatusPending => 'đang chờ';
+
+  @override
+  String get fileStatusCompleted => 'xong';
+
+  @override
+  String get fileStatusSkipped => 'bỏ qua';
+
+  @override
+  String get fileStatusFailed => 'lỗi';
+
+  @override
+  String get resumeTransfer => 'Tiếp tục';
+
+  @override
+  String get resumeStarted => 'Đang tiếp tục truyền';
+
+  @override
+  String get resumeNeedsPeer =>
+      'Thiết bị kia phải trực tuyến để tiếp tục phiên này.';
+
+  @override
+  String get speedTestNoPeer => 'Hãy ghép đôi và bật thiết bị kia trước.';
+
+  @override
+  String get speedTestRunning => 'Đang đo…';
+
+  @override
+  String speedTestResult(String speed, int elapsed) {
+    return '$speed trong $elapsed ms';
+  }
+
+  @override
+  String get speedTestFailed => 'Đo tốc độ thất bại';
+
+  @override
+  String logsExported(String path) {
+    return 'Đã lưu chẩn đoán vào $path';
+  }
+
+  @override
+  String get noWarnings => 'Không có cảnh báo.';
+
+  @override
+  String get interfacesHint => 'Địa chỉ thiết bị khác có thể kết nối tới';
+
+  @override
+  String get port => 'Cổng';
+
+  @override
+  String get portHint => 'Cổng lắng nghe khi truyền (1024–65535)';
+
+  @override
+  String get portRestart => 'Đã lưu cổng — khởi động lại Meshgate để áp dụng';
+
+  @override
+  String get portInvalid => 'Nhập cổng trong khoảng 1024 đến 65535';
 }

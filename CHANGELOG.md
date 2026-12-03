@@ -61,6 +61,22 @@
   list|remove|auto`; identity và trust DB tự tạo cạnh nhau.
 - M5: integration test ghép đôi loopback (PIN đúng, token QR, PIN sai, fingerprint
   đổi, thiết bị đã tin cậy bỏ qua SAS, cert pin sai) và test UDP discovery.
+- M6: `meshgate-node` gom runtime (identity, trust, discovery, pairing, nhận/gửi,
+  lịch sử) sau một API lệnh JSON + snapshot; `meshgate-bridge` cdylib expose
+  `mg_call`/`mg_version`/`mg_pick_paths`/`mg_open_path` qua `flutter_rust_bridge`.
+- M6: app Flutter nối dữ liệu thật cho trang chủ, thiết bị/tin cậy, ghép đôi,
+  truyền, lịch sử, cài đặt và chẩn đoán; poll snapshot 600 ms, i18n vi/en.
+- M6: chọn file/thư mục và mở đường dẫn bằng Rust (`rfd`); tray + balloon
+  notification native trên Windows, `osascript`/`notify-send` ở nền tảng khác.
+- M6: kéo-thả file/thư mục vào cửa sổ Windows (`WM_DROPFILES`) mở thẳng màn hình
+  gửi với các path đã chọn; cài đặt cổng lắng nghe được lưu và áp dụng sau khi
+  khởi động lại.
+- M6: sự kiện `file_event {file_id, path, status}` theo từng file; UI hiển thị
+  danh sách file pending/completed/skipped trong thẻ truyền.
+- M6: lưu `source_paths` (schema v2) và nút "Tiếp tục" trong lịch sử để resume
+  thủ công sau khi khởi động lại (một path; cần thiết bị kia trực tuyến).
+- M6: chẩn đoán đo thông lượng thật qua kết nối mutual TLS (`PROBE`/`PROBE_ACK`,
+  mặc định 32 MiB), hiển thị interface/port/warning và xuất snapshot chẩn đoán.
 - Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
   cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
   tên, sai fingerprint, vượt hạn mức.
@@ -73,4 +89,6 @@
 
 ### Notes
 
-- UI Flutter vẫn dùng dữ liệu demo; tính năng truyền file và ghép đôi mới có ở CLI (M1–M5).
+- M6: UI desktop đã dùng dữ liệu thật và engine Rust; các plugin Flutter
+  (file_selector/tray_manager/local_notifier) chưa dùng được khi Windows chưa bật
+  Developer Mode nên chức năng tương ứng được làm native/Rust.

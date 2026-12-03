@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:meshgate/core/bridge/node_service.dart';
 import 'package:meshgate/core/state/app_state.dart';
+import 'package:meshgate/core/state/node_state.dart';
 import 'package:meshgate/core/theme/tokens.dart';
 import 'package:meshgate/core/widgets/mesh_card.dart';
 import 'package:meshgate/core/widgets/section_header.dart';
@@ -17,6 +19,9 @@ class SettingsScreen extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     final settings = ref.watch(appSettingsProvider);
+    final node = ref.watch(nodeProvider);
+    final status = node.snapshot.status;
+    final trustedCount = node.snapshot.trustedPeers.length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(MeshSpacing.xxxl),
@@ -36,8 +41,8 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   _SettingRow(
                     title: l10n.deviceName,
-                    trailing: _ValueText('Gnas-Desktop'),
-                    onTap: () => _rename(context, l10n),
+                    trailing: _ValueText(status?.name ?? '—'),
+                    onTap: () => _rename(context, ref, status?.name ?? ''),
                   ),
                   _SettingRow(
                     title: l10n.language,
@@ -81,6 +86,32 @@ class SettingsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: MeshSpacing.xxl),
               _SettingsSection(
+                title: l10n.desktopSection,
+                children: [
+                  _SettingRow(
+                    title: l10n.notifications,
+                    subtitle: l10n.notificationsHint,
+                    trailing: Switch.adaptive(
+                      value: settings.notifications,
+                      onChanged: (value) => ref
+                          .read(appSettingsProvider.notifier)
+                          .setNotifications(value),
+                    ),
+                  ),
+                  _SettingRow(
+                    title: l10n.minimizeToTray,
+                    subtitle: l10n.minimizeToTrayHint,
+                    trailing: Switch.adaptive(
+                      value: settings.minimizeToTray,
+                      onChanged: (value) => ref
+                          .read(appSettingsProvider.notifier)
+                          .setMinimizeToTray(value),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: MeshSpacing.xxl),
+              _SettingsSection(
                 title: l10n.transferSettings,
                 children: [
                   _SettingRow(
@@ -88,7 +119,7 @@ class SettingsScreen extends ConsumerWidget {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _ValueText('~/Downloads/Meshgate'),
+                        _ValueText(status?.receiveDir ?? '~/Downloads/Meshgate'),
                         const SizedBox(width: 4),
                         Icon(
                           Icons.chevron_right_rounded,
@@ -97,16 +128,15 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    onTap: () => _toast(context, l10n.demoNotice),
+                    onTap: () => _chooseFolder(context, ref),
                   ),
                   _SettingRow(
                     title: l10n.autoAccept,
                     subtitle: l10n.autoAcceptHint,
                     trailing: Switch.adaptive(
-                      value: settings.autoAccept,
-                      onChanged: (value) => ref
-                          .read(appSettingsProvider.notifier)
-                          .setAutoAccept(value),
+                      value: status?.autoAccept ?? false,
+                      onChanged: (value) =>
+                          ref.read(nodeProvider.notifier).setAutoAccept(value),
                     ),
                   ),
                   _SettingRow(
@@ -117,19 +147,22 @@ class SettingsScreen extends ConsumerWidget {
                         SizedBox(
                           width: 140,
                           child: Slider(
-                            value: settings.maxThreads.toDouble(),
+                            value: (status?.maxThreads == null ||
+                                    status!.maxThreads < 2)
+                                ? 6
+                                : status.maxThreads.clamp(2, 8).toDouble(),
                             min: 2,
                             max: 8,
                             divisions: 6,
                             onChanged: (value) => ref
-                                .read(appSettingsProvider.notifier)
+                                .read(nodeProvider.notifier)
                                 .setMaxThreads(value.round()),
                           ),
                         ),
                         SizedBox(
                           width: 18,
                           child: Text(
-                            '${settings.maxThreads}',
+                            '${status?.maxThreads == 0 ? 6 : status?.maxThreads ?? 6}',
                             style: MeshType.mono(
                               size: 12,
                               color: palette.textPrimary,
@@ -138,6 +171,12 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                  ),
+                  _SettingRow(
+                    title: l10n.port,
+                    subtitle: l10n.portHint,
+                    trailing: _ValueText('${status?.port ?? '—'}'),
+                    onTap: () => _editPort(context, ref, status?.port ?? 0),
                   ),
                 ],
               ),
@@ -156,7 +195,7 @@ class SettingsScreen extends ConsumerWidget {
                           color: palette.success,
                         ),
                         const SizedBox(width: 6),
-                        _ValueText('2'),
+                        _ValueText('$trustedCount'),
                         const SizedBox(width: 4),
                         Icon(
                           Icons.chevron_right_rounded,
@@ -184,7 +223,7 @@ class SettingsScreen extends ConsumerWidget {
                       size: 18,
                       color: palette.textTertiary,
                     ),
-                    onTap: () => _toast(context, l10n.demoNotice),
+                    onTap: () => _exportLogs(context, ref),
                   ),
                 ],
               ),
@@ -195,11 +234,13 @@ class SettingsScreen extends ConsumerWidget {
                   _SettingRow(
                     title: 'Meshgate',
                     subtitle: l10n.tagline,
-                    trailing: _ValueText('0.1.0 · M0'),
+                    trailing: _ValueText('0.1.0 · M6'),
                   ),
                   _SettingRow(
                     title: l10n.version,
-                    trailing: _ValueText('Flutter 3.41 · Rust 1.100'),
+                    trailing: _ValueText(
+                      'Flutter 3.41 · Rust bridge ${node.bridgeVersion ?? '—'}',
+                    ),
                   ),
                   _SettingRow(
                     title: l10n.security,
@@ -220,13 +261,71 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _rename(BuildContext context, AppLocalizations l10n) async {
+  Future<void> _rename(
+    BuildContext context,
+    WidgetRef ref,
+    String current,
+  ) async {
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => _RenameDialog(l10n: l10n),
+      builder: (context) => _RenameDialog(
+        name: current,
+        l10n: AppLocalizations.of(context),
+      ),
     );
-    if (name != null && context.mounted) {
-      _toast(context, name);
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      await ref.read(nodeProvider.notifier).setDeviceName(name.trim());
+    } catch (error) {
+      if (context.mounted) _toast(context, '$error');
+    }
+  }
+
+  Future<void> _chooseFolder(BuildContext context, WidgetRef ref) async {
+    try {
+      final paths = await NodeService.instance.pickPaths(
+        folders: true,
+        multiple: false,
+      );
+      if (paths.isEmpty) return;
+      await ref.read(nodeProvider.notifier).setReceiveDir(paths.first);
+    } catch (error) {
+      if (context.mounted) _toast(context, '$error');
+    }
+  }
+
+  Future<void> _editPort(
+    BuildContext context,
+    WidgetRef ref,
+    int current,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          _PortDialog(l10n: l10n, port: current == 0 ? 47200 : current),
+    );
+    if (value == null) return;
+    final port = int.tryParse(value.trim());
+    if (port == null || port < 1024 || port > 65535) {
+      if (context.mounted) _toast(context, l10n.portInvalid);
+      return;
+    }
+    try {
+      await ref.read(nodeProvider.notifier).setPort(port);
+      if (context.mounted) _toast(context, l10n.portRestart);
+    } catch (error) {
+      if (context.mounted) _toast(context, '$error');
+    }
+  }
+
+  Future<void> _exportLogs(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      final path = await ref.read(nodeProvider.notifier).exportLogs();
+      if (context.mounted) _toast(context, l10n.logsExported(path));
+    } catch (error) {
+      if (context.mounted) _toast(context, '$error');
     }
   }
 
@@ -414,17 +513,67 @@ class _PillSelector<T> extends StatelessWidget {
   }
 }
 
-class _RenameDialog extends StatefulWidget {
-  const _RenameDialog({required this.l10n});
+class _PortDialog extends StatefulWidget {
+  const _PortDialog({required this.l10n, required this.port});
 
   final AppLocalizations l10n;
+  final int port;
+
+  @override
+  State<_PortDialog> createState() => _PortDialogState();
+}
+
+class _PortDialogState extends State<_PortDialog> {
+  late final _controller = TextEditingController(text: '${widget.port}');
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.l10n.port),
+      content: SizedBox(
+        width: 380,
+        child: TextField(
+          controller: _controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.numbers_rounded, size: 18),
+          ),
+          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: Text(widget.l10n.commonDone),
+        ),
+      ],
+    );
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.l10n, required this.name});
+
+  final AppLocalizations l10n;
+  final String name;
 
   @override
   State<_RenameDialog> createState() => _RenameDialogState();
 }
 
 class _RenameDialogState extends State<_RenameDialog> {
-  final _controller = TextEditingController(text: 'Gnas-Desktop');
+  late final _controller = TextEditingController(text: widget.name);
 
   @override
   void dispose() {

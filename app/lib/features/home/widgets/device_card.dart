@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/demo/demo_data.dart';
+import '../../../core/bridge/models.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/mesh_card.dart';
 
@@ -14,7 +14,7 @@ class DeviceCard extends StatefulWidget {
     this.sendLabel = 'Send',
   });
 
-  final DemoDevice device;
+  final PeerDevice device;
   final VoidCallback? onSend;
   final String trustedLabel;
   final String newLabel;
@@ -47,7 +47,7 @@ class _DeviceCardState extends State<DeviceCard> {
               children: [
                 _DeviceAvatar(device: device),
                 const Spacer(),
-                _SignalBars(strength: device.signal),
+                _SignalBars(strength: device.online ? 4 : 1),
               ],
             ),
             const Spacer(),
@@ -136,7 +136,7 @@ class _DeviceCardState extends State<DeviceCard> {
 class _DeviceAvatar extends StatelessWidget {
   const _DeviceAvatar({required this.device});
 
-  final DemoDevice device;
+  final PeerDevice device;
 
   @override
   Widget build(BuildContext context) {

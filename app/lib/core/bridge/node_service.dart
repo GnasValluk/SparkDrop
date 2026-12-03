@@ -1,0 +1,220 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:meshgate/core/bridge/models.dart';
+import 'package:meshgate/src/rust/api.dart';
+import 'package:meshgate/src/rust/frb_generated.dart';
+
+/// Thrown when the Rust node rejects a command.
+class NodeException implements Exception {
+  const NodeException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Thin typed wrapper around the JSON command API exposed by `meshgate-node`.
+///
+/// The dynamic library is looked up next to the executable first (packaged
+/// builds) and then in the workspace `target` directory (development).
+class NodeService {
+  NodeService._();
+
+  static final NodeService instance = NodeService._();
+  static bool _initialized = false;
+
+  Future<void> ensureInitialized() async {
+    if (_initialized) return;
+    final path = _libraryPath();
+    await RustLib.init(externalLibrary: ExternalLibrary.open(path));
+    _initialized = true;
+  }
+
+  Future<dynamic> call(
+    String command, [
+    Map<String, dynamic> arguments = const {},
+  ]) async {
+    await ensureInitialized();
+    final request = jsonEncode({'cmd': command, ...arguments});
+    final raw = await mgCall(request: request);
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw const NodeException('bridge returned an invalid reply');
+    }
+    if (decoded['ok'] != true) {
+      throw NodeException(decoded['error'] as String? ?? 'unknown error');
+    }
+    return decoded['data'];
+  }
+
+  Future<NodeSnapshot> start() async {
+    final data = await call('start');
+    return NodeSnapshot.fromJson(_asMap(data));
+  }
+
+  Future<NodeSnapshot> poll() async {
+    final data = await call('poll');
+    return NodeSnapshot.fromJson(_asMap(data));
+  }
+
+  Future<void> stop() async {
+    await call('stop');
+  }
+
+  Future<PairingState?> pairStartReceive() async {
+    final data = await call('pair_start', {'mode': 'receive'});
+    return PairingState.fromJson(_asMap(data));
+  }
+
+  Future<PairingState?> pairStartSend({
+    String? address,
+    String? pin,
+    String? qr,
+    String? fingerprint,
+  }) async {
+    final data = await call('pair_start', {
+      'mode': 'send',
+      'address': ?address,
+      'pin': ?pin,
+      'qr': ?qr,
+      'fingerprint': ?fingerprint,
+    });
+    return PairingState.fromJson(_asMap(data));
+  }
+
+  Future<void> pairConfirm(bool accepted) async {
+    await call('pair_confirm', {'sas_ok': accepted});
+  }
+
+  Future<void> pairCancel() async {
+    await call('pair_cancel');
+  }
+
+  Future<void> respondOffer(String session, bool accept) async {
+    await call('respond_offer', {'session': session, 'accept': accept});
+  }
+
+  Future<void> send({
+    required String peer,
+    required List<String> paths,
+    int? streams,
+    String? resume,
+  }) async {
+    await call('send', {
+      'peer': peer,
+      'paths': paths,
+      'streams': ?streams,
+      'resume': ?resume,
+    });
+  }
+
+  Future<void> sessionAction(String session, String action) async {
+    await call('session', {'id': session, 'action': action});
+  }
+
+  Future<void> netTest({required String peer, int? bytes}) async {
+    await call('net_test', {'peer': peer, 'bytes': ?bytes});
+  }
+
+  Future<String> exportLogs() async {
+    final data = await call('export_logs');
+    return _asMap(data)['path'] as String? ?? '';
+  }
+
+  Future<List<TrustedDeviceInfo>> trustedList() async {
+    final data = await call('trusted_list');
+    if (data is! List) return const [];
+    return [
+      for (final item in data)
+        if (item is Map<String, dynamic>) TrustedDeviceInfo.fromJson(item),
+    ];
+  }
+
+  Future<bool> trustedRemove(String id) async {
+    final data = await call('trusted_remove', {'id': id});
+    return _asMap(data)['removed'] as bool? ?? false;
+  }
+
+  Future<bool> trustedAuto(String id, bool enabled) async {
+    final data = await call('trusted_auto', {'id': id, 'enabled': enabled});
+    return _asMap(data)['changed'] as bool? ?? false;
+  }
+
+  Future<NodeSettingsInfo> settings() async {
+    final data = await call('settings_get');
+    return NodeSettingsInfo.fromJson(_asMap(data));
+  }
+
+  Future<NodeSettingsInfo> updateSettings(Map<String, dynamic> values) async {
+    final data = await call('settings_set', values);
+    return NodeSettingsInfo.fromJson(_asMap(data));
+  }
+
+  Future<List<HistoryEntry>> history() async {
+    final data = await call('history');
+    if (data is! List) return const [];
+    return [
+      for (final item in data)
+        if (item is Map<String, dynamic>) HistoryEntry.fromJson(item),
+    ];
+  }
+
+  Future<String> bridgeVersion() => mgVersion();
+
+  Future<int> protocolVersion() => mgProtocolVersion();
+
+  Future<List<String>> pickPaths({
+    bool folders = false,
+    bool multiple = true,
+  }) async {
+    await ensureInitialized();
+    return mgPickPaths(folders: folders, multiple: multiple);
+  }
+
+  Future<void> openPath(String path) async {
+    await ensureInitialized();
+    final error = await mgOpenPath(path: path);
+    if (error.isNotEmpty) throw NodeException(error);
+  }
+
+  static Map<String, dynamic> _asMap(dynamic value) =>
+      value is Map<String, dynamic> ? value : const {};
+
+  static String _libraryPath() {
+    final extension = Platform.isWindows
+        ? '.dll'
+        : Platform.isMacOS
+        ? '.dylib'
+        : '.so';
+    final fileName = Platform.isWindows || Platform.isMacOS
+        ? 'meshgate_bridge$extension'
+        : 'libmeshgate_bridge$extension';
+    final executable = File(Platform.resolvedExecutable).parent.path;
+    final cwd = Directory.current.path;
+    final development = <String>[
+      '$cwd${Platform.pathSeparator}..${Platform.pathSeparator}core${Platform.pathSeparator}target${Platform.pathSeparator}debug${Platform.pathSeparator}$fileName',
+      '$cwd${Platform.pathSeparator}core${Platform.pathSeparator}target${Platform.pathSeparator}debug${Platform.pathSeparator}$fileName',
+      '$cwd${Platform.pathSeparator}..${Platform.pathSeparator}core${Platform.pathSeparator}target${Platform.pathSeparator}release${Platform.pathSeparator}$fileName',
+      '$cwd${Platform.pathSeparator}core${Platform.pathSeparator}target${Platform.pathSeparator}release${Platform.pathSeparator}$fileName',
+    ];
+    final packaged = <String>[
+      '$executable${Platform.pathSeparator}$fileName',
+      '$executable${Platform.pathSeparator}data${Platform.pathSeparator}flutter_assets${Platform.pathSeparator}$fileName',
+    ];
+    final candidates = kDebugMode
+        ? [...packaged, ...development]
+        : [...packaged, ...development.reversed];
+    for (final candidate in candidates) {
+      if (File(candidate).existsSync()) return candidate;
+    }
+    throw NodeException(
+      'Rust bridge not found. Build it with '
+      '`cargo build -p meshgate-bridge --release`.\n'
+      'Looked in:\n${candidates.join('\n')}',
+    );
+  }
+}

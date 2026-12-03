@@ -1,6 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/demo/demo_data.dart';
+import 'package:meshgate/core/bridge/models.dart';
+import 'package:meshgate/core/bridge/node_service.dart';
+import 'package:meshgate/core/state/node_state.dart';
 import 'package:meshgate/core/theme/tokens.dart';
 import 'package:meshgate/core/utils/formatters.dart';
 import 'package:meshgate/core/widgets/aurora_background.dart';
@@ -10,31 +16,40 @@ import 'package:meshgate/core/widgets/section_header.dart';
 import 'package:meshgate/core/widgets/status_pill.dart';
 import 'package:meshgate/l10n/generated/app_localizations.dart';
 
-class SendScreen extends StatefulWidget {
-  const SendScreen({super.key, required this.deviceId});
+class SendScreen extends ConsumerStatefulWidget {
+  const SendScreen({super.key, this.deviceId, this.initialPaths = const []});
 
-  final String deviceId;
+  final String? deviceId;
+  final List<String> initialPaths;
 
   @override
-  State<SendScreen> createState() => _SendScreenState();
+  ConsumerState<SendScreen> createState() => _SendScreenState();
 }
 
-class _SendScreenState extends State<SendScreen> {
+class _SendScreenState extends ConsumerState<SendScreen> {
+  late final List<String> _paths = [...widget.initialPaths];
   bool _compress = true;
   bool _verify = true;
   bool _keepMetadata = true;
+  bool _busy = false;
 
-  DemoDevice get _device => demoDevices.firstWhere(
-    (device) => device.id == widget.deviceId,
-    orElse: () => demoDevices.first,
-  );
+  PeerDevice? _peer(List<PeerDevice> peers) {
+    final id = widget.deviceId;
+    if (id == null) return null;
+    for (final peer in peers) {
+      if (peer.id == id || peer.id.startsWith(id)) return peer;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final palette = MeshPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final device = _device;
+    final snapshot = ref.watch(nodeProvider).snapshot;
+    final device = _peer(snapshot.peers);
+    final stats = _measure(_paths);
 
     return Scaffold(
       backgroundColor: palette.canvas,
@@ -58,7 +73,7 @@ class _SendScreenState extends State<SendScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           PageHeader(
-                            title: l10n.sendTitle(device.name),
+                            title: l10n.sendTitle(device?.name ?? l10n.destination),
                             subtitle: l10n.sendSubtitle,
                             trailing: StatusPill(
                               label: l10n.encryptedNote,
@@ -70,30 +85,31 @@ class _SendScreenState extends State<SendScreen> {
                           LayoutBuilder(
                             builder: (context, constraints) {
                               final wide = constraints.maxWidth >= 900;
-                              final items = _ItemsCard(l10n: l10n);
+                              final items = _ItemsCard(
+                                l10n: l10n,
+                                paths: _paths,
+                                onAdd: _addFiles,
+                                onAddFolder: _addFolder,
+                                onRemove: (path) =>
+                                    setState(() => _paths.remove(path)),
+                              );
                               final summary = _SummaryCard(
                                 l10n: l10n,
                                 device: device,
+                                paths: _paths,
+                                stats: stats,
                                 compress: _compress,
                                 verify: _verify,
                                 keepMetadata: _keepMetadata,
+                                busy: _busy,
                                 onCompress: (value) =>
                                     setState(() => _compress = value),
                                 onVerify: (value) =>
                                     setState(() => _verify = value),
                                 onKeepMetadata: (value) =>
                                     setState(() => _keepMetadata = value),
-                                onStart: () {
-                                  ScaffoldMessenger.of(context)
-                                    ..hideCurrentSnackBar()
-                                    ..showSnackBar(
-                                      SnackBar(
-                                        content: Text(l10n.demoNotice),
-                                        width: 420,
-                                      ),
-                                    );
-                                  context.go('/transfers');
-                                },
+                                onPickDevice: _pickDevice,
+                                onStart: () => _start(device),
                               );
                               if (!wide) {
                                 return Column(
@@ -133,6 +149,140 @@ class _SendScreenState extends State<SendScreen> {
       ),
     );
   }
+
+  Future<void> _addFiles() async {
+    final paths = await NodeService.instance.pickPaths(
+      folders: false,
+      multiple: true,
+    );
+    if (!mounted) return;
+    setState(() => _paths.addAll(paths.where((p) => !_paths.contains(p))));
+  }
+
+  Future<void> _addFolder() async {
+    final paths = await NodeService.instance.pickPaths(
+      folders: true,
+      multiple: false,
+    );
+    if (!mounted) return;
+    setState(() => _paths.addAll(paths.where((p) => !_paths.contains(p))));
+  }
+
+  Future<void> _pickDevice() async {
+    final peers = ref
+        .read(nodeProvider)
+        .snapshot
+        .peers
+        .where((peer) => peer.online)
+        .toList();
+    final id = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(AppLocalizations.of(context).destination),
+        content: SizedBox(
+          width: 360,
+          child: peers.isEmpty
+              ? Text(AppLocalizations.of(context).noDevicesBody)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final peer in peers)
+                      ListTile(
+                        leading: Icon(peer.icon),
+                        title: Text(peer.name),
+                        subtitle: Text(peer.ip),
+                        onTap: () => Navigator.of(context).pop(peer.id),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+    if (id == null || !mounted) return;
+    context.pushReplacement(
+      '/send?device=${Uri.encodeComponent(id)}'
+      '&paths=${Uri.encodeComponent(_jsonPaths())}',
+    );
+  }
+
+  String _jsonPaths() => jsonEncode(_paths);
+
+  Future<void> _start(PeerDevice? device) async {
+    final l10n = AppLocalizations.of(context);
+    if (device == null) {
+      await _pickDevice();
+      return;
+    }
+    if (_paths.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.chooseFiles), width: 320),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final settings = ref.read(nodeProvider).snapshot.status;
+      await ref
+          .read(nodeProvider.notifier)
+          .send(
+            peer: device.id,
+            paths: _paths,
+            streams: settings == null || settings.maxThreads <= 0
+                ? null
+                : settings.maxThreads,
+          );
+      if (mounted) context.go('/transfers');
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error'), width: 520),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+}
+
+({int bytes, int files}) _measure(List<String> paths) {
+  var bytes = 0;
+  var files = 0;
+  for (final path in paths) {
+    final type = FileSystemEntity.typeSync(path);
+    if (type == FileSystemEntityType.file) {
+      bytes += File(path).lengthSync();
+      files += 1;
+    } else if (type == FileSystemEntityType.directory) {
+      try {
+        for (final entry in Directory(path).listSync(followLinks: false)) {
+          if (entry is File) {
+            bytes += entry.lengthSync();
+            files += 1;
+          } else if (entry is Directory) {
+            files += 1;
+          }
+        }
+      } on FileSystemException {
+        files += 1;
+      }
+    }
+  }
+  return (bytes: bytes, files: files);
+}
+
+String _baseName(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  final trimmed = normalized.endsWith('/')
+      ? normalized.substring(0, normalized.length - 1)
+      : normalized;
+  final index = trimmed.lastIndexOf('/');
+  return index < 0 ? trimmed : trimmed.substring(index + 1);
+}
+
+String _parentPath(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  final index = normalized.lastIndexOf('/');
+  return index <= 0 ? normalized : normalized.substring(0, index);
 }
 
 class _TopBar extends StatelessWidget {
@@ -178,40 +328,19 @@ class _TopBar extends StatelessWidget {
 }
 
 class _ItemsCard extends StatelessWidget {
-  const _ItemsCard({required this.l10n});
+  const _ItemsCard({
+    required this.l10n,
+    required this.paths,
+    required this.onAdd,
+    required this.onAddFolder,
+    required this.onRemove,
+  });
 
   final AppLocalizations l10n;
-
-  static const _items = [
-    (
-      icon: Icons.folder_zip_rounded,
-      name: 'Project-Orion.zip',
-      path: '~/Documents/Projects',
-      size: 2400000000,
-      color: MeshColors.indigo400,
-    ),
-    (
-      icon: Icons.movie_outlined,
-      name: 'launch-teaser.mov',
-      path: '~/Movies/2026',
-      size: 1680000000,
-      color: MeshColors.teal500,
-    ),
-    (
-      icon: Icons.folder_rounded,
-      name: 'Design system',
-      path: '~/Design/tokens',
-      size: 84000000,
-      color: MeshColors.indigo300,
-    ),
-    (
-      icon: Icons.description_outlined,
-      name: 'handoff-notes.pdf',
-      path: '~/Documents/Design',
-      size: 6200000,
-      color: MeshColors.warningLight,
-    ),
-  ];
+  final List<String> paths;
+  final VoidCallback onAdd;
+  final VoidCallback onAddFolder;
+  final ValueChanged<String> onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -224,21 +353,41 @@ class _ItemsCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(l10n.itemsCount(_items.length), style: text.titleMedium),
+              Text(l10n.itemsCount(paths.length), style: text.titleMedium),
               const Spacer(),
               TextButton.icon(
-                onPressed: () {},
+                onPressed: onAddFolder,
+                icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                label: Text(l10n.chooseFolder),
+              ),
+              TextButton.icon(
+                onPressed: onAdd,
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: Text(l10n.addMore),
               ),
             ],
           ),
           const SizedBox(height: MeshSpacing.sm),
-          for (var i = 0; i < _items.length; i++) ...[
-            _ItemRow(item: _items[i], cancelLabel: l10n.cancel),
-            if (i != _items.length - 1)
-              Divider(color: palette.border, height: 1),
-          ],
+          if (paths.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: MeshSpacing.xl),
+              child: Center(
+                child: Text(
+                  l10n.chooseFiles,
+                  style: text.bodyMedium?.copyWith(color: palette.textTertiary),
+                ),
+              ),
+            )
+          else
+            for (var i = 0; i < paths.length; i++) ...[
+              _ItemRow(
+                path: paths[i],
+                cancelLabel: l10n.cancel,
+                onRemove: () => onRemove(paths[i]),
+              ),
+              if (i != paths.length - 1)
+                Divider(color: palette.border, height: 1),
+            ],
         ],
       ),
     );
@@ -246,10 +395,15 @@ class _ItemsCard extends StatelessWidget {
 }
 
 class _ItemRow extends StatefulWidget {
-  const _ItemRow({required this.item, required this.cancelLabel});
+  const _ItemRow({
+    required this.path,
+    required this.cancelLabel,
+    required this.onRemove,
+  });
 
-  final ({IconData icon, String name, String path, int size, Color color}) item;
+  final String path;
   final String cancelLabel;
+  final VoidCallback onRemove;
 
   @override
   State<_ItemRow> createState() => _ItemRowState();
@@ -262,7 +416,14 @@ class _ItemRowState extends State<_ItemRow> {
   Widget build(BuildContext context) {
     final palette = MeshPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final item = widget.item;
+    final type = FileSystemEntity.typeSync(widget.path);
+    final folder = type == FileSystemEntityType.directory;
+    final size = type == FileSystemEntityType.file
+        ? File(widget.path).lengthSync()
+        : null;
+    final icon = folder ? Icons.folder_rounded : Icons.insert_drive_file_rounded;
+    final color = folder ? MeshColors.indigo300 : MeshColors.teal500;
+
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -282,10 +443,10 @@ class _ItemRowState extends State<_ItemRow> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: item.color.withValues(alpha: 0.12),
+                color: color.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(MeshRadii.sm),
               ),
-              child: Icon(item.icon, color: item.color, size: 20),
+              child: Icon(icon, color: color, size: 20),
             ),
             const SizedBox(width: MeshSpacing.md),
             Expanded(
@@ -294,13 +455,13 @@ class _ItemRowState extends State<_ItemRow> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    item.name,
+                    _baseName(widget.path),
                     style: text.titleSmall,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    item.path,
+                    _parentPath(widget.path),
                     style: text.bodySmall?.copyWith(
                       color: palette.textTertiary,
                     ),
@@ -311,7 +472,7 @@ class _ItemRowState extends State<_ItemRow> {
             ),
             const SizedBox(width: MeshSpacing.md),
             Text(
-              formatBytes(item.size),
+              size == null ? '—' : formatBytes(size),
               style: MeshType.mono(size: 12, color: palette.textSecondary),
             ),
             const SizedBox(width: MeshSpacing.sm),
@@ -320,7 +481,7 @@ class _ItemRowState extends State<_ItemRow> {
               duration: MeshMotion.fast,
               child: IconButton(
                 tooltip: widget.cancelLabel,
-                onPressed: () {},
+                onPressed: widget.onRemove,
                 icon: const Icon(Icons.close_rounded, size: 18),
                 visualDensity: VisualDensity.compact,
               ),
@@ -336,23 +497,31 @@ class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.l10n,
     required this.device,
+    required this.paths,
+    required this.stats,
     required this.compress,
     required this.verify,
     required this.keepMetadata,
+    required this.busy,
     required this.onCompress,
     required this.onVerify,
     required this.onKeepMetadata,
+    required this.onPickDevice,
     required this.onStart,
   });
 
   final AppLocalizations l10n;
-  final DemoDevice device;
+  final PeerDevice? device;
+  final List<String> paths;
+  final ({int bytes, int files}) stats;
   final bool compress;
   final bool verify;
   final bool keepMetadata;
+  final bool busy;
   final ValueChanged<bool> onCompress;
   final ValueChanged<bool> onVerify;
   final ValueChanged<bool> onKeepMetadata;
+  final VoidCallback onPickDevice;
   final VoidCallback onStart;
 
   @override
@@ -369,7 +538,7 @@ class _SummaryCard extends StatelessWidget {
               Text(l10n.readyToSend, style: text.titleMedium),
               const Spacer(),
               StatusPill(
-                label: '4.2 GB',
+                label: formatBytes(stats.bytes),
                 dense: true,
                 color: palette.accentText,
               ),
@@ -377,7 +546,7 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: MeshSpacing.xs),
           Text(
-            l10n.itemsCount(4),
+            l10n.itemsCount(stats.files),
             style: text.bodySmall?.copyWith(color: palette.textTertiary),
           ),
           const SizedBox(height: MeshSpacing.xl),
@@ -386,47 +555,61 @@ class _SummaryCard extends StatelessWidget {
             style: text.labelMedium?.copyWith(color: palette.textTertiary),
           ),
           const SizedBox(height: MeshSpacing.sm),
-          Container(
-            padding: const EdgeInsets.all(MeshSpacing.md),
-            decoration: BoxDecoration(
-              color: palette.surfaceSunken,
-              borderRadius: BorderRadius.circular(MeshRadii.md),
-              border: Border.all(color: palette.border),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    gradient: MeshGradients.aurora,
-                    borderRadius: BorderRadius.circular(MeshRadii.sm),
+          InkWell(
+            borderRadius: BorderRadius.circular(MeshRadii.md),
+            onTap: onPickDevice,
+            child: Container(
+              padding: const EdgeInsets.all(MeshSpacing.md),
+              decoration: BoxDecoration(
+                color: palette.surfaceSunken,
+                borderRadius: BorderRadius.circular(MeshRadii.md),
+                border: Border.all(color: palette.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: MeshGradients.aurora,
+                      borderRadius: BorderRadius.circular(MeshRadii.sm),
+                    ),
+                    child: Icon(
+                      device?.icon ?? Icons.devices_other_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
-                  child: Icon(device.icon, color: Colors.white, size: 20),
-                ),
-                const SizedBox(width: MeshSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(device.name, style: text.titleSmall),
-                      const SizedBox(height: 1),
-                      Text(
-                        device.ip,
-                        style: MeshType.mono(
-                          size: 11,
-                          color: palette.textTertiary,
+                  const SizedBox(width: MeshSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(device?.name ?? l10n.destination,
+                            style: text.titleSmall),
+                        const SizedBox(height: 1),
+                        Text(
+                          device?.ip ?? l10n.noDevicesBody,
+                          style: MeshType.mono(
+                            size: 11,
+                            color: palette.textTertiary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                Icon(
-                  Icons.verified_user_rounded,
-                  size: 17,
-                  color: palette.success,
-                ),
-              ],
+                  Icon(
+                    device?.trusted ?? false
+                        ? Icons.verified_user_rounded
+                        : Icons.edit_outlined,
+                    size: 17,
+                    color: device?.trusted ?? false
+                        ? palette.success
+                        : palette.textTertiary,
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: MeshSpacing.xl),
@@ -455,9 +638,9 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: MeshSpacing.xl),
           GradientButton(
-            label: l10n.startTransfer,
+            label: busy ? l10n.pairWaiting : l10n.startTransfer,
             icon: Icons.arrow_upward_rounded,
-            onPressed: onStart,
+            onPressed: busy || paths.isEmpty ? null : onStart,
           ),
           const SizedBox(height: MeshSpacing.md),
           Row(

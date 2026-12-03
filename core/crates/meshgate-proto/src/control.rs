@@ -327,6 +327,16 @@ pub enum ControlMessage {
     PairConfirm {
         sas_ok: bool,
     },
+    /// Client asks the receiver to read `bytes` raw payload bytes that follow
+    /// this frame. Used by the diagnostics throughput probe (v5).
+    Probe {
+        nonce: u64,
+        bytes: u64,
+    },
+    /// Receiver confirms it consumed the probe payload (v5).
+    ProbeAck {
+        nonce: u64,
+    },
 }
 
 impl ControlMessage {
@@ -349,7 +359,9 @@ impl ControlMessage {
             }
             Self::Cancel { .. } => FrameType::Cancel,
             Self::Error { .. } => FrameType::Error,
-            Self::Ping { .. } | Self::Pong { .. } => FrameType::Ping,
+            Self::Ping { .. } | Self::Pong { .. } | Self::Probe { .. } | Self::ProbeAck { .. } => {
+                FrameType::Ping
+            }
         }
     }
 
@@ -465,6 +477,11 @@ mod tests {
             },
             ControlMessage::Ping { nonce: 1 },
             ControlMessage::Pong { nonce: 1 },
+            ControlMessage::Probe {
+                nonce: 2,
+                bytes: 4096,
+            },
+            ControlMessage::ProbeAck { nonce: 2 },
             ControlMessage::FilesDone {
                 files: vec![FileDone {
                     file_id: 2,

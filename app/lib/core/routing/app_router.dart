@@ -1,6 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/demo/demo_data.dart';
 import 'package:meshgate/core/theme/tokens.dart';
 import 'package:meshgate/features/devices/presentation/devices_screen.dart';
 import 'package:meshgate/features/diagnostics/presentation/diagnostics_screen.dart';
@@ -71,7 +72,8 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) => _fadePage(
         state: state,
         child: SendScreen(
-          deviceId: state.uri.queryParameters['device'] ?? demoDevices.first.id,
+          deviceId: state.uri.queryParameters['device'],
+          initialPaths: _paths(state.uri.queryParameters['paths']),
         ),
       ),
     ),
@@ -83,6 +85,22 @@ final appRouter = GoRouter(
     ),
   ],
 );
+
+List<String> _paths(String? raw) {
+  if (raw == null || raw.isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is List) {
+      return [
+        for (final item in decoded)
+          if (item is String) item,
+      ];
+    }
+  } on FormatException {
+    return const [];
+  }
+  return const [];
+}
 
 CustomTransitionPage<void> _fadePage({
   required GoRouterState state,

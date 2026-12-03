@@ -9,6 +9,7 @@ pub mod discovery;
 pub mod framed;
 pub mod journal;
 pub mod pairing;
+pub mod probe;
 pub mod session;
 pub mod tls;
 
@@ -29,10 +30,11 @@ pub use pairing::{
     PairingTicket, SasConfirm, TrustLookup, format_sas, pair_connect, pair_connect_timeout,
     pair_listen, pair_listen_timeout, pairing_now, pin_from_token, random_pairing_secret, sas_code,
 };
+pub use probe::{DEFAULT_PROBE_BYTES, MAX_PROBE_BYTES, ProbeReport, probe_throughput};
 pub use session::{
-    ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, FLAG_LAST, MAX_STREAMS_DESKTOP,
-    MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport,
-    SessionCommand, parse_peer, receive_once, send_file, send_path,
+    ConfirmFn, DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, FLAG_LAST, FileCallback, FileEvent,
+    FileStatus, MAX_STREAMS_DESKTOP, MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport,
+    SendOptions, SendReport, SessionCommand, parse_peer, receive_once, send_file, send_path,
 };
 pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerprint};
 

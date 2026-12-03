@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 
 /// Current schema version. Bump on every migration.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// SQL executed when creating a fresh database.
 pub const SCHEMA_SQL: &str = r#"
@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS transfers (
     file_count    INTEGER NOT NULL DEFAULT 0,
     files_done    INTEGER NOT NULL DEFAULT 0,
     save_path     TEXT,
+    source_paths  TEXT,
     started_at    INTEGER NOT NULL,
     finished_at   INTEGER,
     error_code    TEXT
@@ -174,6 +175,11 @@ impl TrustStore {
         }
         if found < SCHEMA_VERSION {
             connection.execute_batch(SCHEMA_SQL)?;
+            // v1 databases already had a `transfers` table; CREATE TABLE IF
+            // NOT EXISTS above leaves it untouched, so apply the v2 column.
+            if found == 1 {
+                connection.execute_batch("ALTER TABLE transfers ADD COLUMN source_paths TEXT;")?;
+            }
             connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         // WAL keeps readers non-blocking while a transfer updates history.
@@ -316,6 +322,170 @@ impl TrustStore {
             .connection
             .execute("DELETE FROM settings WHERE key = ?1", params![key])?;
         Ok(changed > 0)
+    }
+
+    /// Insert or update one transfer-history row.
+    pub fn record_transfer(&self, record: &TransferRecord) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT INTO transfers (
+                 session_id, peer_id, direction, state, total_bytes, bytes_done,
+                 file_count, files_done, save_path, source_paths, started_at, finished_at,
+                 error_code
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(session_id) DO UPDATE SET
+                 state = excluded.state,
+                 total_bytes = excluded.total_bytes,
+                 bytes_done = excluded.bytes_done,
+                 file_count = excluded.file_count,
+                 files_done = excluded.files_done,
+                 save_path = excluded.save_path,
+                 source_paths = COALESCE(excluded.source_paths, transfers.source_paths),
+                 finished_at = excluded.finished_at,
+                 error_code = excluded.error_code",
+            params![
+                record.session_id,
+                record.peer_id.as_slice(),
+                record.direction.as_str(),
+                record.state,
+                record.total_bytes as i64,
+                record.bytes_done as i64,
+                record.file_count as i64,
+                record.files_done as i64,
+                record.save_path,
+                record.source_paths,
+                record.started_at,
+                record.finished_at,
+                record.error_code,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Most recent transfer rows first.
+    pub fn list_transfers(&self, limit: u32) -> Result<Vec<TransferRecord>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT session_id, peer_id, direction, state, total_bytes, bytes_done,
+                    file_count, files_done, save_path, source_paths, started_at, finished_at,
+                    error_code
+             FROM transfers ORDER BY started_at DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map(params![i64::from(limit)], row_to_transfer)?;
+        let mut records = Vec::new();
+        for row in rows {
+            records.push(row?);
+        }
+        Ok(records)
+    }
+
+    /// Sessions that had not reached a terminal state when the app last ran.
+    pub fn list_unfinished(&self, limit: u32) -> Result<Vec<TransferRecord>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT session_id, peer_id, direction, state, total_bytes, bytes_done,
+                    file_count, files_done, save_path, source_paths, started_at, finished_at,
+                    error_code
+             FROM transfers WHERE state NOT IN ('completed', 'failed', 'cancelled')
+             ORDER BY started_at DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map(params![i64::from(limit)], row_to_transfer)?;
+        let mut records = Vec::new();
+        for row in rows {
+            records.push(row?);
+        }
+        Ok(records)
+    }
+}
+
+fn row_to_transfer(row: &rusqlite::Row<'_>) -> rusqlite::Result<TransferRecord> {
+    let peer_id: Vec<u8> = row.get(1)?;
+    let direction: String = row.get(2)?;
+    Ok(TransferRecord {
+        session_id: row.get(0)?,
+        peer_id: device_id_from_blob(&peer_id).map_err(to_sql_error)?,
+        direction: TransferDirection::parse(&direction).map_err(to_sql_error)?,
+        state: row.get(3)?,
+        total_bytes: row.get::<_, i64>(4)? as u64,
+        bytes_done: row.get::<_, i64>(5)? as u64,
+        file_count: row.get::<_, i64>(6)? as u64,
+        files_done: row.get::<_, i64>(7)? as u64,
+        save_path: row.get(8)?,
+        source_paths: row.get(9)?,
+        started_at: row.get(10)?,
+        finished_at: row.get(11)?,
+        error_code: row.get(12)?,
+    })
+}
+
+/// Direction of a transfer as stored in the history table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferDirection {
+    Send,
+    Receive,
+}
+
+impl TransferDirection {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Send => "send",
+            Self::Receive => "receive",
+        }
+    }
+
+    pub fn parse(value: &str) -> Result<Self, StoreError> {
+        match value {
+            "send" => Ok(Self::Send),
+            "receive" => Ok(Self::Receive),
+            other => Err(StoreError::Corrupt(format!(
+                "unknown transfer direction: {other}"
+            ))),
+        }
+    }
+}
+
+/// One row of transfer history, including sessions that are still running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferRecord {
+    pub session_id: String,
+    pub peer_id: [u8; 16],
+    pub direction: TransferDirection,
+    pub state: String,
+    pub total_bytes: u64,
+    pub bytes_done: u64,
+    pub file_count: u64,
+    pub files_done: u64,
+    pub save_path: Option<String>,
+    /// JSON array of the local paths a send started from, so the UI can offer
+    /// "continue" after a restart. `None` for received sessions.
+    pub source_paths: Option<String>,
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+    pub error_code: Option<String>,
+}
+
+impl TransferRecord {
+    /// Fresh record with counters at zero and no finish timestamp.
+    #[must_use]
+    pub fn new(
+        session_id: impl Into<String>,
+        peer_id: [u8; 16],
+        direction: TransferDirection,
+        started_at: i64,
+    ) -> Self {
+        Self {
+            session_id: session_id.into(),
+            peer_id,
+            direction,
+            state: "active".to_owned(),
+            total_bytes: 0,
+            bytes_done: 0,
+            file_count: 0,
+            files_done: 0,
+            save_path: None,
+            source_paths: None,
+            started_at,
+            finished_at: None,
+            error_code: None,
+        }
     }
 }
 
@@ -485,6 +655,31 @@ mod tests {
     }
 
     #[test]
+    fn transfer_history_roundtrip() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut record = TransferRecord::new("s-1", [7; 16], TransferDirection::Send, 10);
+        record.total_bytes = 1_000;
+        record.bytes_done = 400;
+        record.file_count = 3;
+        store.record_transfer(&record).expect("insert");
+
+        let listed = store.list_transfers(10).expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0], record);
+
+        record.bytes_done = 1_000;
+        record.files_done = 3;
+        record.state = "completed".into();
+        record.finished_at = Some(20);
+        store.record_transfer(&record).expect("update");
+
+        let listed = store.list_transfers(10).expect("list");
+        assert_eq!(listed[0].state, "completed");
+        assert_eq!(listed[0].bytes_done, 1_000);
+        assert!(store.list_unfinished(10).expect("unfinished").is_empty());
+    }
+
+    #[test]
     fn settings_roundtrip() {
         let store = TrustStore::open_in_memory().expect("open");
         assert_eq!(store.setting("device_name").expect("get"), None);
@@ -496,6 +691,61 @@ mod tests {
         );
         assert!(store.remove_setting("device_name").expect("remove"));
         assert_eq!(store.setting("device_name").expect("get"), None);
+    }
+
+    #[test]
+    fn migrates_v1_transfers_to_source_paths() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("v1.sqlite3");
+        {
+            let connection = Connection::open(&path).expect("open sqlite");
+            connection
+                .execute_batch(
+                    "CREATE TABLE transfers (
+                         session_id    TEXT PRIMARY KEY,
+                         peer_id       BLOB NOT NULL,
+                         direction     TEXT NOT NULL,
+                         state         TEXT NOT NULL,
+                         total_bytes   INTEGER NOT NULL DEFAULT 0,
+                         bytes_done    INTEGER NOT NULL DEFAULT 0,
+                         file_count    INTEGER NOT NULL DEFAULT 0,
+                         files_done    INTEGER NOT NULL DEFAULT 0,
+                         save_path     TEXT,
+                         started_at    INTEGER NOT NULL,
+                         finished_at   INTEGER,
+                         error_code    TEXT
+                     );
+                     INSERT INTO transfers (
+                         session_id, peer_id, direction, state, started_at
+                     ) VALUES (
+                         'old-session',
+                         x'000102030405060708090A0B0C0D0E0F',
+                         'send', 'active', 100
+                     );",
+                )
+                .expect("create v1 schema");
+            connection
+                .pragma_update(None, "user_version", 1)
+                .expect("set version");
+        }
+
+        let store = TrustStore::open(&path).expect("migrate");
+        let version: u32 = store
+            .connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("user_version");
+        assert_eq!(version, SCHEMA_VERSION);
+
+        let mut record = TransferRecord::new("new-session", [3; 16], TransferDirection::Send, 200);
+        record.source_paths = Some(r#"["C:\\tmp\\file.bin"]"#.into());
+        store.record_transfer(&record).expect("record");
+        let records = store.list_transfers(10).expect("list");
+        assert_eq!(records.len(), 2);
+        assert_eq!(
+            records[0].source_paths.as_deref(),
+            Some(r#"["C:\\tmp\\file.bin"]"#)
+        );
+        assert!(records[1].source_paths.is_none());
     }
 
     #[test]

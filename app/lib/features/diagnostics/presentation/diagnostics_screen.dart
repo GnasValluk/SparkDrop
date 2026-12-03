@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:meshgate/core/state/node_state.dart';
 import 'package:meshgate/core/theme/tokens.dart';
 import 'package:meshgate/core/widgets/aurora_background.dart';
 import 'package:meshgate/core/widgets/gradient_button.dart';
@@ -10,35 +12,65 @@ import 'package:meshgate/core/widgets/section_header.dart';
 import 'package:meshgate/core/widgets/status_pill.dart';
 import 'package:meshgate/l10n/generated/app_localizations.dart';
 
-class DiagnosticsScreen extends StatefulWidget {
+class DiagnosticsScreen extends ConsumerStatefulWidget {
   const DiagnosticsScreen({super.key});
 
   @override
-  State<DiagnosticsScreen> createState() => _DiagnosticsScreenState();
+  ConsumerState<DiagnosticsScreen> createState() => _DiagnosticsScreenState();
 }
 
-class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
-  static const _maxMbps = 1200.0;
-  double _result = 0;
-  bool _testing = false;
+class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
+  static const _maxMBps = 1200.0;
+  bool _exporting = false;
 
   Future<void> _runTest() async {
-    setState(() {
-      _testing = true;
-      _result = 0;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 1600));
-    if (!mounted) return;
-    setState(() {
-      _testing = false;
-      _result = 942;
-    });
+    final l10n = AppLocalizations.of(context);
+    final snapshot = ref.read(nodeProvider).snapshot;
+    final peers = snapshot.peers
+        .where((peer) => peer.online && peer.trusted)
+        .toList();
+    if (peers.isEmpty) {
+      _toast(l10n.speedTestNoPeer);
+      return;
+    }
+    try {
+      await ref.read(nodeProvider.notifier).netTest(peer: peers.first.id);
+    } catch (error) {
+      if (mounted) _toast(error.toString());
+    }
+  }
+
+  Future<void> _export() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _exporting = true);
+    try {
+      final path = await ref.read(nodeProvider.notifier).exportLogs();
+      if (mounted) _toast(l10n.logsExported(path));
+    } catch (error) {
+      if (mounted) _toast(error.toString());
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  void _toast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), width: 520),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final palette = MeshPalette.of(context);
+    final node = ref.watch(nodeProvider);
+    final status = node.snapshot.status;
+    final snapshot = node.snapshot;
+    final warnings = snapshot.warnings;
+    final probe = snapshot.probe;
+    final testing = probe?.running ?? false;
+    final result = (probe?.bytesPerSecond ?? 0) / 1000000;
+    final interfaces = status?.interfaces ?? const <String>[];
 
     return Scaffold(
       backgroundColor: palette.canvas,
@@ -77,9 +109,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                                           CustomPaint(
                                             size: const Size(320, 190),
                                             painter: _GaugePainter(
-                                              value: _result / _maxMbps,
+                                              value: result / _maxMBps,
                                               palette: palette,
-                                              testing: _testing,
+                                              testing: testing,
                                             ),
                                           ),
                                           Padding(
@@ -90,9 +122,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 Text(
-                                                  _testing
+                                                  testing
                                                       ? '…'
-                                                      : _result.toStringAsFixed(
+                                                      : result.toStringAsFixed(
                                                           0,
                                                         ),
                                                   style: MeshType.mono(
@@ -125,10 +157,21 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'TCP · 1 stream · 10 s',
+                                      probe == null
+                                          ? 'TCP · mutual TLS'
+                                          : testing
+                                          ? l10n.speedTestRunning
+                                          : probe.failed
+                                          ? '${l10n.speedTestFailed}: ${probe.error ?? ''}'
+                                          : l10n.speedTestResult(
+                                              '${result.toStringAsFixed(0)} MB/s',
+                                              probe.elapsedMs,
+                                            ),
                                       style: MeshType.mono(
                                         size: 10,
-                                        color: palette.textTertiary,
+                                        color: probe?.failed ?? false
+                                            ? palette.danger
+                                            : palette.textTertiary,
                                       ),
                                     ),
                                   ],
@@ -146,15 +189,15 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                                   const SizedBox(height: MeshSpacing.md),
                                   _StatRow(
                                     icon: Icons.router_outlined,
-                                    label: 'Interface',
-                                    value: 'Wi-Fi · Home-5G',
+                                    label: 'Device',
+                                    value: status?.name ?? '—',
                                     color: palette.brand,
                                   ),
                                   const SizedBox(height: MeshSpacing.md),
                                   _StatRow(
                                     icon: Icons.numbers_rounded,
                                     label: 'Port',
-                                    value: '47200',
+                                    value: '${status?.port ?? '—'}',
                                     color: palette.accentText,
                                   ),
                                   const SizedBox(height: MeshSpacing.xl),
@@ -164,7 +207,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                                       label: l10n.runTest,
                                       icon: Icons.speed_rounded,
                                       height: 46,
-                                      onPressed: _testing ? null : _runTest,
+                                      onPressed: testing ? null : _runTest,
                                     ),
                                   ),
                                 ],
@@ -190,7 +233,10 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                             },
                           ),
                           const SizedBox(height: MeshSpacing.xxxl),
-                          SectionHeader(title: l10n.networkInterfaces),
+                          SectionHeader(
+                            title: l10n.networkInterfaces,
+                            subtitle: l10n.interfacesHint,
+                          ),
                           const SizedBox(height: MeshSpacing.md),
                           MeshCard(
                             padding: const EdgeInsets.symmetric(
@@ -199,22 +245,44 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                             liftOnHover: false,
                             child: Column(
                               children: [
+                                if (interfaces.isEmpty)
+                                  _InterfaceRow(
+                                    name: 'LAN',
+                                    detail: '—',
+                                    active: false,
+                                  ),
+                                for (final address in interfaces) ...[
+                                  if (address != interfaces.first)
+                                    const Divider(height: 1),
+                                  _InterfaceRow(
+                                    name: 'LAN',
+                                    detail: address,
+                                    active: status != null,
+                                  ),
+                                ],
+                                const Divider(height: 1),
                                 _InterfaceRow(
-                                  name: 'Wi-Fi',
-                                  detail: '192.168.1.10 · fe80::1c2b',
+                                  name: 'Port',
+                                  detail: 'TCP ${status?.port ?? '—'}',
+                                  active: status != null,
+                                ),
+                                const Divider(height: 1),
+                                _InterfaceRow(
+                                  name: 'Identity',
+                                  detail: status?.fingerprint ?? '—',
                                   active: true,
                                 ),
                                 const Divider(height: 1),
                                 _InterfaceRow(
-                                  name: 'Ethernet',
-                                  detail: '10.0.0.4',
+                                  name: 'Platform',
+                                  detail: status?.platform ?? '—',
                                   active: true,
                                 ),
                                 const Divider(height: 1),
                                 _InterfaceRow(
-                                  name: 'Loopback',
-                                  detail: '127.0.0.1',
-                                  active: false,
+                                  name: 'Receive',
+                                  detail: status?.receiveDir ?? '—',
+                                  active: status != null,
                                 ),
                               ],
                             ),
@@ -224,14 +292,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                             title: l10n.logs,
                             subtitle: l10n.logsHint,
                             trailing: TextButton.icon(
-                              onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(l10n.demoNotice),
-                                    width: 420,
-                                  ),
-                                );
-                              },
+                              onPressed: _exporting ? null : _export,
                               icon: const Icon(
                                 Icons.download_rounded,
                                 size: 16,
@@ -246,12 +307,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                for (final line in const [
-                                  'INFO  meshgate::net  listening on 0.0.0.0:47200',
-                                  'INFO  meshgate::discovery  mdns announced (4 peers)',
-                                  'DEBUG meshgate::tls  handshake ok · fingerprint a1b2c3d4',
-                                  'INFO  meshgate::store  schema v1 ready',
-                                ])
+                                for (final line in warnings.isEmpty
+                                    ? [l10n.noWarnings]
+                                    : warnings.reversed.take(20))
                                   Padding(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 3,
@@ -313,7 +371,7 @@ class _TopBar extends StatelessWidget {
           Text(l10n.diagnosticsTitle, style: text.labelLarge),
           const Spacer(),
           StatusPill(
-            label: 'v0.1.0 · M0',
+            label: 'v0.1.0 · M6',
             dense: true,
             color: palette.accentText,
           ),

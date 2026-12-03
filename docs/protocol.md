@@ -112,9 +112,27 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 | `0x09` | `PAUSE` / `RESUME` | control | `session_id` |
 | `0x0A` | `CANCEL` | control | `session_id`, lý do |
 | `0x0B` | `ERROR` | control | `u16 code`, `u16 len`, UTF-8 |
-| `0x0C` | `PING` / `PONG` | control | `u64 nonce` |
+| `0x0C` | `PING` / `PONG` / `PROBE` / `PROBE_ACK` | control | `u64 nonce`; `PROBE` thêm `u64 bytes` + payload thô |
 | `0x0D` | `SESSION_DONE` / `SESSION_RESULT` | control | Tổng kết |
 | `0x0E` | `PAIR_REQUEST` / `PAIR_RESPONSE` / `PAIR_CONFIRM` | control | PIN/token, SAS, xác nhận |
+
+#### Đo thông lượng thô (`PROBE`)
+
+Chẩn đoán dùng chính kết nối control mutual TLS thay vì mở cổng riêng:
+
+```text
+PROBE { nonce: u64, bytes: u64 }
+<bytes> byte ngẫu nhiên (payload thô, cùng kết nối)
+PROBE_ACK { nonce: u64 }
+CANCEL { reason: "probe complete" }
+```
+
+- `PROBE`/`PROBE_ACK` dùng frame type `PING`; `bytes` bị chặn ở 256 MiB, mặc định 32 MiB.
+- Bên nhận đọc đủ payload với timeout 60 s rồi trả `PROBE_ACK` cùng `nonce`; sai
+  `nonce` hoặc quá hạn → đóng kết nối.
+- Probe không tạo manifest, không ghi lịch sử, không tạo transfer và không được
+  tính vào cảnh báo/throughput của phiên thật.
+
 
 ## 3. Danh tính và handshake
 

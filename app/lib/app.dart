@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meshgate/core/routing/app_router.dart';
 import 'package:meshgate/core/state/app_state.dart';
 import 'package:meshgate/core/theme/app_theme.dart';
+import 'package:meshgate/features/shell/desktop_lifecycle.dart';
 import 'package:meshgate/l10n/generated/app_localizations.dart';
 
 class MeshgateApp extends ConsumerWidget {
@@ -30,7 +31,9 @@ class MeshgateApp extends ConsumerWidget {
           data: media.copyWith(
             disableAnimations: media.disableAnimations || settings.reduceMotion,
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: DesktopLifecycle(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

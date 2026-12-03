@@ -82,6 +82,7 @@
   "filterIncomplete": "Dở dang",
   "today": "Hôm nay",
   "yesterday": "Hôm qua",
+  "earlier": "Trước đó",
   "noHistoryTitle": "Chưa có lịch sử",
   "noHistoryBody": "Các phiên hoàn tất và bị ngắt sẽ hiện ở đây.",
   "devicesTitle": "Thiết bị",
@@ -133,5 +134,86 @@
   "verifyHint": "Băm lại từng tệp trước khi đánh dấu hoàn tất",
   "keepMetadata": "Giữ thời gian sửa đổi",
   "readyToSend": "Sẵn sàng gửi",
-  "demoNotice": "Dữ liệu demo — engine truyền có ở M2"
+  "pairShowCode": "Hiện mã của tôi",
+  "pairEnterCode": "Nhập mã máy kia",
+  "pairReceiveHint": "Hiện mã này trên máy kia, rồi xác nhận đúng sáu chữ số.",
+  "pairQrHint": "Hoặc dán liên kết meshgate://.",
+  "pairSuccess": "Đã ghép đôi với {name}",
+  "@pairSuccess": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pairSasTitle": "Xác nhận mã",
+  "pairSasBody": "Hai máy phải hiện cùng một dãy sáu chữ số.",
+  "pairPeer": "Thiết bị",
+  "pairFailed": "Ghép đôi thất bại",
+  "pairPinTitle": "Mã ghép đôi",
+  "pairWaiting": "Đang chờ thiết bị kia…",
+  "pairAddress": "Địa chỉ",
+  "pairReject": "Từ chối",
+  "pairDeviceFound": "Đã tìm thấy thiết bị",
+  "noDevicesTitle": "Chưa có thiết bị",
+  "noDevicesBody": "Hãy chắc hai máy đang ở cùng một mạng.",
+  "accept": "Nhận",
+  "offerBody": "{name} · {count} mục · {size}",
+  "@offerBody": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "incomingTitle": "Có bản gửi đến",
+  "incomingItems": "{count} mục · {size}",
+  "@incomingItems": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "savedTo": "Lưu vào",
+  "conflictPolicy": "Khi trùng tên",
+  "conflictRename": "Giữ cả hai",
+  "conflictOverwrite": "Ghi đè",
+  "conflictSkip": "Bỏ qua",
+  "scanningFiles": "Đang quét tệp từ máy gửi…",
+  "reject": "Từ chối",
+  "desktopSection": "Máy tính",
+  "notifications": "Thông báo",
+  "notificationsHint": "Hiện thông báo hệ thống khi bắt đầu hoặc xong truyền",
+  "minimizeToTray": "Chạy trong khay hệ thống",
+  "minimizeToTrayHint": "Đóng cửa sổ vẫn giữ Meshgate trong khay",
+  "trayOpen": "Mở Meshgate",
+  "trayQuit": "Thoát Meshgate",
+  "filesTitle": "Tệp",
+  "fileStatusPending": "đang chờ",
+  "fileStatusCompleted": "xong",
+  "fileStatusSkipped": "bỏ qua",
+  "fileStatusFailed": "lỗi",
+  "resumeTransfer": "Tiếp tục",
+  "resumeStarted": "Đang tiếp tục truyền",
+  "resumeNeedsPeer": "Thiết bị kia phải trực tuyến để tiếp tục phiên này.",
+  "speedTestNoPeer": "Hãy ghép đôi và bật thiết bị kia trước.",
+  "speedTestRunning": "Đang đo…",
+  "speedTestResult": "{speed} trong {elapsed} ms",
+  "@speedTestResult": {
+    "placeholders": {
+      "speed": { "type": "String" },
+      "elapsed": { "type": "int" }
+    }
+  },
+  "speedTestFailed": "Đo tốc độ thất bại",
+  "logsExported": "Đã lưu chẩn đoán vào {path}",
+  "@logsExported": {
+    "placeholders": {
+      "path": { "type": "String" }
+    }
+  },
+  "noWarnings": "Không có cảnh báo.",
+  "interfacesHint": "Địa chỉ thiết bị khác có thể kết nối tới",
+  "port": "Cổng",
+  "portHint": "Cổng lắng nghe khi truyền (1024–65535)",
+  "portRestart": "Đã lưu cổng — khởi động lại Meshgate để áp dụng",
+  "portInvalid": "Nhập cổng trong khoảng 1024 đến 65535"
 }

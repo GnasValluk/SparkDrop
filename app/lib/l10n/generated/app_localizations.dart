@@ -440,6 +440,12 @@ abstract class AppLocalizations {
   /// **'Yesterday'**
   String get yesterday;
 
+  /// No description provided for @earlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get earlier;
+
   /// No description provided for @noHistoryTitle.
   ///
   /// In en, this message translates to:
@@ -746,11 +752,323 @@ abstract class AppLocalizations {
   /// **'Ready to send'**
   String get readyToSend;
 
-  /// No description provided for @demoNotice.
+  /// No description provided for @pairShowCode.
   ///
   /// In en, this message translates to:
-  /// **'Demo data — transfer engine lands in M2'**
-  String get demoNotice;
+  /// **'Show my code'**
+  String get pairShowCode;
+
+  /// No description provided for @pairEnterCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter their code'**
+  String get pairEnterCode;
+
+  /// No description provided for @pairReceiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show this code on the other device, then confirm the same digits.'**
+  String get pairReceiveHint;
+
+  /// No description provided for @pairQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Or paste a meshgate:// pair link.'**
+  String get pairQrHint;
+
+  /// No description provided for @pairSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Paired with {name}'**
+  String pairSuccess(String name);
+
+  /// No description provided for @pairSasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the code'**
+  String get pairSasTitle;
+
+  /// No description provided for @pairSasBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Both devices must show the same six digits.'**
+  String get pairSasBody;
+
+  /// No description provided for @pairPeer.
+  ///
+  /// In en, this message translates to:
+  /// **'Peer'**
+  String get pairPeer;
+
+  /// No description provided for @pairFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing failed'**
+  String get pairFailed;
+
+  /// No description provided for @pairPinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing code'**
+  String get pairPinTitle;
+
+  /// No description provided for @pairWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the other device…'**
+  String get pairWaiting;
+
+  /// No description provided for @pairAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get pairAddress;
+
+  /// No description provided for @pairReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get pairReject;
+
+  /// No description provided for @pairDeviceFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Device found'**
+  String get pairDeviceFound;
+
+  /// No description provided for @noDevicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices yet'**
+  String get noDevicesTitle;
+
+  /// No description provided for @noDevicesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure both devices are on the same network.'**
+  String get noDevicesBody;
+
+  /// No description provided for @accept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get accept;
+
+  /// No description provided for @offerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {count} items · {size}'**
+  String offerBody(String name, int count, String size);
+
+  /// No description provided for @incomingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming transfer'**
+  String get incomingTitle;
+
+  /// No description provided for @incomingItems.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items · {size}'**
+  String incomingItems(int count, String size);
+
+  /// No description provided for @savedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to'**
+  String get savedTo;
+
+  /// No description provided for @conflictPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Name conflicts'**
+  String get conflictPolicy;
+
+  /// No description provided for @conflictRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep both'**
+  String get conflictRename;
+
+  /// No description provided for @conflictOverwrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get conflictOverwrite;
+
+  /// No description provided for @conflictSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get conflictSkip;
+
+  /// No description provided for @scanningFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Still scanning the sender\'s files…'**
+  String get scanningFiles;
+
+  /// No description provided for @reject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get reject;
+
+  /// No description provided for @desktopSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop'**
+  String get desktopSection;
+
+  /// No description provided for @notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// No description provided for @notificationsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a system notification when transfers start or finish'**
+  String get notificationsHint;
+
+  /// No description provided for @minimizeToTray.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep running in the tray'**
+  String get minimizeToTray;
+
+  /// No description provided for @minimizeToTrayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Closing the window keeps Meshgate in the system tray'**
+  String get minimizeToTrayHint;
+
+  /// No description provided for @trayOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Meshgate'**
+  String get trayOpen;
+
+  /// No description provided for @trayQuit.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit Meshgate'**
+  String get trayQuit;
+
+  /// No description provided for @filesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get filesTitle;
+
+  /// No description provided for @fileStatusPending.
+  ///
+  /// In en, this message translates to:
+  /// **'waiting'**
+  String get fileStatusPending;
+
+  /// No description provided for @fileStatusCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'done'**
+  String get fileStatusCompleted;
+
+  /// No description provided for @fileStatusSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'skipped'**
+  String get fileStatusSkipped;
+
+  /// No description provided for @fileStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'failed'**
+  String get fileStatusFailed;
+
+  /// No description provided for @resumeTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get resumeTransfer;
+
+  /// No description provided for @resumeStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Continuing the transfer'**
+  String get resumeStarted;
+
+  /// No description provided for @resumeNeedsPeer.
+  ///
+  /// In en, this message translates to:
+  /// **'The other device must be online to continue this transfer.'**
+  String get resumeNeedsPeer;
+
+  /// No description provided for @speedTestNoPeer.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a device and make sure it is online first.'**
+  String get speedTestNoPeer;
+
+  /// No description provided for @speedTestRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Measuring…'**
+  String get speedTestRunning;
+
+  /// No description provided for @speedTestResult.
+  ///
+  /// In en, this message translates to:
+  /// **'{speed} over {elapsed} ms'**
+  String speedTestResult(String speed, int elapsed);
+
+  /// No description provided for @speedTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed test failed'**
+  String get speedTestFailed;
+
+  /// No description provided for @logsExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics saved to {path}'**
+  String logsExported(String path);
+
+  /// No description provided for @noWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'No warnings recorded.'**
+  String get noWarnings;
+
+  /// No description provided for @interfacesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Addresses other devices can reach'**
+  String get interfacesHint;
+
+  /// No description provided for @port.
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get port;
+
+  /// No description provided for @portHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening port for transfers (1024–65535)'**
+  String get portHint;
+
+  /// No description provided for @portRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Port saved — restart Meshgate to apply'**
+  String get portRestart;
+
+  /// No description provided for @portInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a port between 1024 and 65535'**
+  String get portInvalid;
 }
 
 class _AppLocalizationsDelegate
