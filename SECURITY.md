@@ -1,26 +1,32 @@
-# Chính sách bảo mật
+# Security Policy
 
-## Báo lỗi
+## Reporting a vulnerability
 
-Repo này là riêng tư. Gửi báo cáo qua GitHub Security Advisory của repo hoặc liên hệ trực tiếp chủ repo. **Không** mở issue công khai cho lỗ hổng chưa được vá.
+Report vulnerabilities through this repository's GitHub Security Advisories or
+contact the maintainer directly. Do **not** open a public issue for an
+unpatched vulnerability.
 
-Bao gồm: phiên bản, nền tảng, bước tái hiện, tác động, log đã lọc (không kèm nội dung file).
+Include the version, platform, reproduction steps, impact, and filtered logs
+(never file contents).
 
-## Phạm vi
+## Scope
 
-- Parser frame/manifest (`sparkdrop-proto`).
-- TLS, fingerprint pinning, ghép đôi (`sparkdrop-net`).
-- Path traversal, ghi đè ngoài thư mục đích (`sparkdrop-engine`).
-- Rò rỉ khóa riêng, log chứa dữ liệu nhạy cảm.
-- FFI: panic qua biên, use-after-free, rò rỉ handle.
+- Frame and manifest parsers (`sparkdrop-proto`).
+- TLS, fingerprint pinning and pairing (`sparkdrop-net`).
+- Path traversal and writes outside the destination (`sparkdrop-engine`).
+- Private key leakage and sensitive data in logs.
+- FFI boundaries: panics across the boundary, use-after-free, handle leaks.
 
-## Nguyên tắc thiết kế
+## Design principles
 
-- Không có chế độ truyền rõ.
-- Không tự mở file nhận, không chạy shell, không theo symlink.
-- Giới hạn cứng cho frame, manifest, kết nối, đề nghị.
-- Mặc định yêu cầu xác nhận; tự động nhận chỉ với thiết bị tin cậy và có thể tắt.
+- No plaintext transfer mode.
+- Received files are never opened automatically; no shell execution; symlinks
+  are not followed.
+- Hard limits on frames, manifests, connections and offers.
+- Confirmation is required by default; automatic accept applies only to trusted
+  devices and can be disabled.
 
-## Công bố
+## Disclosure
 
-Sau khi vá: ghi mục trong `CHANGELOG.md`, mô tả tác động và phiên bản đã sửa, không công bố chi tiết khai thác trước khi người dùng có bản vá.
+Once a fix is available, add a `CHANGELOG.md` entry describing the impact and
+the fixed version. Do not publish exploit details before users can update.

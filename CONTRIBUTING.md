@@ -1,6 +1,6 @@
 # Đóng góp
 
-Repo riêng tư. Quy trình tối thiểu:
+Dự án phát hành theo giấy phép Apache 2.0. Quy trình tối thiểu:
 
 ## Nhánh
 

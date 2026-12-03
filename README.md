@@ -4,55 +4,55 @@
 
 <h1 align="center">SparkDrop</h1>
 
-<p align="center"><strong>Truyền file trong LAN, không qua cloud</strong><br/>
-Windows và Android · TLS 1.3 mutual · không tài khoản · không giới hạn dung lượng.</p>
+<p align="center"><strong>Fast, private file transfer over your local network</strong><br/>
+Windows and Android · mutual TLS 1.3 · no account · no size limit.</p>
 
 <p align="center">
-  <a href="https://github.com/GnasValluk/SparkDrop/releases"><img src="https://img.shields.io/github/v/release/GnasValluk/SparkDrop?include_prereleases&label=release" alt="Release"></a>
-  <img src="https://img.shields.io/badge/protocol-v5-FF6A1A" alt="Protocol v5">
+  <a href="https://github.com/GnasValluk/SparkDrop/releases"><img src="https://img.shields.io/github/v/release/GnasValluk/SparkDrop?label=release" alt="Release"></a>
+  <img src="https://img.shields.io/badge/license-Apache--2.0-FF6A1A" alt="Apache 2.0">
+  <img src="https://img.shields.io/badge/protocol-v5-555555" alt="Protocol v5">
 </p>
 
 ---
 
-## Tải về
+## Download
 
-Bản mới nhất nằm trong [GitHub Releases](https://github.com/GnasValluk/SparkDrop/releases).
+The latest builds are published on [GitHub Releases](https://github.com/GnasValluk/SparkDrop/releases).
 
-| Nền tảng | Tệp | Ghi chú |
+| Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.1.0.exe` | Một tệp, chạy trực tiếp; lần đầu mở màn hình thiết lập |
-| Windows 11 ARM64 | `SparkDrop-0.1.0.exe` | Dùng bản x64 qua chế độ tương thích của Windows 11 |
-| Android 7.0+ | `SparkDrop-0.1.0-android.apk` | ARMv7, ARM64 và x86_64; APK ký bằng debug key |
+| Windows 10/11 x64 | `SparkDrop-0.1.0.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.1.0.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.1.0-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
 
-- **Windows:** chạy `.exe`; chạy tệp của bản mới để cập nhật bản đã cài. Ứng dụng chưa ký số nên SmartScreen có thể cảnh báo — chọn **More info → Run anyway**.
-- **Android:** cho phép cài từ nguồn không xác định, mở APK và cấp quyền thông báo.
+- **Windows:** run the `.exe`; running a newer release upgrades the installed copy. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
+- **Android:** allow installs from unknown sources, open the APK and grant notification permission.
+- The APK targets `armeabi-v7a`, `arm64-v8a` and `x86_64`. Flutter does not provide an x86 32-bit engine.
+- `SHA256SUMS.txt` is attached to each release for integrity checks.
 
-APK là bản phổ thông cho `armeabi-v7a`, `arm64-v8a` và `x86_64`. Flutter không
-phát hành engine cho Android x86 32-bit, nên không có ABI đó.
+## Features
 
-## Tính năng
+- **Local network only:** mDNS and UDP multicast discovery, PIN/QR pairing with SAS confirmation, no relay server.
+- **Secure by default:** mutual TLS 1.3, pinned fingerprints, and changed fingerprints are rejected before the PIN check.
+- **Built for large transfers:** paged manifests, small-file batching, adaptive streams, resume after network loss, pause, resume and cancel.
+- **Windows:** system tray, notifications, drag and drop, diagnostics, single instance, first-run setup for language, theme, install folder and desktop shortcut.
+- **Android:** foreground service, multicast lock, SAF picker, app-private receive folder.
+- **Quick send:** pick files or folders, or paste one or more paths.
+- **Maintenance:** reset the app or uninstall it from Settings.
 
-- **Chỉ trong LAN:** discovery mDNS + UDP multicast, ghép đôi PIN/QR với SAS; không server trung gian.
-- **Bảo mật:** TLS 1.3 mutual, ghim fingerprint, chặn fingerprint thay đổi trước khi kiểm tra PIN.
-- **Truyền lớn:** manifest theo trang, batch file nhỏ, nhiều luồng thích ứng, resume sau rớt mạng, pause/resume/cancel.
-- **Windows:** khay hệ thống, thông báo, kéo thả, chẩn đoán, single-instance, welcome lần đầu (ngôn ngữ, theme, thư mục cài, lối tắt Desktop).
-- **Android:** foreground service, multicast lock, SAF, lưu vào thư mục riêng của ứng dụng. APK hỗ trợ ARMv7, ARM64 và x86_64.
-- **Gửi nhanh:** chọn tệp/thư mục hoặc dán một/nhiều đường dẫn từ clipboard.
-- **Bảo trì:** đặt lại ứng dụng hoặc gỡ cài đặt ngay trong Cài đặt.
+## Platform support
 
-## Trạng thái
-
-| Hạng mục | Trạng thái |
+| Platform | Status |
 |---|---|
-| Windows 10/11 x64 | ✅ Phát hành 0.1.0 |
-| Windows 11 ARM64 | ✅ Chạy bản x64 qua emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | ✅ Phát hành 0.1.0, đã chạy trên emulator |
-| macOS / iOS | ⏸ Tạm hoãn (chưa có máy build) |
+| Windows 10/11 x64 | Released 0.1.0 |
+| Windows 11 ARM64 | Runs the x64 build under emulation |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.1.0, tested on an emulator |
+| macOS / iOS | Deferred |
 | Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 
-> API và giao thức có thể còn thay đổi trước phiên bản 1.0.
+APIs and the wire protocol may change before 1.0.
 
-## Kiến trúc trong 30 giây
+## Architecture
 
 ```
 Flutter (UI)  ──flutter_rust_bridge──  Rust core
@@ -61,17 +61,17 @@ Flutter (UI)  ──flutter_rust_bridge──  Rust core
                                         ├─ engine   chunk / resume / hash
                                         ├─ store    SQLite
                                         ├─ node     runtime + JSON API
-                                        ├─ bridge   cdylib cho FFI
+                                        ├─ bridge   cdylib for FFI
                                         └─ cli      nettest / harness
 ```
 
-Quy tắc bất biến: **Flutter không bao giờ đọc/ghi byte nội dung file.** Chỉ đường dẫn hoặc file descriptor đi qua FFI.
+**Invariant:** Flutter never reads or writes file content. Only paths and file descriptors cross the FFI boundary.
 
-## Cấu trúc repo
+## Repository layout
 
 ```
 SparkDrop/
-├─ app/                  Flutter (Windows, Android; macOS/iOS tạm hoãn)
+├─ app/                  Flutter (Windows, Android; macOS/iOS on hold)
 │  ├─ lib/core/          theme, tokens, state, bridge, widgets
 │  ├─ lib/features/      onboarding, home, send, transfers, history, devices, settings
 │  ├─ lib/l10n/          vi + en
@@ -81,31 +81,31 @@ SparkDrop/
 ├─ docs/                 protocol · architecture · android · windows · brand · benchmarks
 ├─ tools/                bench, fuzz
 ├─ scripts/              setup / check / run / package-windows
-│  └─ windows/           launcher nguồn cho bản .exe
+│  └─ windows/           launcher source for the single-file .exe
 └─ .github/workflows/    CI
 ```
 
-## Bắt đầu
+## Getting started
 
-### Yêu cầu
+### Requirements
 
-| Công cụ | Phiên bản | Ghi chú |
+| Tool | Version | Scope |
 |---|---|---|
-| Flutter | ≥ 3.41 (Dart ≥ 3.11) | `flutter doctor` |
-| Rust | stable ≥ 1.85 | `rustup` |
+| Flutter | ≥ 3.41 (Dart ≥ 3.11) | All targets |
+| Rust | stable ≥ 1.85 | All targets |
 | Visual Studio Build Tools | 2022 + Desktop C++ | Windows desktop |
 | Android SDK | API 36 + Build Tools 36 | Android |
-| Android NDK | 28.2.13676358 | Android (do Flutter quy định) |
-| `cargo-ndk` | 4.x | Android, cài bằng `cargo install cargo-ndk --locked` |
-| Xcode | 16+ | iOS/macOS (chỉ trên macOS) |
+| Android NDK | 28.2.13676358 | Android (pinned by Flutter) |
+| `cargo-ndk` | 4.x | Android (`cargo install cargo-ndk --locked`) |
+| Xcode | 16+ | iOS/macOS (macOS only) |
 
-### Cài đặt
+### Setup
 
 ```powershell
 # Windows (PowerShell)
-./scripts/setup.ps1      # kiểm tra toolchain, pub get, cargo fetch
+./scripts/setup.ps1      # check toolchain, pub get, cargo fetch
 ./scripts/check.ps1      # fmt + clippy + test + flutter analyze + test
-./scripts/run.ps1        # chạy app Windows
+./scripts/run.ps1        # run the Windows app
 ```
 
 ```bash
@@ -115,7 +115,7 @@ make check
 make run
 ```
 
-### Lệnh thường dùng
+### Common commands
 
 ```bash
 # Rust
@@ -123,7 +123,6 @@ cd core
 cargo test --workspace -- --test-threads=1
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo run -p sparkdrop-cli -- nettest --server
 
 # Flutter
 cd app
@@ -132,122 +131,65 @@ flutter test
 flutter run -d windows
 flutter gen-l10n
 
-# Android (Gradle tự gọi cargo ndk)
-rustup target add aarch64-linux-android x86_64-linux-android
+# Android (Gradle invokes cargo ndk)
+rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
 flutter build apk --debug
 flutter run -d <device-id>
 ```
 
-### Bản phát hành Windows (một tệp `.exe`)
+## Windows single-file build
 
 ```powershell
 ./scripts/package-windows.ps1
 ```
 
-Script build Rust bridge + Flutter release, nhúng cả bundle vào một launcher
-`.exe` duy nhất tại `dist/SparkDrop-<version>.exe`. Lần chạy đầu giải nén vào
-`%LOCALAPPDATA%\SparkDrop\app`, mở màn hình chào mừng (logo động, ngôn ngữ, chủ
-đề, thư mục cài, lối tắt Desktop) rồi mới vào ứng dụng. Chi tiết và giới hạn:
-[`docs/windows.md`](docs/windows.md).
+The script builds the Rust bridge and the Flutter release app, then embeds the
+bundle in a single launcher at `dist/SparkDrop-<version>.exe`. On first run the
+launcher extracts to `%LOCALAPPDATA%\SparkDrop\app` and opens the setup screen
+(language, theme, install folder, desktop shortcut) before starting the app.
+Packaging details and limitations: [`docs/windows.md`](docs/windows.md).
 
-### Đo băng thông thô
-
-Trên máy A:
+## Command-line tools
 
 ```bash
+# Throughput between two machines
 cargo run -p sparkdrop-cli -- nettest --server
-```
-
-Trên máy B:
-
-```bash
 cargo run -p sparkdrop-cli -- nettest --client 192.168.1.20:47200 --seconds 10
-```
 
-Ghi kết quả vào [`docs/benchmarks.md`](docs/benchmarks.md). Mọi KPI phần trăm đều tính trên phép đo này.
-
-### Truyền file hoặc thư mục (M3)
-
-Máy nhận in ra fingerprint rồi chờ kết nối control và các kết nối dữ liệu:
-
-```bash
+# Receive, then send to the printed fingerprint
 cargo run -p sparkdrop-cli -- receive --out ./received --identity ./recv-id.bin
-```
-
-Máy gửi dùng đúng fingerprint đó để ghim chứng chỉ:
-
-```bash
 cargo run -p sparkdrop-cli -- send 192.168.1.20:47200 ./photos \
   --fingerprint <64-hex> --identity ./send-id.bin --streams 4
-```
 
-- `send` nhận cả file và thư mục; thư mục giữ nguyên tên gốc dưới thư mục nhận.
-- File nhỏ hơn 256 KiB được gom vào batch 4 MiB; file lớn dùng chunk 4 MiB
-  (desktop) / 2 MiB (mobile), tối đa 64 MiB mỗi frame.
-- Trùng tên mặc định **đổi tên** (`name (1).ext`). Dùng `--overwrite` để ghi đè,
-  `--skip` để giữ file cũ, `--skip-identical` để bỏ qua file giống hệt.
-- Manifest theo trang tối đa 1.000 mục; phiên tối đa 5.000.000 mục và kiểm tra
-  dung lượng trống trước khi nhận. `mtime` của file và thư mục được khôi phục.
-- Mất mạng giữa chừng: bên gửi tự kết nối lại (1, 2, 4 … 30 s, tối đa 5 phút) và
-  chỉ gửi các chunk còn thiếu. Tiến độ nằm trong
-  `<thư-mục-nhận>/.sparkdrop-state/<session>.journal` nên resume được cả sau khi
-  khởi động lại. Lệnh `send` in `session: <32-hex>`; lần sau thêm
-  `--resume <32-hex>` để tiếp tục. Dừng/hủy bằng API `SessionCommand`
-  (`Pause`/`Resume`/`Cancel`).
-- Identity được lưu tại `%APPDATA%\SparkDrop\identity.bin` (Windows),
-  `~/Library/Application Support/SparkDrop/identity.bin` (macOS) hoặc
-  `~/.local/share/sparkdrop/identity.bin` (Linux). Kho tin cậy nằm cạnh identity
-  (`sparkdrop.sqlite3`). Key store hệ điều hành sẽ vào ở M6.
-
-### Khám phá và ghép đôi (M5)
-
-Máy nhận hiển thị PIN 6 số và một link QR; máy gửi nhập PIN hoặc dán link QR.
-Hai bên so một mã SAS 6 số rồi lưu fingerprint vào SQLite.
-
-```bash
-# Máy nhận: lắng nghe, in PIN + QR
+# Pairing and discovery
 cargo run -p sparkdrop-cli -- pair --listen --port 47200 --identity ./recv-id.bin
-
-# Máy gửi: quét QR, hoặc nhập tay IP + PIN
-cargo run -p sparkdrop-cli -- pair --qr 'sparkdrop://pair?host=...&port=...&fp=...&token=...'
 cargo run -p sparkdrop-cli -- pair 192.168.1.20:47200 --pin 123456
-
-# Cả hai bên thêm --yes để tự chấp nhận SAS trong phòng lab.
-```
-
-```bash
-# Xem thiết bị trên LAN (mDNS + UDP multicast, hợp nhất theo device_id)
 cargo run -p sparkdrop-cli -- discover --seconds 5
-
-# Quản lý kho tin cậy
-cargo run -p sparkdrop-cli -- trusted list
-cargo run -p sparkdrop-cli -- trusted auto <device-id> on
-cargo run -p sparkdrop-cli -- trusted remove <device-id>
 ```
 
-- `pair --listen` cũng quảng bá thiết bị qua mDNS (`_sparkdrop._tcp.local.`) và UDP
-  multicast `239.255.42.42:47201`; bản ghi hết hạn sau 90 s.
-- QR chứa `host`, `port`, `fp` và `token` 32 byte dùng một lần. Nhập IP + PIN là
-  đường dự phòng khi QR/mDNS/multicast bị chặn.
-- Fingerprint đổi so với bản đã lưu bị chặn trước khi kiểm tra PIN; thiết bị lạ
-  buộc so SAS. `auto_accept` chỉ có tác dụng với thiết bị đã tin cậy.
+- `send` accepts files and folders; folders keep their name under the destination.
+- Files under 256 KiB are batched into 4 MiB groups; larger files use 4 MiB chunks on desktop and 2 MiB on mobile, up to 64 MiB per frame.
+- Name conflicts rename by default (`name (1).ext`); use `--overwrite`, `--skip` or `--skip-identical` to change that.
+- Interrupted transfers resume from a journal under `<receive-dir>/.sparkdrop-state/`; pass `--resume <session>` to continue. `SessionCommand` pauses, resumes or cancels a transfer.
+- Identity and the trust database live in `%APPDATA%\SparkDrop` (Windows), `~/Library/Application Support/SparkDrop` (macOS) and `~/.local/share/sparkdrop` (Linux).
+- `pair` advertises over mDNS and UDP multicast. QR payloads carry host, port, fingerprint and a single-use 32-byte token; a changed fingerprint is rejected before the PIN check.
 
-## Tài liệu
+## Documentation
 
-| Tài liệu | Nội dung |
+| Document | Contents |
 |---|---|
-| [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, màn hình, accessibility |
-| [`docs/brand.md`](docs/brand.md) | Logo, màu, khoảng trống an toàn |
-| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v5 |
-| [`docs/architecture.md`](docs/architecture.md) | Lớp, luồng dữ liệu, FFI, ADR |
-| [`docs/android.md`](docs/android.md) | Build Android, foreground service, SAF, giới hạn M7 |
-| [`docs/windows.md`](docs/windows.md) | Đóng gói một tệp `.exe`, welcome lần đầu, single-instance |
-| [`docs/benchmarks.md`](docs/benchmarks.md) | Kết quả đo theo mốc |
+| [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, screens, accessibility |
+| [`docs/brand.md`](docs/brand.md) | Logo, colors, safe area |
+| [`docs/protocol.md`](docs/protocol.md) | Version 5 wire protocol |
+| [`docs/architecture.md`](docs/architecture.md) | Layers, data flow, FFI, ADRs |
+| [`docs/android.md`](docs/android.md) | Android build, foreground service, SAF, limits |
+| [`docs/windows.md`](docs/windows.md) | Single-file packaging, first run, single instance |
+| [`docs/benchmarks.md`](docs/benchmarks.md) | Measured throughput and limits |
 
-## Bảo mật
+## Security
 
-Xem [`SECURITY.md`](SECURITY.md). Báo lỗi bảo mật qua kênh riêng, không mở issue công khai.
+See [`SECURITY.md`](SECURITY.md). Report vulnerabilities through a private channel; do not open a public issue.
 
-## Giấy phép
+## License
 
-Repo riêng tư. Bản quyền © 2026. Mọi quyền được bảo lưu; chưa cấp giấy phép sử dụng/distribution.
+Apache License 2.0. See [`LICENSE`](LICENSE).
