@@ -25,7 +25,7 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 | Windows 11 ARM64 | `SparkDrop-0.1.0.exe` | Runs the x64 build under Windows 11 emulation |
 | Android 7.0+ | `SparkDrop-0.1.0-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
 
-- **Windows:** run the `.exe`; running a newer release upgrades the installed copy. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
+- **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
 - The APK targets `armeabi-v7a`, `arm64-v8a` and `x86_64`. Flutter does not provide an x86 32-bit engine.
 - `SHA256SUMS.txt` is attached to each release for integrity checks.
