@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(meshgate LANGUAGES CXX)
+project(sparkdrop LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "meshgate")
+set(BINARY_NAME "sparkdrop")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -94,18 +94,18 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    COMPONENT Runtime)
 
 # Bundle the Rust bridge next to the executable. The file is produced by
-# `cargo build -p meshgate-bridge`; debug builds fall back to the dev artifact.
-set(MESH_BRIDGE_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/debug/meshgate_bridge.dll")
-set(MESH_BRIDGE_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/release/meshgate_bridge.dll")
+# `cargo build -p sparkdrop-bridge`; debug builds fall back to the dev artifact.
+set(SPARK_BRIDGE_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/debug/sparkdrop_bridge.dll")
+set(SPARK_BRIDGE_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/release/sparkdrop_bridge.dll")
 # The bundle directory is a generator expression, so resolve it with the
 # target file directory rather than CMAKE_INSTALL_PREFIX (which is unset in the
 # generated install script and made file(COPY) fail).
 install(CODE "
   set(bundle \"$<TARGET_FILE_DIR:${BINARY_NAME}>\")
   if(CMAKE_INSTALL_CONFIG_NAME STREQUAL \"Debug\")
-    set(candidates \"${MESH_BRIDGE_DEBUG}\" \"${MESH_BRIDGE_RELEASE}\")
+    set(candidates \"${SPARK_BRIDGE_DEBUG}\" \"${SPARK_BRIDGE_RELEASE}\")
   else()
-    set(candidates \"${MESH_BRIDGE_RELEASE}\" \"${MESH_BRIDGE_DEBUG}\")
+    set(candidates \"${SPARK_BRIDGE_RELEASE}\" \"${SPARK_BRIDGE_DEBUG}\")
   endif()
   foreach(candidate \${candidates})
     if(EXISTS \"\${candidate}\")

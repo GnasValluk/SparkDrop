@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/utils/formatters.dart';
-import 'package:meshgate/core/widgets/empty_state.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/core/widgets/section_header.dart';
-import 'package:meshgate/features/devices/widgets/pair_dialog.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/empty_state.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class DevicesScreen extends ConsumerWidget {
   const DevicesScreen({super.key});
@@ -22,7 +22,7 @@ class DevicesScreen extends ConsumerWidget {
     final recent = snapshot.recentPeers;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(MeshSpacing.xxxl),
+      padding: const EdgeInsets.all(SparkSpacing.xxxl),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
@@ -38,12 +38,12 @@ class DevicesScreen extends ConsumerWidget {
                   label: Text(l10n.pairDevice),
                 ),
               ),
-              const SizedBox(height: MeshSpacing.xxxl),
+              const SizedBox(height: SparkSpacing.xxxl),
               SectionHeader(
                 title: l10n.trustedDevices,
                 subtitle: l10n.itemsCount(trusted.length),
               ),
-              const SizedBox(height: MeshSpacing.md),
+              const SizedBox(height: SparkSpacing.md),
               if (trusted.isEmpty)
                 EmptyState(
                   icon: Icons.verified_user_outlined,
@@ -51,9 +51,9 @@ class DevicesScreen extends ConsumerWidget {
                   body: l10n.noDevicesBody,
                 )
               else
-                MeshCard(
+                SparkCard(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: MeshSpacing.lg,
+                    horizontal: SparkSpacing.lg,
                   ),
                   liftOnHover: false,
                   child: Column(
@@ -65,12 +65,12 @@ class DevicesScreen extends ConsumerWidget {
                     ],
                   ),
                 ).animate().fadeIn(duration: 320.ms),
-              const SizedBox(height: MeshSpacing.xxxl),
+              const SizedBox(height: SparkSpacing.xxxl),
               SectionHeader(
                 title: l10n.seenRecently,
                 subtitle: l10n.itemsCount(recent.length),
               ),
-              const SizedBox(height: MeshSpacing.md),
+              const SizedBox(height: SparkSpacing.md),
               if (recent.isEmpty)
                 EmptyState(
                   icon: Icons.radar_rounded,
@@ -78,9 +78,9 @@ class DevicesScreen extends ConsumerWidget {
                   body: l10n.noDevicesBody,
                 )
               else
-                MeshCard(
+                SparkCard(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: MeshSpacing.lg,
+                    horizontal: SparkSpacing.lg,
                   ),
                   liftOnHover: false,
                   child: Column(
@@ -92,7 +92,7 @@ class DevicesScreen extends ConsumerWidget {
                     ],
                   ),
                 ).animate().fadeIn(duration: 320.ms, delay: 60.ms),
-              const SizedBox(height: MeshSpacing.huge),
+              const SizedBox(height: SparkSpacing.huge),
             ],
           ),
         ),
@@ -109,23 +109,23 @@ class _DeviceRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: MeshSpacing.md),
+      padding: const EdgeInsets.symmetric(vertical: SparkSpacing.md),
       child: Row(
         children: [
           Container(
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              gradient: MeshGradients.aurora,
-              borderRadius: BorderRadius.circular(MeshRadii.md),
+              gradient: SparkGradients.aurora,
+              borderRadius: BorderRadius.circular(SparkRadii.md),
             ),
             child: Icon(device.icon, color: Colors.white, size: 22),
           ),
-          const SizedBox(width: MeshSpacing.md),
+          const SizedBox(width: SparkSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,15 +174,15 @@ class _DeviceRow extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: palette.surfaceSunken,
-                borderRadius: BorderRadius.circular(MeshRadii.xs),
+                borderRadius: BorderRadius.circular(SparkRadii.xs),
                 border: Border.all(color: palette.border),
               ),
               child: Text(
                 shortFingerprint(device.fingerprint ?? ''),
-                style: MeshType.mono(size: 10, color: palette.textTertiary),
+                style: SparkType.mono(size: 10, color: palette.textTertiary),
               ),
             ),
-          const SizedBox(width: MeshSpacing.sm),
+          const SizedBox(width: SparkSpacing.sm),
           if (device.trusted)
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_horiz_rounded, size: 20),
@@ -204,13 +204,10 @@ class _DeviceRow extends ConsumerWidget {
             )
           else
             Padding(
-              padding: const EdgeInsets.only(right: MeshSpacing.sm),
+              padding: const EdgeInsets.only(right: SparkSpacing.sm),
               child: Text(
                 device.source,
-                style: MeshType.mono(
-                  size: 10,
-                  color: palette.textTertiary,
-                ),
+                style: SparkType.mono(size: 10, color: palette.textTertiary),
               ),
             ),
         ],

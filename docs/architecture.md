@@ -1,9 +1,9 @@
-# Meshgate — Kiến trúc
+# SparkDrop — Kiến trúc
 
 ## 1. Nguyên tắc
 
 1. **Rust sở hữu dữ liệu, Flutter sở hữu pixels.** Không có byte nội dung file nào đi qua Dart.
-2. **Một nguồn sự thật cho giao thức.** `meshgate-proto` là bản thực thi của `docs/protocol.md`.
+2. **Một nguồn sự thật cho giao thức.** `sparkdrop-proto` là bản thực thi của `docs/protocol.md`.
 3. **Không chặn UI.** Mọi I/O nằm trong Rust; Dart chỉ nhận sự kiện đã giới hạn tần suất.
 4. **Trạng thái bền vững trước, UI sau.** Resume ghi xuống đĩa trước khi báo "đã tạm dừng".
 5. **Cấu hình qua dữ liệu, không qua `cfg` rải rác.** Khác biệt nền tảng nằm ở adapter.
@@ -18,26 +18,26 @@
 │ flutter_rust_bridge v2                                     │
 │  commands (Dart → Rust) · streams (Rust → Dart)            │
 ├────────────────────────────────────────────────────────────┤
-│ meshgate-api        public types + facade                  │
-│ meshgate-engine     chunker · scheduler · resume · hash    │
-│ meshgate-net        discovery · TLS · connections          │
-│ meshgate-proto      frame · manifest · codec               │
-│ meshgate-store      SQLite · trust · history · settings    │
-│ meshgate-node       runtime · commands · snapshots         │
-│ meshgate-bridge     cdylib · mg_call (JSON)                │
+│ sparkdrop-api        public types + facade                  │
+│ sparkdrop-engine     chunker · scheduler · resume · hash    │
+│ sparkdrop-net        discovery · TLS · connections          │
+│ sparkdrop-proto      frame · manifest · codec               │
+│ sparkdrop-store      SQLite · trust · history · settings    │
+│ sparkdrop-node       runtime · commands · snapshots         │
+│ sparkdrop-bridge     cdylib · sd_call (JSON)                │
 └────────────────────────────────────────────────────────────┘
 ```
 
 | Crate | Trách nhiệm | Không được làm |
 |---|---|---|
-| `meshgate-proto` | Encode/decode frame, manifest, version | I/O, async, platform |
-| `meshgate-net` | mDNS/UDP discovery, PIN/QR pairing, TLS, accept/connect, heartbeat, probe | Đọc/ghi file nội dung |
-| `meshgate-engine` | Chunk, queue, ACK, hash, resume, path policy | Mở UI, biết widget |
-| `meshgate-store` | Schema, migration, query | Giữ socket |
-| `meshgate-api` | Facade cho FFI, DTO, event | Logic mạng/đĩa |
-| `meshgate-node` | Vòng đời node, lệnh UI, snapshot JSON, lịch sử | Widget, layout |
-| `meshgate-bridge` | Cdylib mỏng, chỉ chuyển JSON qua FRB | Logic mạng/đĩa |
-| `meshgate-cli` | Nettest, send/receive harness | Phụ thuộc Flutter |
+| `sparkdrop-proto` | Encode/decode frame, manifest, version | I/O, async, platform |
+| `sparkdrop-net` | mDNS/UDP discovery, PIN/QR pairing, TLS, accept/connect, heartbeat, probe | Đọc/ghi file nội dung |
+| `sparkdrop-engine` | Chunk, queue, ACK, hash, resume, path policy | Mở UI, biết widget |
+| `sparkdrop-store` | Schema, migration, query | Giữ socket |
+| `sparkdrop-api` | Facade cho FFI, DTO, event | Logic mạng/đĩa |
+| `sparkdrop-node` | Vòng đời node, lệnh UI, snapshot JSON, lịch sử | Widget, layout |
+| `sparkdrop-bridge` | Cdylib mỏng, chỉ chuyển JSON qua FRB | Logic mạng/đĩa |
+| `sparkdrop-cli` | Nettest, send/receive harness | Phụ thuộc Flutter |
 
 ## 3. Luồng dữ liệu
 
@@ -82,7 +82,7 @@ TLS read → proto::parse (giới hạn trước khi cấp phát)
 ```
 discovery::DiscoverySession
   ├─ UDP multicast 239.255.42.42:47201 ─┐
-  ├─ mDNS _meshgate._tcp.local. ─────────┤→ bảng hợp nhất theo device_id (TTL 90 s)
+  ├─ mDNS _sparkdrop._tcp.local. ─────────┤→ bảng hợp nhất theo device_id (TTL 90 s)
   └─ nhập tay host:port ─────────────────┘
         → CLI/UI chọn peer
           → pair_listen / pair_connect (mutual TLS riêng)
@@ -92,7 +92,7 @@ discovery::DiscoverySession
                   → upsert trusted_devices
 ```
 
-- `meshgate-net` không phụ thuộc SQLite: pairing nhận callback `TrustLookup`, CLI/API
+- `sparkdrop-net` không phụ thuộc SQLite: pairing nhận callback `TrustLookup`, CLI/API
   ánh xạ `TrustVerdict` sang `PairTrust`.
 - Discovery chỉ gợi ý địa chỉ và fingerprint; quyết định tin cậy nằm ở SAS + trust store.
 - Announce phát trên mọi interface IPv4; bản ghi trùng `device_id` chỉ hiện một lần.
@@ -100,9 +100,9 @@ discovery::DiscoverySession
 ## 4. FFI
 
 - `flutter_rust_bridge` v2, code sinh trong `app/lib/src/rust/` (không sửa tay).
-- Bề mặt bridge tối thiểu: `mg_call(cmd: String) -> String`, `mg_version`,
-  `mg_protocol_version`, `mg_pick_paths`, `mg_open_path`; Dart trao đổi JSON với
-  `meshgate-node` và poll snapshot 600 ms.
+- Bề mặt bridge tối thiểu: `sd_call(cmd: String) -> String`, `sd_version`,
+  `sd_protocol_version`, `sd_pick_paths`, `sd_open_path`; Dart trao đổi JSON với
+  `sparkdrop-node` và poll snapshot 600 ms.
 - Lệnh trả về nhanh; việc dài (gửi/nhận/probe) chạy trong task của node và tiến
   trình được đọc từ snapshot. Lệnh điều khiển phiên (`pause`/`resume`/`cancel`)
   gửi qua kênh riêng, không chờ engine.
@@ -127,7 +127,7 @@ M6 desktop dùng tích hợp native thay cho plugin để tránh yêu cầu bậ
 
 | Nền tảng | Tray / menu bar | Thông báo | Kéo-thả |
 |---|---|---|---|
-| Windows | `Shell_NotifyIconW` trong runner C++ | balloon qua tray icon | `WM_DROPFILES` → `meshgate/desktop` → `/send` |
+| Windows | `Shell_NotifyIconW` trong runner C++ | balloon qua tray icon | `WM_DROPFILES` → `sparkdrop/desktop` → `/send` |
 | macOS | chưa có (mở rộng runner Swift ở M8) | `osascript display notification` | chưa có |
 | Linux | chưa có | `notify-send` | chưa có |
 
@@ -153,8 +153,8 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 - `trusted_devices` khóa theo `device_id`; fingerprint khác với bản đã lưu trả
   `Changed` và bị chặn trước khi ghép đôi. `auto_accept` chỉ có hiệu lực sau khi
   thiết bị đã tin cậy.
-- Dữ liệu dở nằm cạnh file đích (`.meshgate-part`); trạng thái resume là journal
-  append-only theo phiên trong `<thư-mục-nhận>/.meshgate-state/<session>.journal`,
+- Dữ liệu dở nằm cạnh file đích (`.sparkdrop-part`); trạng thái resume là journal
+  append-only theo phiên trong `<thư-mục-nhận>/.sparkdrop-state/<session>.journal`,
   không trong DB. Journal có checksum từng bản ghi để bỏ qua đuôi ghi dở.
 - `transfers.source_paths` (schema v2) lưu JSON các path nguồn của phiên gửi để UI
   có thể "Tiếp tục" sau khi khởi động lại; phiên nhận để `NULL`. Resume thủ công
@@ -169,7 +169,7 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
   thiết bị lạ; fingerprint đổi so với trust store bị chặn.
 - Discovery (UDP/mDNS) là dữ liệu chưa xác thực: không cấp quyền, chỉ dùng địa chỉ
   và pin tạm thời.
-- Path policy tập trung ở `meshgate-engine::paths` (M1), có unit test traversal/tên Windows.
+- Path policy tập trung ở `sparkdrop-engine::paths` (M1), có unit test traversal/tên Windows.
 - Giới hạn tài nguyên ở mọi biên: frame, manifest, kết nối, đề nghị.
 - Không tự mở file nhận; không chạy shell; không theo symlink.
 - Fuzz parser trước mỗi release; CI chạy `cargo-fuzz` theo lịch.
@@ -179,10 +179,10 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 | Tầng | Ở đâu | Chạy khi |
 |---|---|---|
 | Unit | trong từng crate | mỗi PR |
-| Property | `meshgate-engine`, `meshgate-proto` | mỗi PR |
-| Integration loopback | `core/crates/meshgate-net/tests/` (M1–M5) | mỗi PR |
+| Property | `sparkdrop-engine`, `sparkdrop-proto` | mỗi PR |
+| Integration loopback | `core/crates/sparkdrop-net/tests/` (M1–M5) | mỗi PR |
 | Fuzz | `tools/fuzz/` | nightly |
-| Benchmark | `meshgate-cli nettest` + B1–B6 | thủ công/theo mốc |
+| Benchmark | `sparkdrop-cli nettest` + B1–B6 | thủ công/theo mốc |
 | UI | `app/test/`, integration_test | mỗi PR |
 
 ## 10. Quyết định đã chốt

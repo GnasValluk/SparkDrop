@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "app.meshgate.meshgate"
+    namespace = "app.sparkdrop.sparkdrop"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "app.meshgate.meshgate"
+        applicationId = "app.sparkdrop.sparkdrop"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

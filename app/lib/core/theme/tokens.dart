@@ -1,30 +1,20 @@
 import 'package:flutter/material.dart';
 
 /// Raw brand palette. Never use these directly in feature code — read
-/// [MeshPalette] from the theme instead.
-abstract final class MeshColors {
-  static const indigo50 = Color(0xFFEEF0FA);
-  static const indigo100 = Color(0xFFDDE0F4);
-  static const indigo200 = Color(0xFFBFC4E8);
-  static const indigo300 = Color(0xFF949BD6);
-  static const indigo400 = Color(0xFF6A72C2);
-  static const indigo500 = Color(0xFF4A50A8);
-  static const indigo600 = Color(0xFF3A3E93);
-  static const indigo700 = Color(0xFF2B2D6E);
-  static const indigo800 = Color(0xFF22245A);
-  static const indigo900 = Color(0xFF191B45);
-  static const indigo950 = Color(0xFF0E0F26);
-
-  static const teal50 = Color(0xFFE8FFFB);
-  static const teal100 = Color(0xFFC9FFF7);
-  static const teal200 = Color(0xFF96F8EA);
-  static const teal300 = Color(0xFF6BF2DC);
-  static const teal400 = Color(0xFF35E0C5);
-  static const teal500 = Color(0xFF1CC7AE);
-  static const teal600 = Color(0xFF0EA48F);
-  static const teal700 = Color(0xFF0B7F70);
-  static const teal800 = Color(0xFF0A6157);
-  static const teal900 = Color(0xFF08463F);
+/// [SparkPalette] from the theme instead.
+abstract final class SparkColors {
+  // SparkDrop brand orange. 500 is the exact logo fill.
+  static const orange50 = Color(0xFFFFF3EB);
+  static const orange100 = Color(0xFFFFE2D1);
+  static const orange200 = Color(0xFFFFC3A3);
+  static const orange300 = Color(0xFFFF9A6A);
+  static const orange400 = Color(0xFFFF7A3D);
+  static const orange500 = Color(0xFFFF6A1A);
+  static const orange600 = Color(0xFFEA5A0B);
+  static const orange700 = Color(0xFFC24707);
+  static const orange800 = Color(0xFF9A3908);
+  static const orange900 = Color(0xFF7A2F0A);
+  static const orange950 = Color(0xFF421705);
 
   static const canvasLight = Color(0xFFF6F7FC);
   static const surfaceLight = Color(0xFFFFFFFF);
@@ -54,10 +44,10 @@ abstract final class MeshColors {
 }
 
 /// Semantic colors for the current brightness. Available as
-/// `Theme.of(context).extension<MeshPalette>()!` or `MeshPalette.of(context)`.
+/// `Theme.of(context).extension<SparkPalette>()!` or `SparkPalette.of(context)`.
 @immutable
-class MeshPalette extends ThemeExtension<MeshPalette> {
-  const MeshPalette({
+class SparkPalette extends ThemeExtension<SparkPalette> {
+  const SparkPalette({
     required this.canvas,
     required this.surface,
     required this.surfaceRaised,
@@ -94,7 +84,7 @@ class MeshPalette extends ThemeExtension<MeshPalette> {
   final Color accent;
   final Color accentSoft;
 
-  /// Accessible teal for text/icons on light surfaces.
+  /// Accessible brand colour for text/icons on light surfaces.
   final Color accentText;
   final Color success;
   final Color warning;
@@ -103,57 +93,57 @@ class MeshPalette extends ThemeExtension<MeshPalette> {
   final Color shadow;
   final bool isDark;
 
-  static MeshPalette of(BuildContext context) =>
-      Theme.of(context).extension<MeshPalette>() ?? light;
+  static SparkPalette of(BuildContext context) =>
+      Theme.of(context).extension<SparkPalette>() ?? light;
 
-  static const light = MeshPalette(
-    canvas: MeshColors.canvasLight,
-    surface: MeshColors.surfaceLight,
-    surfaceRaised: MeshColors.surfaceLight,
-    surfaceSunken: MeshColors.sunkenLight,
-    border: MeshColors.borderLight,
-    borderStrong: MeshColors.borderStrongLight,
-    textPrimary: MeshColors.inkLight,
-    textSecondary: MeshColors.inkSecondaryLight,
-    textTertiary: MeshColors.inkTertiaryLight,
-    brand: MeshColors.indigo700,
-    brandSoft: MeshColors.indigo50,
-    accent: MeshColors.teal400,
-    accentSoft: MeshColors.teal100,
-    accentText: MeshColors.teal700,
-    success: MeshColors.successLight,
-    warning: MeshColors.warningLight,
-    danger: MeshColors.dangerLight,
-    glow: Color(0x2235E0C5),
+  static const light = SparkPalette(
+    canvas: SparkColors.canvasLight,
+    surface: SparkColors.surfaceLight,
+    surfaceRaised: SparkColors.surfaceLight,
+    surfaceSunken: SparkColors.sunkenLight,
+    border: SparkColors.borderLight,
+    borderStrong: SparkColors.borderStrongLight,
+    textPrimary: SparkColors.inkLight,
+    textSecondary: SparkColors.inkSecondaryLight,
+    textTertiary: SparkColors.inkTertiaryLight,
+    brand: SparkColors.orange700,
+    brandSoft: SparkColors.orange50,
+    accent: SparkColors.orange500,
+    accentSoft: SparkColors.orange100,
+    accentText: SparkColors.orange700,
+    success: SparkColors.successLight,
+    warning: SparkColors.warningLight,
+    danger: SparkColors.dangerLight,
+    glow: Color(0x22FF6A1A),
     shadow: Color(0x1A101230),
     isDark: false,
   );
 
-  static const dark = MeshPalette(
-    canvas: MeshColors.canvasDark,
-    surface: MeshColors.surfaceDark,
-    surfaceRaised: MeshColors.raisedDark,
-    surfaceSunken: MeshColors.sunkenDark,
-    border: MeshColors.borderDark,
-    borderStrong: MeshColors.borderStrongDark,
-    textPrimary: MeshColors.inkDark,
-    textSecondary: MeshColors.inkSecondaryDark,
-    textTertiary: MeshColors.inkTertiaryDark,
-    brand: MeshColors.teal400,
-    brandSoft: Color(0x1F35E0C5),
-    accent: MeshColors.teal400,
-    accentSoft: Color(0x1F35E0C5),
-    accentText: MeshColors.teal300,
-    success: MeshColors.successDark,
-    warning: MeshColors.warningDark,
-    danger: MeshColors.dangerDark,
-    glow: Color(0x3335E0C5),
+  static const dark = SparkPalette(
+    canvas: SparkColors.canvasDark,
+    surface: SparkColors.surfaceDark,
+    surfaceRaised: SparkColors.raisedDark,
+    surfaceSunken: SparkColors.sunkenDark,
+    border: SparkColors.borderDark,
+    borderStrong: SparkColors.borderStrongDark,
+    textPrimary: SparkColors.inkDark,
+    textSecondary: SparkColors.inkSecondaryDark,
+    textTertiary: SparkColors.inkTertiaryDark,
+    brand: SparkColors.orange400,
+    brandSoft: Color(0x3DFF6A1A),
+    accent: SparkColors.orange400,
+    accentSoft: Color(0x29FF6A1A),
+    accentText: SparkColors.orange300,
+    success: SparkColors.successDark,
+    warning: SparkColors.warningDark,
+    danger: SparkColors.dangerDark,
+    glow: Color(0x33FF6A1A),
     shadow: Color(0x66000000),
     isDark: true,
   );
 
   @override
-  MeshPalette copyWith({
+  SparkPalette copyWith({
     Color? canvas,
     Color? surface,
     Color? surfaceRaised,
@@ -175,7 +165,7 @@ class MeshPalette extends ThemeExtension<MeshPalette> {
     Color? shadow,
     bool? isDark,
   }) {
-    return MeshPalette(
+    return SparkPalette(
       canvas: canvas ?? this.canvas,
       surface: surface ?? this.surface,
       surfaceRaised: surfaceRaised ?? this.surfaceRaised,
@@ -200,10 +190,10 @@ class MeshPalette extends ThemeExtension<MeshPalette> {
   }
 
   @override
-  MeshPalette lerp(ThemeExtension<MeshPalette>? other, double t) {
-    if (other is! MeshPalette) return this;
+  SparkPalette lerp(ThemeExtension<SparkPalette>? other, double t) {
+    if (other is! SparkPalette) return this;
     Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
-    return MeshPalette(
+    return SparkPalette(
       canvas: mix(canvas, other.canvas),
       surface: mix(surface, other.surface),
       surfaceRaised: mix(surfaceRaised, other.surfaceRaised),
@@ -228,85 +218,20 @@ class MeshPalette extends ThemeExtension<MeshPalette> {
   }
 }
 
-abstract final class MeshGradients {
+abstract final class SparkGradients {
   static const aurora = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [MeshColors.indigo700, MeshColors.indigo600, MeshColors.teal400],
+    colors: [
+      SparkColors.orange900,
+      SparkColors.orange700,
+      SparkColors.orange500,
+    ],
     stops: [0, 0.55, 1],
-  );
-
-  static const auroraSoft = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [MeshColors.indigo700, Color(0xFF3F4BA8), MeshColors.teal400],
-  );
-
-  static const mark = LinearGradient(
-    begin: Alignment(-0.68, -0.77),
-    end: Alignment(0.68, 0.81),
-    colors: [
-      Color(0xFF4A30CC),
-      Color(0xFF3B44D2),
-      Color(0xFF2A66D8),
-      Color(0xFF1E88D8),
-      Color(0xFF23C7C7),
-      MeshColors.teal400,
-    ],
-    stops: [0, 0.24, 0.48, 0.7, 0.87, 1],
-  );
-
-  static const markDark = LinearGradient(
-    begin: Alignment(-0.68, -0.77),
-    end: Alignment(0.68, 0.81),
-    colors: [
-      Color(0xFF5537DA),
-      Color(0xFF3B44D2),
-      Color(0xFF2A66D8),
-      Color(0xFF1E88D8),
-      Color(0xFF23C7C7),
-      MeshColors.teal400,
-    ],
-    stops: [0, 0.24, 0.48, 0.7, 0.87, 1],
-  );
-
-  static const mesh = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [Color(0xFFD8FFF8), Color(0xFFA6FAEC), Color(0xFF6FEDDA)],
-    stops: [0, 0.45, 1],
-  );
-
-  static const node = RadialGradient(
-    center: Alignment(-0.28, -0.4),
-    radius: 0.78,
-    colors: [
-      Color(0xFFF4FFFD),
-      Color(0xFFC6FCF2),
-      Color(0xFF8CF6E5),
-      Color(0xFF5CE5D0),
-    ],
-    stops: [0, 0.38, 0.78, 1],
-  );
-
-  static const core = RadialGradient(
-    center: Alignment(-0.2, -0.4),
-    radius: 0.82,
-    colors: [
-      Colors.white,
-      Color(0xFFF4FFFC),
-      Color(0xFFE2FCF6),
-      Color(0xFFCFF8EF),
-    ],
-    stops: [0, 0.4, 0.78, 1],
-  );
-
-  static RadialGradient glowRadial(Color color) => RadialGradient(
-    colors: [color.withValues(alpha: 0.35), color.withValues(alpha: 0)],
   );
 }
 
-abstract final class MeshSpacing {
+abstract final class SparkSpacing {
   static const xs = 4.0;
   static const sm = 8.0;
   static const md = 12.0;
@@ -321,7 +246,7 @@ abstract final class MeshSpacing {
   static const railCompact = 88.0;
 }
 
-abstract final class MeshRadii {
+abstract final class SparkRadii {
   static const xs = 6.0;
   static const sm = 10.0;
   static const md = 14.0;
@@ -330,7 +255,7 @@ abstract final class MeshRadii {
   static const pill = 999.0;
 }
 
-abstract final class MeshMotion {
+abstract final class SparkMotion {
   static const instant = Duration(milliseconds: 90);
   static const fast = Duration(milliseconds: 160);
   static const base = Duration(milliseconds: 220);
@@ -345,7 +270,7 @@ abstract final class MeshMotion {
   static const emphasized = Cubic(0.05, 0.7, 0.1, 1);
 }
 
-abstract final class MeshShadows {
+abstract final class SparkShadows {
   static const e1 = [
     BoxShadow(color: Color(0x0F101230), blurRadius: 2, offset: Offset(0, 1)),
     BoxShadow(color: Color(0x0D101230), blurRadius: 8, offset: Offset(0, 2)),
@@ -364,7 +289,7 @@ abstract final class MeshShadows {
 
 /// Type scale. Weights are applied through variable-font axes so Inter
 /// renders at 450/600 exactly as designed.
-abstract final class MeshType {
+abstract final class SparkType {
   static const _family = 'Inter';
   static const _mono = 'JetBrainsMono';
 

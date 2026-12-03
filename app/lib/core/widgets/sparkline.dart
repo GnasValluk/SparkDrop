@@ -19,7 +19,7 @@ class SpeedSparkline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return RepaintBoundary(
       child: SizedBox(
         height: height,

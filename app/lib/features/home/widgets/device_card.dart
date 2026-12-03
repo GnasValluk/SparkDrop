@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/bridge/models.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/mesh_card.dart';
+import '../../../core/widgets/spark_card.dart';
 
 class DeviceCard extends StatefulWidget {
   const DeviceCard({
@@ -29,16 +29,16 @@ class _DeviceCardState extends State<DeviceCard> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     final device = widget.device;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: MeshCard(
+      child: SparkCard(
         onTap: widget.onSend,
-        padding: const EdgeInsets.all(MeshSpacing.xl),
+        padding: const EdgeInsets.all(SparkSpacing.xl),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -77,13 +77,16 @@ class _DeviceCardState extends State<DeviceCard> {
                 Expanded(
                   child: Text(
                     device.ip,
-                    style: MeshType.mono(size: 11, color: palette.textTertiary),
+                    style: SparkType.mono(
+                      size: 11,
+                      color: palette.textTertiary,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: MeshSpacing.md),
+            const SizedBox(height: SparkSpacing.md),
             Row(
               children: [
                 if (device.trusted)
@@ -101,10 +104,10 @@ class _DeviceCardState extends State<DeviceCard> {
                 const Spacer(),
                 AnimatedOpacity(
                   opacity: _hovered ? 1 : 0,
-                  duration: MeshMotion.fast,
+                  duration: SparkMotion.fast,
                   child: AnimatedSlide(
                     offset: _hovered ? Offset.zero : const Offset(-0.1, 0),
-                    duration: MeshMotion.fast,
+                    duration: SparkMotion.fast,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -140,27 +143,27 @@ class _DeviceAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final gradient = switch (device.platform) {
       'windows' => const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [MeshColors.indigo500, MeshColors.indigo700],
+        colors: [SparkColors.orange600, SparkColors.orange800],
       ),
       'android' => const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [MeshColors.teal500, MeshColors.teal700],
+        colors: [SparkColors.orange400, SparkColors.orange600],
       ),
       'macos' => const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [MeshColors.indigo400, MeshColors.teal500],
+        colors: [Color(0xFFFFB020), SparkColors.orange500],
       ),
       _ => const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [MeshColors.indigo600, MeshColors.indigo800],
+        colors: [SparkColors.orange700, SparkColors.orange900],
       ),
     };
 
@@ -172,7 +175,7 @@ class _DeviceAvatar extends StatelessWidget {
           height: 48,
           decoration: BoxDecoration(
             gradient: gradient,
-            borderRadius: BorderRadius.circular(MeshRadii.md),
+            borderRadius: BorderRadius.circular(SparkRadii.md),
             boxShadow: [
               BoxShadow(
                 color: gradient.colors.last.withValues(alpha: 0.28),
@@ -209,7 +212,7 @@ class _SignalBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: List.generate(4, (index) {
@@ -242,7 +245,7 @@ class _Badge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(MeshRadii.pill),
+        borderRadius: BorderRadius.circular(SparkRadii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

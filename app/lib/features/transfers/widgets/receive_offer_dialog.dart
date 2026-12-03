@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/utils/formatters.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 /// Prompts the user before accepting an incoming offer.
 class ReceiveOfferDialog extends ConsumerStatefulWidget {
@@ -23,8 +23,7 @@ class ReceiveOfferDialog extends ConsumerStatefulWidget {
   }
 
   @override
-  ConsumerState<ReceiveOfferDialog> createState() =>
-      _ReceiveOfferDialogState();
+  ConsumerState<ReceiveOfferDialog> createState() => _ReceiveOfferDialogState();
 }
 
 class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
@@ -33,9 +32,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
   Future<void> _respond(bool accept) async {
     setState(() => _busy = true);
     try {
-      await ref
-          .read(nodeProvider.notifier)
-          .respondOffer(widget.offer, accept);
+      await ref.read(nodeProvider.notifier).respondOffer(widget.offer, accept);
       if (mounted) Navigator.of(context).pop(accept);
     } catch (error) {
       if (!mounted) return;
@@ -49,7 +46,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     final status = ref.watch(nodeProvider).snapshot.status;
     final conflict = switch (status?.conflict) {
@@ -62,7 +59,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
       title: Row(
         children: [
           Icon(Icons.download_rounded, color: palette.accentText),
-          const SizedBox(width: MeshSpacing.sm),
+          const SizedBox(width: SparkSpacing.sm),
           Expanded(child: Text(l10n.incomingTitle)),
         ],
       ),
@@ -77,7 +74,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
               style: text.titleMedium,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: MeshSpacing.xs),
+            const SizedBox(height: SparkSpacing.xs),
             Text(
               l10n.incomingItems(
                 widget.offer.items,
@@ -86,7 +83,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
               style: text.bodySmall?.copyWith(color: palette.textSecondary),
             ),
             if (widget.offer.scanning) ...[
-              const SizedBox(height: MeshSpacing.sm),
+              const SizedBox(height: SparkSpacing.sm),
               Row(
                 children: [
                   const SizedBox(
@@ -94,7 +91,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
                     height: 12,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                  const SizedBox(width: MeshSpacing.sm),
+                  const SizedBox(width: SparkSpacing.sm),
                   Expanded(
                     child: Text(
                       l10n.scanningFiles,
@@ -106,9 +103,9 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
                 ],
               ),
             ],
-            const SizedBox(height: MeshSpacing.lg),
-            MeshCard(
-              padding: const EdgeInsets.all(MeshSpacing.md),
+            const SizedBox(height: SparkSpacing.lg),
+            SparkCard(
+              padding: const EdgeInsets.all(SparkSpacing.md),
               liftOnHover: false,
               child: Column(
                 children: [
@@ -116,7 +113,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
                     label: l10n.savedTo,
                     value: status?.receiveDir ?? '—',
                   ),
-                  const SizedBox(height: MeshSpacing.sm),
+                  const SizedBox(height: SparkSpacing.sm),
                   _InfoRow(label: l10n.conflictPolicy, value: conflict),
                 ],
               ),
@@ -136,7 +133,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
         ),
         if (_busy)
           const Padding(
-            padding: EdgeInsets.only(left: MeshSpacing.sm),
+            padding: EdgeInsets.only(left: SparkSpacing.sm),
             child: SizedBox(
               width: 16,
               height: 16,
@@ -156,7 +153,7 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,10 +168,7 @@ class _InfoRow extends StatelessWidget {
         Expanded(
           child: Text(
             value,
-            style: MeshType.mono(
-              size: 11,
-              color: palette.textSecondary,
-            ),
+            style: SparkType.mono(size: 11, color: palette.textSecondary),
             textAlign: TextAlign.right,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,

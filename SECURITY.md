@@ -8,9 +8,9 @@ Bao gồm: phiên bản, nền tảng, bước tái hiện, tác động, log đ
 
 ## Phạm vi
 
-- Parser frame/manifest (`meshgate-proto`).
-- TLS, fingerprint pinning, ghép đôi (`meshgate-net`).
-- Path traversal, ghi đè ngoài thư mục đích (`meshgate-engine`).
+- Parser frame/manifest (`sparkdrop-proto`).
+- TLS, fingerprint pinning, ghép đôi (`sparkdrop-net`).
+- Path traversal, ghi đè ngoài thư mục đích (`sparkdrop-engine`).
 - Rò rỉ khóa riêng, log chứa dữ liệu nhạy cảm.
 - FFI: panic qua biên, use-after-free, rò rỉ handle.
 

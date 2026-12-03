@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/bridge/models.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/mesh_card.dart';
+import '../../../core/widgets/spark_card.dart';
 import '../../../core/widgets/progress_ring.dart';
 import '../../../core/widgets/sparkline.dart';
 import '../../../l10n/generated/app_localizations.dart';
@@ -44,20 +44,20 @@ class _TransferCardState extends State<TransferCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
 
-    return MeshCard(
+    return SparkCard(
       onTap: widget.onTap,
       padding: EdgeInsets.all(
-        widget.expanded ? MeshSpacing.xl : MeshSpacing.lg,
+        widget.expanded ? SparkSpacing.xl : SparkSpacing.lg,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
-              MeshProgressRing(
+              SparkProgressRing(
                 value: transfer.progress,
                 size: widget.expanded ? 58 : 44,
                 strokeWidth: widget.expanded ? 6 : 5,
@@ -70,14 +70,14 @@ class _TransferCardState extends State<TransferCard> {
                       )
                     : Text(
                         '${(transfer.progress * 100).round()}%',
-                        style: MeshType.mono(
+                        style: SparkType.mono(
                           size: widget.expanded ? 12 : 10,
                           weight: 600,
                           color: palette.textPrimary,
                         ),
                       ),
               ),
-              const SizedBox(width: MeshSpacing.lg),
+              const SizedBox(width: SparkSpacing.lg),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,7 +102,7 @@ class _TransferCardState extends State<TransferCard> {
                             decoration: BoxDecoration(
                               color: palette.warning.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(
-                                MeshRadii.pill,
+                                SparkRadii.pill,
                               ),
                             ),
                             child: Text(
@@ -119,7 +119,7 @@ class _TransferCardState extends State<TransferCard> {
                     Text(
                       '${formatBytes(transfer.bytesDone)} / '
                       '${formatBytes(transfer.bytesTotal)}',
-                      style: MeshType.mono(
+                      style: SparkType.mono(
                         size: 12,
                         color: palette.textSecondary,
                       ),
@@ -179,7 +179,7 @@ class _TransferCardState extends State<TransferCard> {
             ],
           ),
           if (widget.expanded && !_complete) ...[
-            const SizedBox(height: MeshSpacing.md),
+            const SizedBox(height: SparkSpacing.md),
             SpeedSparkline(
               samples: _samples(transfer.speedBps),
               height: 40,
@@ -187,10 +187,10 @@ class _TransferCardState extends State<TransferCard> {
             ),
           ],
           if (widget.expanded && transfer.files.isNotEmpty) ...[
-            const SizedBox(height: MeshSpacing.md),
+            const SizedBox(height: SparkSpacing.md),
             Divider(height: 1, color: palette.border),
             InkWell(
-              borderRadius: BorderRadius.circular(MeshRadii.sm),
+              borderRadius: BorderRadius.circular(SparkRadii.sm),
               onTap: () => setState(() => _filesOpen = !_filesOpen),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -227,10 +227,8 @@ class _TransferCardState extends State<TransferCard> {
                   shrinkWrap: true,
                   padding: EdgeInsets.zero,
                   itemCount: transfer.files.length,
-                  itemBuilder: (context, index) => _FileRow(
-                    file: transfer.files[index],
-                    l10n: l10n,
-                  ),
+                  itemBuilder: (context, index) =>
+                      _FileRow(file: transfer.files[index], l10n: l10n),
                 ),
               ),
           ],
@@ -248,9 +246,13 @@ class _FileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final (icon, tone, label) = file.completed
-        ? (Icons.check_circle_outline_rounded, palette.success, l10n.fileStatusCompleted)
+        ? (
+            Icons.check_circle_outline_rounded,
+            palette.success,
+            l10n.fileStatusCompleted,
+          )
         : file.skipped
         ? (Icons.skip_next_rounded, palette.warning, l10n.fileStatusSkipped)
         : file.failed
@@ -271,13 +273,13 @@ class _FileRow extends StatelessWidget {
               file.path,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: MeshType.mono(size: 10.5, color: palette.textSecondary),
+              style: SparkType.mono(size: 10.5, color: palette.textSecondary),
             ),
           ),
           const SizedBox(width: 8),
           Text(
             '${formatBytes(file.size)} · $label',
-            style: MeshType.mono(size: 10, color: palette.textTertiary),
+            style: SparkType.mono(size: 10, color: palette.textTertiary),
           ),
         ],
       ),

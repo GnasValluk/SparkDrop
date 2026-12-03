@@ -237,7 +237,7 @@ class NodeStatus {
     return NodeStatus(
       deviceId: json['device_id'] as String? ?? '',
       fingerprint: json['fingerprint'] as String? ?? '',
-      name: json['name'] as String? ?? 'Meshgate',
+      name: json['name'] as String? ?? 'SparkDrop',
       platform: json['platform'] as String? ?? 'unknown',
       port: (json['port'] as num?)?.toInt() ?? 0,
       receiveDir: json['receive_dir'] as String? ?? '',
@@ -246,7 +246,8 @@ class NodeStatus {
       conflict: json['conflict'] as String? ?? 'rename',
       startedAt: (json['started_at'] as num?)?.toInt() ?? 0,
       interfaces: [
-        for (final address in (json['interfaces'] as List<dynamic>? ?? const []))
+        for (final address
+            in (json['interfaces'] as List<dynamic>? ?? const []))
           address.toString(),
       ],
     );
@@ -326,7 +327,8 @@ class NodeSnapshot {
           if (peer is Map<String, dynamic>) PeerDevice.fromJson(peer),
       ],
       transfers: [
-        for (final transfer in (json['transfers'] as List<dynamic>? ?? const []))
+        for (final transfer
+            in (json['transfers'] as List<dynamic>? ?? const []))
           if (transfer is Map<String, dynamic>)
             ActiveTransfer.fromJson(transfer),
       ],
@@ -485,7 +487,7 @@ class NodeSettingsInfo {
 
   factory NodeSettingsInfo.fromJson(Map<String, dynamic> json) {
     return NodeSettingsInfo(
-      deviceName: json['device_name'] as String? ?? 'Meshgate',
+      deviceName: json['device_name'] as String? ?? 'SparkDrop',
       port: (json['port'] as num?)?.toInt() ?? 0,
       receiveDir: json['receive_dir'] as String? ?? '',
       autoAccept: json['auto_accept'] as bool? ?? false,

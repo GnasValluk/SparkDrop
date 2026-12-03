@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
-  /// **'Meshgate'**
+  /// **'SparkDrop'**
   String get appName;
 
   /// No description provided for @tagline.
@@ -539,7 +539,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Tune Meshgate to your network'**
+  /// **'Tune SparkDrop to your network'**
   String get settingsSubtitle;
 
   /// No description provided for @general.
@@ -773,7 +773,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairQrHint.
   ///
   /// In en, this message translates to:
-  /// **'Or paste a meshgate:// pair link.'**
+  /// **'Or paste a sparkdrop:// pair link.'**
   String get pairQrHint;
 
   /// No description provided for @pairSuccess.
@@ -941,19 +941,19 @@ abstract class AppLocalizations {
   /// No description provided for @minimizeToTrayHint.
   ///
   /// In en, this message translates to:
-  /// **'Closing the window keeps Meshgate in the system tray'**
+  /// **'Closing the window keeps SparkDrop in the system tray'**
   String get minimizeToTrayHint;
 
   /// No description provided for @trayOpen.
   ///
   /// In en, this message translates to:
-  /// **'Open Meshgate'**
+  /// **'Open SparkDrop'**
   String get trayOpen;
 
   /// No description provided for @trayQuit.
   ///
   /// In en, this message translates to:
-  /// **'Quit Meshgate'**
+  /// **'Quit SparkDrop'**
   String get trayQuit;
 
   /// No description provided for @filesTitle.
@@ -1061,7 +1061,7 @@ abstract class AppLocalizations {
   /// No description provided for @portRestart.
   ///
   /// In en, this message translates to:
-  /// **'Port saved — restart Meshgate to apply'**
+  /// **'Port saved — restart SparkDrop to apply'**
   String get portRestart;
 
   /// No description provided for @portInvalid.

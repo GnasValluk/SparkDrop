@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshgate/core/utils/formatters.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
 
 void main() {
   group('formatBytes', () {

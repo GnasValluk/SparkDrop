@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 enum PairMode { receive, send }
@@ -115,9 +115,14 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final pairing = ref.watch(nodeProvider.select((state) => state.snapshot.pairing));
+    final pairing = ref.watch(
+      nodeProvider.select((state) => state.snapshot.pairing),
+    );
 
-    ref.listen(nodeProvider.select((state) => state.snapshot.pairing), (_, next) {
+    ref.listen(nodeProvider.select((state) => state.snapshot.pairing), (
+      _,
+      next,
+    ) {
       if (next == null || !next.succeeded || _busy) return;
       Future<void>.delayed(const Duration(milliseconds: 900), () {
         if (!context.mounted) return;
@@ -142,25 +147,30 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
                   receiveLabel: l10n.pairShowCode,
                   sendLabel: l10n.pairEnterCode,
                 ),
-                const SizedBox(height: MeshSpacing.lg),
+                const SizedBox(height: SparkSpacing.lg),
               ],
               if (pairing == null && !_started && _mode == PairMode.receive)
-                Text(l10n.pairReceiveHint, style: Theme.of(context).textTheme.bodySmall)
+                Text(
+                  l10n.pairReceiveHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                )
               else if (pairing == null && !_started)
                 _sendForm(l10n)
               else if (pairing == null)
-                const Center(child: Padding(
-                  padding: EdgeInsets.all(MeshSpacing.xl),
-                  child: CircularProgressIndicator(),
-                ))
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(SparkSpacing.xl),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
               else
                 _pairingBody(l10n, pairing),
               if (_localError != null || pairing?.error != null) ...[
-                const SizedBox(height: MeshSpacing.md),
+                const SizedBox(height: SparkSpacing.md),
                 Text(
                   _localError ?? pairing!.error!,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: MeshPalette.of(context).danger,
+                    color: SparkPalette.of(context).danger,
                   ),
                 ),
               ],
@@ -170,8 +180,12 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _busy ? null : () => _close(result: pairing?.succeeded ?? false),
-          child: Text(pairing?.succeeded ?? false ? l10n.commonClose : l10n.cancel),
+          onPressed: _busy
+              ? null
+              : () => _close(result: pairing?.succeeded ?? false),
+          child: Text(
+            pairing?.succeeded ?? false ? l10n.commonClose : l10n.cancel,
+          ),
         ),
         if (pairing == null && _mode == PairMode.send && !_started)
           FilledButton(
@@ -180,11 +194,13 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
           ),
         if (pairing?.needsSas ?? false) ...[
           TextButton(
-            onPressed: () => ref.read(nodeProvider.notifier).confirmPairing(false),
+            onPressed: () =>
+                ref.read(nodeProvider.notifier).confirmPairing(false),
             child: Text(l10n.pairReject),
           ),
           FilledButton(
-            onPressed: () => ref.read(nodeProvider.notifier).confirmPairing(true),
+            onPressed: () =>
+                ref.read(nodeProvider.notifier).confirmPairing(true),
             child: Text(l10n.pairConfirm),
           ),
         ],
@@ -197,7 +213,7 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.pairBody, style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: MeshSpacing.lg),
+        const SizedBox(height: SparkSpacing.lg),
         TextField(
           controller: _address,
           decoration: InputDecoration(
@@ -206,42 +222,42 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
             prefixIcon: const Icon(Icons.lan_outlined, size: 18),
           ),
         ),
-        const SizedBox(height: MeshSpacing.md),
+        const SizedBox(height: SparkSpacing.md),
         TextField(
           controller: _pin,
           maxLength: 6,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
-          style: MeshType.mono(size: 24, weight: 600),
+          style: SparkType.mono(size: 24, weight: 600),
           decoration: const InputDecoration(
             counterText: '',
             hintText: '••••••',
             labelText: 'PIN',
           ),
         ),
-        const SizedBox(height: MeshSpacing.sm),
+        const SizedBox(height: SparkSpacing.sm),
         TextField(
           controller: _qr,
           decoration: InputDecoration(
             labelText: l10n.pairScanQr,
-            hintText: 'meshgate://pair?...',
+            hintText: 'sparkdrop://pair?...',
             prefixIcon: const Icon(Icons.qr_code_2_rounded, size: 18),
           ),
         ),
-        const SizedBox(height: MeshSpacing.xs),
+        const SizedBox(height: SparkSpacing.xs),
         Text(l10n.pairQrHint, style: Theme.of(context).textTheme.labelSmall),
       ],
     );
   }
 
   Widget _pairingBody(AppLocalizations l10n, PairingState pairing) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     if (pairing.succeeded) {
       return Row(
         children: [
           Icon(Icons.verified_user_rounded, color: palette.success),
-          const SizedBox(width: MeshSpacing.sm),
+          const SizedBox(width: SparkSpacing.sm),
           Expanded(
             child: Text(
               l10n.pairSuccess(pairing.peerName ?? ''),
@@ -256,20 +272,20 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.pairSasTitle, style: text.titleMedium),
-          const SizedBox(height: MeshSpacing.sm),
+          const SizedBox(height: SparkSpacing.sm),
           Text(l10n.pairSasBody, style: text.bodySmall),
-          const SizedBox(height: MeshSpacing.lg),
+          const SizedBox(height: SparkSpacing.lg),
           Center(
             child: Text(
               pairing.sas ?? '—',
-              style: MeshType.mono(
+              style: SparkType.mono(
                 size: 40,
                 weight: 700,
                 color: palette.textPrimary,
               ),
             ),
           ),
-          const SizedBox(height: MeshSpacing.md),
+          const SizedBox(height: SparkSpacing.md),
           Text(
             '${l10n.pairPeer}: ${pairing.peerName ?? pairing.address ?? ''}',
             style: text.bodySmall?.copyWith(color: palette.textTertiary),
@@ -287,8 +303,8 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
       return Column(
         children: [
           if (pairing.qr != null)
-            MeshCard(
-              padding: const EdgeInsets.all(MeshSpacing.md),
+            SparkCard(
+              padding: const EdgeInsets.all(SparkSpacing.md),
               liftOnHover: false,
               child: QrImageView(
                 data: pairing.qr!,
@@ -297,34 +313,38 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
                 padding: EdgeInsets.zero,
               ),
             ),
-          const SizedBox(height: MeshSpacing.lg),
+          const SizedBox(height: SparkSpacing.lg),
           Text(l10n.pairPinTitle, style: text.labelMedium),
-          const SizedBox(height: MeshSpacing.xs),
+          const SizedBox(height: SparkSpacing.xs),
           Text(
             pairing.pin ?? '••••••',
-            style: MeshType.mono(size: 38, weight: 700, color: palette.textPrimary),
+            style: SparkType.mono(
+              size: 38,
+              weight: 700,
+              color: palette.textPrimary,
+            ),
           ),
-          const SizedBox(height: MeshSpacing.sm),
+          const SizedBox(height: SparkSpacing.sm),
           Text(
             pairing.address ?? '',
-            style: MeshType.mono(size: 11, color: palette.textTertiary),
+            style: SparkType.mono(size: 11, color: palette.textTertiary),
           ),
-          const SizedBox(height: MeshSpacing.md),
+          const SizedBox(height: SparkSpacing.md),
           Text(l10n.pairWaiting, style: text.bodySmall),
         ],
       );
     }
     return Column(
       children: [
-        const SizedBox(height: MeshSpacing.lg),
+        const SizedBox(height: SparkSpacing.lg),
         const CircularProgressIndicator(),
-        const SizedBox(height: MeshSpacing.lg),
+        const SizedBox(height: SparkSpacing.lg),
         Text(l10n.pairWaiting, style: text.bodySmall),
         if (pairing.address != null) ...[
-          const SizedBox(height: MeshSpacing.xs),
+          const SizedBox(height: SparkSpacing.xs),
           Text(
             pairing.address!,
-            style: MeshType.mono(size: 11, color: palette.textTertiary),
+            style: SparkType.mono(size: 11, color: palette.textTertiary),
           ),
         ],
       ],
@@ -347,7 +367,7 @@ class _ModeChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return Row(
       children: [
         for (final (value, label) in [
@@ -356,20 +376,20 @@ class _ModeChoice extends StatelessWidget {
         ])
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(right: MeshSpacing.sm),
+              padding: const EdgeInsets.only(right: SparkSpacing.sm),
               child: InkWell(
-                borderRadius: BorderRadius.circular(MeshRadii.sm),
+                borderRadius: BorderRadius.circular(SparkRadii.sm),
                 onTap: () => onChanged(value),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: MeshSpacing.md,
-                    vertical: MeshSpacing.md,
+                    horizontal: SparkSpacing.md,
+                    vertical: SparkSpacing.md,
                   ),
                   decoration: BoxDecoration(
                     color: value == mode
                         ? palette.brandSoft
                         : palette.surfaceSunken,
-                    borderRadius: BorderRadius.circular(MeshRadii.sm),
+                    borderRadius: BorderRadius.circular(SparkRadii.sm),
                     border: Border.all(
                       color: value == mode
                           ? palette.accent.withValues(alpha: 0.4)

@@ -1,7 +1,7 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-    Prepare a Windows development environment for Meshgate.
+    Prepare a Windows development environment for SparkDrop.
 #>
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -16,7 +16,7 @@ function Test-Tool($name, $hint) {
     return $true
 }
 
-Write-Host "`nMeshgate setup`n" -ForegroundColor Cyan
+Write-Host "`nSparkDrop setup`n" -ForegroundColor Cyan
 
 $hasFlutter = Test-Tool flutter "Install Flutter 3.41+ and add it to PATH."
 $hasCargo = Test-Tool cargo "Install Rust: https://rustup.rs"

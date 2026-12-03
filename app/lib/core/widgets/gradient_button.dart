@@ -29,8 +29,8 @@ class _GradientButtonState extends State<GradientButton> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
-    final palette = MeshPalette.of(context);
-    final radius = BorderRadius.circular(MeshRadii.md);
+    final palette = SparkPalette.of(context);
+    final radius = BorderRadius.circular(SparkRadii.md);
 
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -38,17 +38,17 @@ class _GradientButtonState extends State<GradientButton> {
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedScale(
         scale: _hovered && enabled ? 1.01 : 1,
-        duration: MeshMotion.fast,
-        curve: MeshMotion.standard,
+        duration: SparkMotion.fast,
+        curve: SparkMotion.standard,
         child: AnimatedOpacity(
           opacity: enabled ? 1 : 0.45,
-          duration: MeshMotion.fast,
+          duration: SparkMotion.fast,
           child: SizedBox(
             height: widget.height,
             width: widget.expand ? double.infinity : null,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: MeshGradients.aurora,
+                gradient: SparkGradients.aurora,
                 borderRadius: radius,
                 boxShadow: _hovered && enabled
                     ? [
@@ -60,7 +60,7 @@ class _GradientButtonState extends State<GradientButton> {
                       ]
                     : [
                         BoxShadow(
-                          color: MeshColors.indigo700.withValues(alpha: 0.22),
+                          color: SparkColors.orange800.withValues(alpha: 0.26),
                           blurRadius: 18,
                           offset: const Offset(0, 8),
                         ),
@@ -74,7 +74,7 @@ class _GradientButtonState extends State<GradientButton> {
                   splashColor: Colors.white.withValues(alpha: 0.12),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: MeshSpacing.xxl,
+                      horizontal: SparkSpacing.xxl,
                     ),
                     child: Row(
                       mainAxisSize: widget.expand
@@ -84,7 +84,7 @@ class _GradientButtonState extends State<GradientButton> {
                       children: [
                         if (widget.icon != null) ...[
                           Icon(widget.icon, color: Colors.white, size: 20),
-                          const SizedBox(width: MeshSpacing.sm),
+                          const SizedBox(width: SparkSpacing.sm),
                         ],
                         Text(
                           widget.label,

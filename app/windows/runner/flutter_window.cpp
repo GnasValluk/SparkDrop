@@ -98,7 +98,7 @@ void FlutterWindow::OnDestroy() {
 void FlutterWindow::RegisterDesktopChannel() {
   desktop_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          flutter_controller_->engine()->messenger(), "meshgate/desktop",
+          flutter_controller_->engine()->messenger(), "sparkdrop/desktop",
           &flutter::StandardMethodCodec::GetInstance());
   desktop_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,

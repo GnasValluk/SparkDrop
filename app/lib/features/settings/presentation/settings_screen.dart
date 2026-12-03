@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/bridge/node_service.dart';
-import 'package:meshgate/core/state/app_state.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/core/widgets/section_header.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -15,7 +15,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     final settings = ref.watch(appSettingsProvider);
@@ -24,7 +24,7 @@ class SettingsScreen extends ConsumerWidget {
     final trustedCount = node.snapshot.trustedPeers.length;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(MeshSpacing.xxxl),
+      padding: const EdgeInsets.all(SparkSpacing.xxxl),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
@@ -35,7 +35,7 @@ class SettingsScreen extends ConsumerWidget {
                 title: l10n.settingsTitle,
                 subtitle: l10n.settingsSubtitle,
               ),
-              const SizedBox(height: MeshSpacing.xxxl),
+              const SizedBox(height: SparkSpacing.xxxl),
               _SettingsSection(
                 title: l10n.general,
                 children: [
@@ -55,7 +55,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.xxl),
+              const SizedBox(height: SparkSpacing.xxl),
               _SettingsSection(
                 title: l10n.appearance,
                 children: [
@@ -84,7 +84,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.xxl),
+              const SizedBox(height: SparkSpacing.xxl),
               _SettingsSection(
                 title: l10n.desktopSection,
                 children: [
@@ -110,7 +110,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.xxl),
+              const SizedBox(height: SparkSpacing.xxl),
               _SettingsSection(
                 title: l10n.transferSettings,
                 children: [
@@ -119,7 +119,9 @@ class SettingsScreen extends ConsumerWidget {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _ValueText(status?.receiveDir ?? '~/Downloads/Meshgate'),
+                        _ValueText(
+                          status?.receiveDir ?? '~/Downloads/SparkDrop',
+                        ),
                         const SizedBox(width: 4),
                         Icon(
                           Icons.chevron_right_rounded,
@@ -147,7 +149,8 @@ class SettingsScreen extends ConsumerWidget {
                         SizedBox(
                           width: 140,
                           child: Slider(
-                            value: (status?.maxThreads == null ||
+                            value:
+                                (status?.maxThreads == null ||
                                     status!.maxThreads < 2)
                                 ? 6
                                 : status.maxThreads.clamp(2, 8).toDouble(),
@@ -163,7 +166,7 @@ class SettingsScreen extends ConsumerWidget {
                           width: 18,
                           child: Text(
                             '${status?.maxThreads == 0 ? 6 : status?.maxThreads ?? 6}',
-                            style: MeshType.mono(
+                            style: SparkType.mono(
                               size: 12,
                               color: palette.textPrimary,
                             ),
@@ -180,7 +183,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.xxl),
+              const SizedBox(height: SparkSpacing.xxl),
               _SettingsSection(
                 title: l10n.security,
                 children: [
@@ -227,12 +230,12 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.xxl),
+              const SizedBox(height: SparkSpacing.xxl),
               _SettingsSection(
                 title: l10n.about,
                 children: [
                   _SettingRow(
-                    title: 'Meshgate',
+                    title: 'SparkDrop',
                     subtitle: l10n.tagline,
                     trailing: _ValueText('0.1.0 · M6'),
                   ),
@@ -253,7 +256,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.huge),
+              const SizedBox(height: SparkSpacing.huge),
             ],
           ),
         ),
@@ -268,10 +271,8 @@ class SettingsScreen extends ConsumerWidget {
   ) async {
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => _RenameDialog(
-        name: current,
-        l10n: AppLocalizations.of(context),
-      ),
+      builder: (context) =>
+          _RenameDialog(name: current, l10n: AppLocalizations.of(context)),
     );
     if (name == null || name.trim().isEmpty) return;
     try {
@@ -344,7 +345,7 @@ class _SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,9 +357,9 @@ class _SettingsSection extends StatelessWidget {
             letterSpacing: 1,
           ),
         ),
-        const SizedBox(height: MeshSpacing.sm),
-        MeshCard(
-          padding: const EdgeInsets.symmetric(horizontal: MeshSpacing.lg),
+        const SizedBox(height: SparkSpacing.sm),
+        SparkCard(
+          padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.lg),
           liftOnHover: false,
           child: Column(
             children: [
@@ -390,7 +391,7 @@ class _SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -415,7 +416,7 @@ class _SettingRow extends StatelessWidget {
             ),
           ),
           if (trailing != null) ...[
-            const SizedBox(width: MeshSpacing.md),
+            const SizedBox(width: SparkSpacing.md),
             trailing!,
           ],
         ],
@@ -425,7 +426,7 @@ class _SettingRow extends StatelessWidget {
     if (onTap == null) return content;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(MeshRadii.sm),
+      borderRadius: BorderRadius.circular(SparkRadii.sm),
       child: content,
     );
   }
@@ -438,10 +439,10 @@ class _ValueText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return Text(
       text,
-      style: MeshType.mono(size: 12, color: palette.textSecondary),
+      style: SparkType.mono(size: 12, color: palette.textSecondary),
     );
   }
 }
@@ -459,13 +460,13 @@ class _PillSelector<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: palette.surfaceSunken,
-        borderRadius: BorderRadius.circular(MeshRadii.sm),
+        borderRadius: BorderRadius.circular(SparkRadii.sm),
         border: Border.all(color: palette.border),
       ),
       child: Row(
@@ -475,7 +476,7 @@ class _PillSelector<T> extends StatelessWidget {
             GestureDetector(
               onTap: () => onChanged(value),
               child: AnimatedContainer(
-                duration: MeshMotion.fast,
+                duration: SparkMotion.fast,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 5,
@@ -484,14 +485,14 @@ class _PillSelector<T> extends StatelessWidget {
                   color: value == selected
                       ? palette.surfaceRaised
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(MeshRadii.xs),
+                  borderRadius: BorderRadius.circular(SparkRadii.xs),
                   border: Border.all(
                     color: value == selected
                         ? palette.border
                         : Colors.transparent,
                   ),
                   boxShadow: value == selected && !palette.isDark
-                      ? MeshShadows.e1
+                      ? SparkShadows.e1
                       : null,
                 ),
                 child: Text(

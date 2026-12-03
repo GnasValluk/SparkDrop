@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshgate/app.dart';
-import 'package:meshgate/core/theme/tokens.dart';
+import 'package:sparkdrop/app.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
 
 void main() {
   testWidgets('shell renders the nearby screen', (tester) async {
@@ -11,10 +11,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const ProviderScope(child: MeshgateApp()));
+    await tester.pumpWidget(const ProviderScope(child: SparkDropApp()));
     await tester.pump();
 
-    expect(find.text('Meshgate'), findsWidgets);
+    expect(find.text('SparkDrop'), findsWidgets);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byIcon(Icons.radar_rounded), findsWidgets);
 
@@ -29,7 +29,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const ProviderScope(child: MeshgateApp()));
+    await tester.pumpWidget(const ProviderScope(child: SparkDropApp()));
     await tester.pump();
 
     expect(find.byType(NavigationBar), findsOneWidget);
@@ -40,7 +40,7 @@ void main() {
   });
 
   test('brand palette exposes the two anchor colours', () {
-    expect(MeshColors.indigo700, const Color(0xFF2B2D6E));
-    expect(MeshColors.teal400, const Color(0xFF35E0C5));
+    expect(SparkColors.orange500, const Color(0xFFFF6A1A));
+    expect(SparkColors.orange700, const Color(0xFFC24707));
   });
 }

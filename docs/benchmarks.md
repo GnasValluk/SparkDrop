@@ -1,6 +1,6 @@
 # Benchmarks
 
-> Mọi số liệu được đo bằng `meshgate nettest` ngay trước mỗi lần benchmark.
+> Mọi số liệu được đo bằng `sparkdrop nettest` ngay trước mỗi lần benchmark.
 > Điền theo từng mốc; không xóa số cũ, thêm dòng mới để thấy xu hướng.
 
 ## Môi trường đo
@@ -8,7 +8,7 @@
 | Trường | Giá trị |
 |---|---|
 | Ngày | — |
-| Meshgate | 0.1.0 |
+| SparkDrop | 0.1.0 |
 | Máy A | — |
 | Máy B | — |
 | Kết nối | — |

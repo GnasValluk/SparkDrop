@@ -7,8 +7,8 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Proprietary"
-authors = ["Meshgate"]
-repository = "https://github.com/GnasValluk/Meshgate"
+authors = ["SparkDrop"]
+repository = "https://github.com/GnasValluk/SparkDrop"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -62,11 +62,11 @@ mdns-sd = "0.22"
 if-addrs = "0.15"
 socket2 = "0.6"
 # Internal crates
-meshgate-proto = { path = "crates/meshgate-proto" }
-meshgate-engine = { path = "crates/meshgate-engine" }
-meshgate-net = { path = "crates/meshgate-net" }
-meshgate-store = { path = "crates/meshgate-store" }
-meshgate-node = { path = "crates/meshgate-node" }
+sparkdrop-proto = { path = "crates/sparkdrop-proto" }
+sparkdrop-engine = { path = "crates/sparkdrop-engine" }
+sparkdrop-net = { path = "crates/sparkdrop-net" }
+sparkdrop-store = { path = "crates/sparkdrop-store" }
+sparkdrop-node = { path = "crates/sparkdrop-node" }
 
 [profile.release]
 lto = "thin"

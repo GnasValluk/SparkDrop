@@ -12,11 +12,12 @@ import 'package:flutter/services.dart';
 class DesktopIntegration {
   DesktopIntegration._();
 
-  static const _channel = MethodChannel('meshgate/desktop');
+  static const _channel = MethodChannel('sparkdrop/desktop');
   static final _drops = StreamController<List<String>>.broadcast();
   static bool _dropHandlerInstalled = false;
 
-  static bool get supported => !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  static bool get supported =>
+      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
   /// Paths dropped onto the window. Only the Windows runner reports drops.
   static Stream<List<String>> get droppedPaths {
@@ -103,7 +104,7 @@ class DesktopIntegration {
           body,
         ]);
       } else if (Platform.isLinux) {
-        await Process.run('notify-send', ['--app-name=Meshgate', title, body]);
+        await Process.run('notify-send', ['--app-name=SparkDrop', title, body]);
       }
     } catch (_) {
       // Notifications are best-effort; never block a transfer on them.

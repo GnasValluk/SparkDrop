@@ -1,4 +1,4 @@
-.PHONY: setup check test rust-test flutter-test run build-branding
+.PHONY: setup check test rust-test flutter-test run
 
 setup:
 	cd app && flutter pub get && flutter gen-l10n
@@ -16,7 +16,3 @@ test: check
 
 run:
 	cd app && flutter run -d windows
-
-build-branding:
-	node tools/branding/generate.mjs
-	node tools/branding/rasterize.mjs

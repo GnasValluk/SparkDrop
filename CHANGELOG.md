@@ -6,7 +6,7 @@
 
 ### Added
 
-- Khung Cargo workspace: `meshgate-proto`, `-net`, `-engine`, `-store`, `-api`, `-cli`.
+- Khung Cargo workspace: `sparkdrop-proto`, `-net`, `-engine`, `-store`, `-api`, `-cli`.
 - Frame codec v1 với kiểm tra giới hạn trước khi cấp phát + unit test.
 - Control message v2 (postcard): HELLO/OFFER/ACCEPT/FILE_DONE/SESSION_DONE/ERROR/PING.
 - Mutual TLS 1.3 với chứng chỉ tự ký, fingerprint pinning và identity bền vững.
@@ -32,11 +32,11 @@
 - M3: session digest BLAKE3 trên toàn bộ digest file theo thứ tự manifest.
 - M4: protocol v4 với `session_id`, cờ `resume` trên `OFFER`/`ACCEPT`,
   `RESUME_QUERY`/`RESUME_STATE` theo trang và capability `resume`.
-- M4: journal append-only theo phiên tại `.meshgate-state/<session>.journal`
+- M4: journal append-only theo phiên tại `.sparkdrop-state/<session>.journal`
   (checksum từng bản ghi, bỏ qua đuôi ghi dở), lưu đích/`skip`, hash từng chunk
   và digest file đã xong; resume được cả sau khi khởi động lại.
 - M4: resume xác minh lại tối đa 16 chunk cuối mỗi file trước khi tin journal;
-  thiếu `.meshgate-part` hoặc hash lệch thì nhận lại file.
+  thiếu `.sparkdrop-part` hoặc hash lệch thì nhận lại file.
 - M4: tự kết nối lại khi mất mạng, backoff 1, 2, 4 … 30 s trong 5 phút; lỗi
   TLS/fingerprint không thử lại; báo `reconnects`/`wire_bytes` trong kết quả.
 - M4: `PAUSE`/`RESUME`/`CANCEL` qua API `SessionCommand`/harness; `CANCEL` là
@@ -49,10 +49,10 @@
   bị nhầm thành lỗi mạng có thể thử lại.
 - M5: protocol v5 với frame `PAIRING = 0x0E`, `PAIR_REQUEST`/`PAIR_RESPONSE`/
   `PAIR_CONFIRM`, capability `QR pairing` (`0x0010`) và `pairing` (`0x0020`).
-- M5: discovery song song mDNS `_meshgate._tcp.local.` và UDP multicast
+- M5: discovery song song mDNS `_sparkdrop._tcp.local.` và UDP multicast
   `239.255.42.42:47201`; gói announce nhị phân `MGD1`, announce 2 s/10 s rồi 30 s,
   hết hạn sau 90 s, hợp nhất theo `device_id`.
-- M5: ghép đôi PIN 6 số hoặc QR `meshgate://pair?host=&port=&fp=&token=`; mutual
+- M5: ghép đôi PIN 6 số hoặc QR `sparkdrop://pair?host=&port=&fp=&token=`; mutual
   TLS, token 32 byte dùng một lần, SAS 6 số suy ra từ hai fingerprint.
 - M5: kho tin cậy SQLite (`trusted_devices`, `settings`, `transfers`) với
   `Unknown`/`Trusted`/`Changed`; fingerprint đổi bị chặn trước PIN; `auto_accept`
@@ -61,9 +61,9 @@
   list|remove|auto`; identity và trust DB tự tạo cạnh nhau.
 - M5: integration test ghép đôi loopback (PIN đúng, token QR, PIN sai, fingerprint
   đổi, thiết bị đã tin cậy bỏ qua SAS, cert pin sai) và test UDP discovery.
-- M6: `meshgate-node` gom runtime (identity, trust, discovery, pairing, nhận/gửi,
-  lịch sử) sau một API lệnh JSON + snapshot; `meshgate-bridge` cdylib expose
-  `mg_call`/`mg_version`/`mg_pick_paths`/`mg_open_path` qua `flutter_rust_bridge`.
+- M6: `sparkdrop-node` gom runtime (identity, trust, discovery, pairing, nhận/gửi,
+  lịch sử) sau một API lệnh JSON + snapshot; `sparkdrop-bridge` cdylib expose
+  `sd_call`/`sd_version`/`sd_pick_paths`/`sd_open_path` qua `flutter_rust_bridge`.
 - M6: app Flutter nối dữ liệu thật cho trang chủ, thiết bị/tin cậy, ghép đôi,
   truyền, lịch sử, cài đặt và chẩn đoán; poll snapshot 600 ms, i18n vi/en.
 - M6: chọn file/thư mục và mở đường dẫn bằng Rust (`rfd`); tray + balloon
@@ -80,9 +80,13 @@
 - Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
   cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
   tên, sai fingerprint, vượt hạn mức.
-- `meshgate nettest` đo băng thông TCP thô client/server.
-- App Flutter: design tokens, theme sáng/tối, shell responsive, logo động, các màn hình khung.
-- Bộ nhận diện: logo lục giác + mesh, wordmark, app icon; script sinh SVG.
+- `sparkdrop nettest` đo băng thông TCP thô client/server.
+- App Flutter: design tokens, theme sáng/tối, shell responsive, logo động, các màn hình đầy đủ.
+- Đổi tên toàn dự án Meshgate → SparkDrop: crate `sparkdrop-*`, CLI `sparkdrop`, QR
+  `sparkdrop://`, mDNS `_sparkdrop._tcp.local.`, app id `app.sparkdrop.sparkdrop`,
+  binary `sparkdrop.exe`, thư mục dữ liệu và toàn bộ UI/tài liệu.
+- Bộ nhận diện mới: mark quả cầu cam `#FF6A1A` với sao bốn cánh, icon cho
+  Windows/macOS/iOS/Android, animation loop và bảng màu cam thay cho indigo/teal.
 - Tài liệu: UI/UX plan, brand, protocol draft, architecture, benchmarks.
 - CI: Rust (fmt/clippy/test trên 3 HĐH), Flutter (analyze/test/build Windows).
 - Script thiết lập môi trường Windows/macOS.

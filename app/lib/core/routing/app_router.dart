@@ -2,15 +2,15 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/features/devices/presentation/devices_screen.dart';
-import 'package:meshgate/features/diagnostics/presentation/diagnostics_screen.dart';
-import 'package:meshgate/features/history/presentation/history_screen.dart';
-import 'package:meshgate/features/home/presentation/home_screen.dart';
-import 'package:meshgate/features/send/presentation/send_screen.dart';
-import 'package:meshgate/features/settings/presentation/settings_screen.dart';
-import 'package:meshgate/features/shell/app_shell.dart';
-import 'package:meshgate/features/transfers/presentation/transfers_screen.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/features/devices/presentation/devices_screen.dart';
+import 'package:sparkdrop/features/diagnostics/presentation/diagnostics_screen.dart';
+import 'package:sparkdrop/features/history/presentation/history_screen.dart';
+import 'package:sparkdrop/features/home/presentation/home_screen.dart';
+import 'package:sparkdrop/features/send/presentation/send_screen.dart';
+import 'package:sparkdrop/features/settings/presentation/settings_screen.dart';
+import 'package:sparkdrop/features/shell/app_shell.dart';
+import 'package:sparkdrop/features/transfers/presentation/transfers_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
@@ -108,14 +108,14 @@ CustomTransitionPage<void> _fadePage({
 }) {
   return CustomTransitionPage<void>(
     key: state.pageKey,
-    transitionDuration: MeshMotion.page,
-    reverseTransitionDuration: MeshMotion.base,
+    transitionDuration: SparkMotion.page,
+    reverseTransitionDuration: SparkMotion.base,
     child: child,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,
-        curve: MeshMotion.emphasized,
-        reverseCurve: MeshMotion.accelerate,
+        curve: SparkMotion.emphasized,
+        reverseCurve: SparkMotion.accelerate,
       );
       return FadeTransition(
         opacity: curved,

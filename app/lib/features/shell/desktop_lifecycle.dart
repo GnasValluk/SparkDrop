@@ -4,12 +4,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/desktop/desktop_integration.dart';
-import 'package:meshgate/core/state/app_state.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/features/transfers/widgets/receive_offer_dialog.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/desktop/desktop_integration.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/features/transfers/widgets/receive_offer_dialog.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 /// Bridges desktop-only concerns (tray, notification icon, incoming dialogs)
 /// into the widget tree without adding Flutter plugins.
@@ -53,7 +53,7 @@ class _DesktopLifecycleState extends ConsumerState<DesktopLifecycle> {
       _trayMinimize = settings.minimizeToTray;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         DesktopIntegration.configureTray(
-          tooltip: 'Meshgate',
+          tooltip: 'SparkDrop',
           show: l10n.trayOpen,
           quit: l10n.trayQuit,
           minimizeToTray: settings.minimizeToTray,

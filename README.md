@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="assets/branding/logo-wordmark.png" width="440" alt="Meshgate" />
+  <img src="app/assets/logo/logo_mark_256.png" width="96" alt="SparkDrop" />
 </p>
+
+<h1 align="center">SparkDrop</h1>
 
 <p align="center"><strong>Nhanh · Riêng tư · Cục bộ</strong><br/>
 Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội bộ — không cloud, không tài khoản, không giới hạn dung lượng.</p>
@@ -9,15 +11,15 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 
 ## Tình trạng
 
-**Giai đoạn:** M5 — discovery, ghép đôi PIN/QR và kho tin cậy.
-Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel, backoff kết nối lại, discovery qua mDNS + UDP multicast và ghép đôi PIN/QR với SAS. Cầu nối Flutter vào theo [`plan.md`](plan.md).
+**Giai đoạn:** M6 — ứng dụng desktop Flutter với cầu nối Rust.
+Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel, backoff kết nối lại, discovery qua mDNS + UDP multicast, ghép đôi PIN/QR với SAS, và app desktop đầy đủ (kéo thả, tiến trình từng file, khay hệ thống, thông báo, chẩn đoán).
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Cargo workspace + 6 crate | ✅ |
+| Cargo workspace + 8 crate | ✅ |
 | Protocol frame + control message (postcard) | ✅ |
 | TLS 1.3 mutual + fingerprint pinning | ✅ |
-| `meshgate nettest` (TCP thô) | ✅ |
+| `sparkdrop nettest` (TCP thô) | ✅ |
 | CLI `send` / `receive` một file + BLAKE3 | ✅ |
 | N kết nối dữ liệu + `session_token` + CHUNK_ACK | ✅ M2 |
 | Engine: chunk layout, in-flight, luồng thích ứng, path policy | ✅ M2 |
@@ -25,10 +27,10 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 | Resume bền vững, pause/cancel, tự kết nối lại | ✅ M4 |
 | Discovery mDNS/UDP, ghép đôi PIN/QR, trust store SQLite | ✅ M5 |
 | Flutter shell + theme + logo động | ✅ |
-| Cầu nối FFI Flutter | ⏳ M6 |
+| Cầu nối FFI Flutter + app desktop | ✅ M6 |
 | Android/iOS build | ⏳ M7–M8 |
 
-## Vì sao Meshgate
+## Vì sao SparkDrop
 
 - **Tốc độ LAN:** mục tiêu ≥ 90% băng thông TCP thô giữa hai máy desktop.
 - **File khổng lồ:** 100 GB, hàng triệu file nhỏ, resume sau khi rớt mạng.
@@ -43,7 +45,8 @@ Flutter (UI)  ──flutter_rust_bridge──  Rust core
                                         ├─ net      discovery / TLS
                                         ├─ engine   chunk / resume / hash
                                         ├─ store    SQLite
-                                        ├─ api      facade cho FFI
+                                        ├─ node     runtime + JSON API
+                                        ├─ bridge   cdylib cho FFI
                                         └─ cli      nettest / harness
 ```
 
@@ -52,17 +55,16 @@ Quy tắc bất biến: **Flutter không bao giờ đọc/ghi byte nội dung fi
 ## Cấu trúc repo
 
 ```
-Meshgate/
+SparkDrop/
 ├─ app/                  Flutter (Windows, macOS, Android, iOS)
 │  ├─ lib/core/          theme, tokens, motion, widgets
 │  ├─ lib/features/      home, send, transfers, history, devices, settings
 │  ├─ lib/l10n/          vi + en
-│  └─ assets/            fonts, branding
+│  └─ assets/logo/       brand mark, platform icons, animation
 ├─ core/                 Cargo workspace
-│  └─ crates/            proto · net · engine · store · api · cli
-├─ assets/branding/      logo SVG/PNG, app icon
+│  └─ crates/            proto · net · engine · store · node · bridge · api · cli
 ├─ docs/                 ui-ux-plan · brand · protocol · architecture
-├─ tools/                branding generator, bench, fuzz
+├─ tools/                bench, fuzz
 ├─ scripts/              setup / check / run
 ├─ .github/workflows/    CI
 └─ plan.md               kế hoạch sản phẩm đầy đủ
@@ -104,7 +106,7 @@ cd core
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo run -p meshgate-cli -- nettest --server
+cargo run -p sparkdrop-cli -- nettest --server
 
 # Flutter
 cd app
@@ -119,13 +121,13 @@ flutter gen-l10n
 Trên máy A:
 
 ```bash
-cargo run -p meshgate-cli -- nettest --server
+cargo run -p sparkdrop-cli -- nettest --server
 ```
 
 Trên máy B:
 
 ```bash
-cargo run -p meshgate-cli -- nettest --client 192.168.1.20:47200 --seconds 10
+cargo run -p sparkdrop-cli -- nettest --client 192.168.1.20:47200 --seconds 10
 ```
 
 Ghi kết quả vào [`docs/benchmarks.md`](docs/benchmarks.md). Mọi KPI phần trăm đều tính trên phép đo này.
@@ -135,13 +137,13 @@ Ghi kết quả vào [`docs/benchmarks.md`](docs/benchmarks.md). Mọi KPI phầ
 Máy nhận in ra fingerprint rồi chờ kết nối control và các kết nối dữ liệu:
 
 ```bash
-cargo run -p meshgate-cli -- receive --out ./received --identity ./recv-id.bin
+cargo run -p sparkdrop-cli -- receive --out ./received --identity ./recv-id.bin
 ```
 
 Máy gửi dùng đúng fingerprint đó để ghim chứng chỉ:
 
 ```bash
-cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./photos \
+cargo run -p sparkdrop-cli -- send 192.168.1.20:47200 ./photos \
   --fingerprint <64-hex> --identity ./send-id.bin --streams 4
 ```
 
@@ -154,14 +156,14 @@ cargo run -p meshgate-cli -- send 192.168.1.20:47200 ./photos \
   dung lượng trống trước khi nhận. `mtime` của file và thư mục được khôi phục.
 - Mất mạng giữa chừng: bên gửi tự kết nối lại (1, 2, 4 … 30 s, tối đa 5 phút) và
   chỉ gửi các chunk còn thiếu. Tiến độ nằm trong
-  `<thư-mục-nhận>/.meshgate-state/<session>.journal` nên resume được cả sau khi
+  `<thư-mục-nhận>/.sparkdrop-state/<session>.journal` nên resume được cả sau khi
   khởi động lại. Lệnh `send` in `session: <32-hex>`; lần sau thêm
   `--resume <32-hex>` để tiếp tục. Dừng/hủy bằng API `SessionCommand`
   (`Pause`/`Resume`/`Cancel`).
-- Identity được lưu tại `%APPDATA%\Meshgate\identity.bin` (Windows),
-  `~/Library/Application Support/Meshgate/identity.bin` (macOS) hoặc
-  `~/.local/share/meshgate/identity.bin` (Linux). Kho tin cậy nằm cạnh identity
-  (`meshgate.sqlite3`). Key store hệ điều hành sẽ vào ở M6.
+- Identity được lưu tại `%APPDATA%\SparkDrop\identity.bin` (Windows),
+  `~/Library/Application Support/SparkDrop/identity.bin` (macOS) hoặc
+  `~/.local/share/sparkdrop/identity.bin` (Linux). Kho tin cậy nằm cạnh identity
+  (`sparkdrop.sqlite3`). Key store hệ điều hành sẽ vào ở M6.
 
 ### Khám phá và ghép đôi (M5)
 
@@ -170,26 +172,26 @@ Hai bên so một mã SAS 6 số rồi lưu fingerprint vào SQLite.
 
 ```bash
 # Máy nhận: lắng nghe, in PIN + QR
-cargo run -p meshgate-cli -- pair --listen --port 47200 --identity ./recv-id.bin
+cargo run -p sparkdrop-cli -- pair --listen --port 47200 --identity ./recv-id.bin
 
 # Máy gửi: quét QR, hoặc nhập tay IP + PIN
-cargo run -p meshgate-cli -- pair --qr 'meshgate://pair?host=...&port=...&fp=...&token=...'
-cargo run -p meshgate-cli -- pair 192.168.1.20:47200 --pin 123456
+cargo run -p sparkdrop-cli -- pair --qr 'sparkdrop://pair?host=...&port=...&fp=...&token=...'
+cargo run -p sparkdrop-cli -- pair 192.168.1.20:47200 --pin 123456
 
 # Cả hai bên thêm --yes để tự chấp nhận SAS trong phòng lab.
 ```
 
 ```bash
 # Xem thiết bị trên LAN (mDNS + UDP multicast, hợp nhất theo device_id)
-cargo run -p meshgate-cli -- discover --seconds 5
+cargo run -p sparkdrop-cli -- discover --seconds 5
 
 # Quản lý kho tin cậy
-cargo run -p meshgate-cli -- trusted list
-cargo run -p meshgate-cli -- trusted auto <device-id> on
-cargo run -p meshgate-cli -- trusted remove <device-id>
+cargo run -p sparkdrop-cli -- trusted list
+cargo run -p sparkdrop-cli -- trusted auto <device-id> on
+cargo run -p sparkdrop-cli -- trusted remove <device-id>
 ```
 
-- `pair --listen` cũng quảng bá thiết bị qua mDNS (`_meshgate._tcp.local.`) và UDP
+- `pair --listen` cũng quảng bá thiết bị qua mDNS (`_sparkdrop._tcp.local.`) và UDP
   multicast `239.255.42.42:47201`; bản ghi hết hạn sau 90 s.
 - QR chứa `host`, `port`, `fp` và `token` 32 byte dùng một lần. Nhập IP + PIN là
   đường dự phòng khi QR/mDNS/multicast bị chặn.

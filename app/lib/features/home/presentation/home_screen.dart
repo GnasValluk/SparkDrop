@@ -5,23 +5,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/bridge/node_service.dart';
-import 'package:meshgate/core/state/app_state.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/utils/formatters.dart';
-import 'package:meshgate/core/widgets/drop_zone.dart';
-import 'package:meshgate/core/widgets/empty_state.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/core/widgets/mesh_logo.dart';
-import 'package:meshgate/core/widgets/radar_view.dart';
-import 'package:meshgate/core/widgets/section_header.dart';
-import 'package:meshgate/core/widgets/status_pill.dart';
-import 'package:meshgate/features/devices/widgets/pair_dialog.dart';
-import 'package:meshgate/features/home/widgets/device_card.dart';
-import 'package:meshgate/features/transfers/widgets/transfer_card.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/drop_zone.dart';
+import 'package:sparkdrop/core/widgets/empty_state.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_logo.dart';
+import 'package:sparkdrop/core/widgets/radar_view.dart';
+import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/core/widgets/status_pill.dart';
+import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
+import 'package:sparkdrop/features/home/widgets/device_card.dart';
+import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -29,7 +29,7 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final locale = ref.watch(localeProvider);
     final node = ref.watch(nodeProvider);
     final snapshot = node.snapshot;
@@ -42,14 +42,16 @@ class HomeScreen extends ConsumerWidget {
         final wide = constraints.maxWidth >= 980;
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
-            wide ? MeshSpacing.xxxl : MeshSpacing.lg,
-            wide ? MeshSpacing.xxxl : MeshSpacing.xl,
-            wide ? MeshSpacing.xxxl : MeshSpacing.lg,
-            MeshSpacing.huge,
+            wide ? SparkSpacing.xxxl : SparkSpacing.lg,
+            wide ? SparkSpacing.xxxl : SparkSpacing.xl,
+            wide ? SparkSpacing.xxxl : SparkSpacing.lg,
+            SparkSpacing.huge,
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: MeshSpacing.maxContent),
+              constraints: const BoxConstraints(
+                maxWidth: SparkSpacing.maxContent,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -74,7 +76,7 @@ class HomeScreen extends ConsumerWidget {
                               children: [
                                 PulseDot(
                                   color: snapshot.running
-                                      ? MeshColors.teal400
+                                      ? palette.success
                                       : palette.warning,
                                   size: 7,
                                 ),
@@ -83,7 +85,7 @@ class HomeScreen extends ConsumerWidget {
                                   child: Text(
                                     l10n.homeSubtitle(
                                       status == null
-                                          ? 'Meshgate'
+                                          ? 'SparkDrop'
                                           : '${status.name} · :${status.port}',
                                     ),
                                     style: text.bodyMedium?.copyWith(
@@ -98,8 +100,7 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       if (wide)
                         OutlinedButton.icon(
-                          onPressed: () =>
-                              _pair(context, PairMode.send),
+                          onPressed: () => _pair(context, PairMode.send),
                           icon: const Icon(Icons.link_rounded, size: 18),
                           label: Text(l10n.manualConnect),
                         )
@@ -112,17 +113,17 @@ class HomeScreen extends ConsumerWidget {
                     ],
                   ),
                   if (node.error != null) ...[
-                    const SizedBox(height: MeshSpacing.md),
+                    const SizedBox(height: SparkSpacing.md),
                     _ErrorBanner(
                       message: node.error!,
                       onRetry: () => ref.read(nodeProvider.notifier).refresh(),
                     ),
                   ],
                   if (snapshot.offers.isNotEmpty) ...[
-                    const SizedBox(height: MeshSpacing.lg),
+                    const SizedBox(height: SparkSpacing.lg),
                     _OfferBanner(offers: snapshot.offers),
                   ],
-                  SizedBox(height: wide ? MeshSpacing.xxxl : MeshSpacing.xxl),
+                  SizedBox(height: wide ? SparkSpacing.xxxl : SparkSpacing.xxl),
                   if (wide)
                     SizedBox(
                       height: 320,
@@ -136,7 +137,7 @@ class HomeScreen extends ConsumerWidget {
                               deviceCount: snapshot.peers.length,
                             ),
                           ),
-                          const SizedBox(width: MeshSpacing.xl),
+                          const SizedBox(width: SparkSpacing.xl),
                           Expanded(
                             flex: 2,
                             child: _buildDropZone(context, l10n),
@@ -145,24 +146,22 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     )
                   else ...[
-                    _RadarCard(
-                      l10n: l10n,
-                      deviceCount: snapshot.peers.length,
-                    ),
-                    const SizedBox(height: MeshSpacing.lg),
+                    _RadarCard(l10n: l10n, deviceCount: snapshot.peers.length),
+                    const SizedBox(height: SparkSpacing.lg),
                     _buildDropZone(context, l10n),
                   ],
-                  const SizedBox(height: MeshSpacing.huge),
+                  const SizedBox(height: SparkSpacing.huge),
                   SectionHeader(
                     title: l10n.nearbyTitle,
                     subtitle: l10n.nearbyCount(snapshot.peers.length),
                     trailing: TextButton.icon(
-                      onPressed: () => ref.read(nodeProvider.notifier).refresh(),
+                      onPressed: () =>
+                          ref.read(nodeProvider.notifier).refresh(),
                       icon: const Icon(Icons.refresh_rounded, size: 16),
                       label: Text(l10n.refresh),
                     ),
                   ),
-                  const SizedBox(height: MeshSpacing.lg),
+                  const SizedBox(height: SparkSpacing.lg),
                   if (snapshot.peers.isEmpty)
                     EmptyState(
                       icon: Icons.radar_rounded,
@@ -171,7 +170,7 @@ class HomeScreen extends ConsumerWidget {
                     )
                   else
                     _DeviceGrid(devices: snapshot.peers),
-                  const SizedBox(height: MeshSpacing.huge),
+                  const SizedBox(height: SparkSpacing.huge),
                   SectionHeader(
                     title: l10n.activeTransfers,
                     trailing: TextButton(
@@ -179,7 +178,7 @@ class HomeScreen extends ConsumerWidget {
                       child: Text(l10n.viewAll),
                     ),
                   ),
-                  const SizedBox(height: MeshSpacing.md),
+                  const SizedBox(height: SparkSpacing.md),
                   if (active.isEmpty)
                     EmptyState(
                       icon: Icons.check_rounded,
@@ -189,7 +188,7 @@ class HomeScreen extends ConsumerWidget {
                   else
                     for (final transfer in active.take(2))
                       Padding(
-                        padding: const EdgeInsets.only(bottom: MeshSpacing.md),
+                        padding: const EdgeInsets.only(bottom: SparkSpacing.md),
                         child: TransferCard(
                           transfer: transfer,
                           expanded: false,
@@ -200,7 +199,7 @@ class HomeScreen extends ConsumerWidget {
                           onTap: () => context.go('/transfers'),
                         ),
                       ).animate().fadeIn(duration: 360.ms).slideY(begin: 0.04),
-                  const SizedBox(height: MeshSpacing.huge),
+                  const SizedBox(height: SparkSpacing.huge),
                 ],
               ),
             ),
@@ -236,9 +235,9 @@ class HomeScreen extends ConsumerWidget {
       );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$error'), width: 520),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error'), width: 520));
       }
       return;
     }
@@ -265,15 +264,15 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
-    return MeshCard(
-      padding: const EdgeInsets.all(MeshSpacing.md),
+    final palette = SparkPalette.of(context);
+    return SparkCard(
+      padding: const EdgeInsets.all(SparkSpacing.md),
       liftOnHover: false,
       borderColor: palette.danger.withValues(alpha: 0.4),
       child: Row(
         children: [
           Icon(Icons.error_outline_rounded, color: palette.danger, size: 18),
-          const SizedBox(width: MeshSpacing.sm),
+          const SizedBox(width: SparkSpacing.sm),
           Expanded(
             child: Text(
               message,
@@ -297,20 +296,20 @@ class _OfferBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return Column(
       children: [
         for (final offer in offers)
           Padding(
-            padding: const EdgeInsets.only(bottom: MeshSpacing.sm),
-            child: MeshCard(
-              padding: const EdgeInsets.all(MeshSpacing.md),
+            padding: const EdgeInsets.only(bottom: SparkSpacing.sm),
+            child: SparkCard(
+              padding: const EdgeInsets.all(SparkSpacing.md),
               liftOnHover: false,
               borderColor: palette.accent.withValues(alpha: 0.35),
               child: Row(
                 children: [
                   Icon(Icons.download_rounded, color: palette.accentText),
-                  const SizedBox(width: MeshSpacing.md),
+                  const SizedBox(width: SparkSpacing.md),
                   Expanded(
                     child: Text(
                       l10n.offerBody(
@@ -386,18 +385,22 @@ class _RadarCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
 
-    return MeshCard(
+    return SparkCard(
       padding: EdgeInsets.zero,
       clip: true,
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: palette.isDark
-            ? [MeshColors.indigo900.withValues(alpha: 0.85), palette.surface]
-            : [MeshColors.indigo700, MeshColors.indigo600, MeshColors.teal700],
+            ? [SparkColors.orange950.withValues(alpha: 0.85), palette.surface]
+            : [
+                SparkColors.orange800,
+                SparkColors.orange600,
+                SparkColors.orange500,
+              ],
         stops: palette.isDark ? null : const [0, 0.62, 1],
       ),
       borderColor: palette.accent.withValues(alpha: 0.16),
@@ -420,8 +423,8 @@ class _RadarCard extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: MeshSpacing.lg,
-              left: MeshSpacing.lg,
+              top: SparkSpacing.lg,
+              left: SparkSpacing.lg,
               child: StatusPill(
                 label: l10n.radarScanning,
                 pulse: true,
@@ -430,17 +433,17 @@ class _RadarCard extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: MeshSpacing.lg,
-              right: MeshSpacing.lg,
+              top: SparkSpacing.lg,
+              right: SparkSpacing.lg,
               child: Opacity(
                 opacity: palette.isDark ? 0.9 : 0.7,
-                child: const MeshLogo(size: 30),
+                child: const SparkLogo(size: 30),
               ),
             ),
             Positioned(
-              left: MeshSpacing.xl,
-              right: MeshSpacing.xl,
-              bottom: MeshSpacing.xl,
+              left: SparkSpacing.xl,
+              right: SparkSpacing.xl,
+              bottom: SparkSpacing.xl,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -459,7 +462,7 @@ class _RadarCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         'mDNS · UDP 47201',
-                        style: MeshType.mono(
+                        style: SparkType.mono(
                           size: 11,
                           color: palette.isDark
                               ? palette.textTertiary
@@ -510,8 +513,8 @@ class _DeviceGrid extends StatelessWidget {
           itemCount: devices.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: MeshSpacing.lg,
-            mainAxisSpacing: MeshSpacing.lg,
+            crossAxisSpacing: SparkSpacing.lg,
+            mainAxisSpacing: SparkSpacing.lg,
             mainAxisExtent: 168,
           ),
           itemBuilder: (context, index) {
@@ -521,21 +524,20 @@ class _DeviceGrid extends StatelessWidget {
                   trustedLabel: l10n.trusted,
                   newLabel: l10n.newDevice,
                   sendLabel: l10n.send,
-                  onSend: () =>
-                      context.push('/send?device=${device.id}'),
+                  onSend: () => context.push('/send?device=${device.id}'),
                 )
                 .animate()
                 .fadeIn(
                   duration: 360.ms,
                   delay: (40 * index).ms,
-                  curve: MeshMotion.standard,
+                  curve: SparkMotion.standard,
                 )
                 .slideY(
                   begin: 0.06,
                   end: 0,
                   duration: 360.ms,
                   delay: (40 * index).ms,
-                  curve: MeshMotion.emphasized,
+                  curve: SparkMotion.emphasized,
                 );
           },
         );

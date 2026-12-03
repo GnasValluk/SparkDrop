@@ -4,17 +4,17 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/bridge/node_service.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/utils/formatters.dart';
-import 'package:meshgate/core/widgets/aurora_background.dart';
-import 'package:meshgate/core/widgets/gradient_button.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/core/widgets/section_header.dart';
-import 'package:meshgate/core/widgets/status_pill.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/aurora_background.dart';
+import 'package:sparkdrop/core/widgets/gradient_button.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/core/widgets/status_pill.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class SendScreen extends ConsumerStatefulWidget {
   const SendScreen({super.key, this.deviceId, this.initialPaths = const []});
@@ -45,7 +45,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     final snapshot = ref.watch(nodeProvider).snapshot;
     final device = _peer(snapshot.peers);
@@ -61,10 +61,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(
-                    MeshSpacing.xxl,
-                    MeshSpacing.sm,
-                    MeshSpacing.xxl,
-                    MeshSpacing.huge,
+                    SparkSpacing.xxl,
+                    SparkSpacing.sm,
+                    SparkSpacing.xxl,
+                    SparkSpacing.huge,
                   ),
                   child: Center(
                     child: ConstrainedBox(
@@ -73,7 +73,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           PageHeader(
-                            title: l10n.sendTitle(device?.name ?? l10n.destination),
+                            title: l10n.sendTitle(
+                              device?.name ?? l10n.destination,
+                            ),
                             subtitle: l10n.sendSubtitle,
                             trailing: StatusPill(
                               label: l10n.encryptedNote,
@@ -81,7 +83,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                               color: palette.success,
                             ),
                           ),
-                          const SizedBox(height: MeshSpacing.xxxl),
+                          const SizedBox(height: SparkSpacing.xxxl),
                           LayoutBuilder(
                             builder: (context, constraints) {
                               final wide = constraints.maxWidth >= 900;
@@ -115,7 +117,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                 return Column(
                                   children: [
                                     items,
-                                    const SizedBox(height: MeshSpacing.lg),
+                                    const SizedBox(height: SparkSpacing.lg),
                                     summary,
                                   ],
                                 );
@@ -124,13 +126,13 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Expanded(flex: 7, child: items),
-                                  const SizedBox(width: MeshSpacing.xxl),
+                                  const SizedBox(width: SparkSpacing.xxl),
                                   SizedBox(width: 390, child: summary),
                                 ],
                               );
                             },
                           ),
-                          const SizedBox(height: MeshSpacing.xxl),
+                          const SizedBox(height: SparkSpacing.xxl),
                           Text(
                             l10n.encryptedNote,
                             style: text.bodySmall?.copyWith(
@@ -214,9 +216,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       return;
     }
     if (_paths.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.chooseFiles), width: 320),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.chooseFiles), width: 320));
       return;
     }
     setState(() => _busy = true);
@@ -234,9 +236,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       if (mounted) context.go('/transfers');
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$error'), width: 520),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error'), width: 520));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -292,11 +294,11 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Container(
       height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: MeshSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.lg),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.border)),
       ),
@@ -307,8 +309,8 @@ class _TopBar extends StatelessWidget {
             onPressed: () => context.canPop() ? context.pop() : context.go('/'),
             icon: const Icon(Icons.arrow_back_rounded),
           ),
-          const SizedBox(width: MeshSpacing.xs),
-          Text('Meshgate', style: text.bodySmall),
+          const SizedBox(width: SparkSpacing.xs),
+          Text('SparkDrop', style: text.bodySmall),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text('/', style: text.bodySmall),
@@ -344,10 +346,10 @@ class _ItemsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    return MeshCard(
-      padding: const EdgeInsets.all(MeshSpacing.xl),
+    return SparkCard(
+      padding: const EdgeInsets.all(SparkSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -367,10 +369,10 @@ class _ItemsCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: MeshSpacing.sm),
+          const SizedBox(height: SparkSpacing.sm),
           if (paths.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: MeshSpacing.xl),
+              padding: const EdgeInsets.symmetric(vertical: SparkSpacing.xl),
               child: Center(
                 child: Text(
                   l10n.chooseFiles,
@@ -414,28 +416,30 @@ class _ItemRowState extends State<_ItemRow> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     final type = FileSystemEntity.typeSync(widget.path);
     final folder = type == FileSystemEntityType.directory;
     final size = type == FileSystemEntityType.file
         ? File(widget.path).lengthSync()
         : null;
-    final icon = folder ? Icons.folder_rounded : Icons.insert_drive_file_rounded;
-    final color = folder ? MeshColors.indigo300 : MeshColors.teal500;
+    final icon = folder
+        ? Icons.folder_rounded
+        : Icons.insert_drive_file_rounded;
+    final color = folder ? SparkColors.orange300 : SparkColors.orange500;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedContainer(
-        duration: MeshMotion.fast,
+        duration: SparkMotion.fast,
         padding: const EdgeInsets.symmetric(
-          vertical: MeshSpacing.md,
-          horizontal: MeshSpacing.sm,
+          vertical: SparkSpacing.md,
+          horizontal: SparkSpacing.sm,
         ),
         decoration: BoxDecoration(
           color: _hovered ? palette.surfaceSunken : Colors.transparent,
-          borderRadius: BorderRadius.circular(MeshRadii.sm),
+          borderRadius: BorderRadius.circular(SparkRadii.sm),
         ),
         child: Row(
           children: [
@@ -444,11 +448,11 @@ class _ItemRowState extends State<_ItemRow> {
               height: 40,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(MeshRadii.sm),
+                borderRadius: BorderRadius.circular(SparkRadii.sm),
               ),
               child: Icon(icon, color: color, size: 20),
             ),
-            const SizedBox(width: MeshSpacing.md),
+            const SizedBox(width: SparkSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -470,15 +474,15 @@ class _ItemRowState extends State<_ItemRow> {
                 ],
               ),
             ),
-            const SizedBox(width: MeshSpacing.md),
+            const SizedBox(width: SparkSpacing.md),
             Text(
               size == null ? '—' : formatBytes(size),
-              style: MeshType.mono(size: 12, color: palette.textSecondary),
+              style: SparkType.mono(size: 12, color: palette.textSecondary),
             ),
-            const SizedBox(width: MeshSpacing.sm),
+            const SizedBox(width: SparkSpacing.sm),
             AnimatedOpacity(
               opacity: _hovered ? 1 : 0,
-              duration: MeshMotion.fast,
+              duration: SparkMotion.fast,
               child: IconButton(
                 tooltip: widget.cancelLabel,
                 onPressed: widget.onRemove,
@@ -526,10 +530,10 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    return MeshCard(
-      padding: const EdgeInsets.all(MeshSpacing.xl),
+    return SparkCard(
+      padding: const EdgeInsets.all(SparkSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -544,25 +548,25 @@ class _SummaryCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: MeshSpacing.xs),
+          const SizedBox(height: SparkSpacing.xs),
           Text(
             l10n.itemsCount(stats.files),
             style: text.bodySmall?.copyWith(color: palette.textTertiary),
           ),
-          const SizedBox(height: MeshSpacing.xl),
+          const SizedBox(height: SparkSpacing.xl),
           Text(
             l10n.destination,
             style: text.labelMedium?.copyWith(color: palette.textTertiary),
           ),
-          const SizedBox(height: MeshSpacing.sm),
+          const SizedBox(height: SparkSpacing.sm),
           InkWell(
-            borderRadius: BorderRadius.circular(MeshRadii.md),
+            borderRadius: BorderRadius.circular(SparkRadii.md),
             onTap: onPickDevice,
             child: Container(
-              padding: const EdgeInsets.all(MeshSpacing.md),
+              padding: const EdgeInsets.all(SparkSpacing.md),
               decoration: BoxDecoration(
                 color: palette.surfaceSunken,
-                borderRadius: BorderRadius.circular(MeshRadii.md),
+                borderRadius: BorderRadius.circular(SparkRadii.md),
                 border: Border.all(color: palette.border),
               ),
               child: Row(
@@ -571,8 +575,8 @@ class _SummaryCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      gradient: MeshGradients.aurora,
-                      borderRadius: BorderRadius.circular(MeshRadii.sm),
+                      gradient: SparkGradients.aurora,
+                      borderRadius: BorderRadius.circular(SparkRadii.sm),
                     ),
                     child: Icon(
                       device?.icon ?? Icons.devices_other_rounded,
@@ -580,17 +584,19 @@ class _SummaryCard extends StatelessWidget {
                       size: 20,
                     ),
                   ),
-                  const SizedBox(width: MeshSpacing.md),
+                  const SizedBox(width: SparkSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(device?.name ?? l10n.destination,
-                            style: text.titleSmall),
+                        Text(
+                          device?.name ?? l10n.destination,
+                          style: text.titleSmall,
+                        ),
                         const SizedBox(height: 1),
                         Text(
                           device?.ip ?? l10n.noDevicesBody,
-                          style: MeshType.mono(
+                          style: SparkType.mono(
                             size: 11,
                             color: palette.textTertiary,
                           ),
@@ -612,12 +618,12 @@ class _SummaryCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: MeshSpacing.xl),
+          const SizedBox(height: SparkSpacing.xl),
           Text(
             l10n.transferOptions,
             style: text.labelMedium?.copyWith(color: palette.textTertiary),
           ),
-          const SizedBox(height: MeshSpacing.xs),
+          const SizedBox(height: SparkSpacing.xs),
           _OptionRow(
             title: l10n.compress,
             subtitle: l10n.compressHint,
@@ -636,13 +642,13 @@ class _SummaryCard extends StatelessWidget {
             value: keepMetadata,
             onChanged: onKeepMetadata,
           ),
-          const SizedBox(height: MeshSpacing.xl),
+          const SizedBox(height: SparkSpacing.xl),
           GradientButton(
             label: busy ? l10n.pairWaiting : l10n.startTransfer,
             icon: Icons.arrow_upward_rounded,
             onPressed: busy || paths.isEmpty ? null : onStart,
           ),
-          const SizedBox(height: MeshSpacing.md),
+          const SizedBox(height: SparkSpacing.md),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -682,7 +688,7 @@ class _OptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

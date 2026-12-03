@@ -1,4 +1,4 @@
-# Meshgate — Kế hoạch UI/UX
+# SparkDrop — Kế hoạch UI/UX
 
 > Trạng thái: **v1.0 — nền tảng thiết kế đã chốt**, chi tiết màn hình sẽ được tinh chỉnh trong M6.
 > Phạm vi: Windows, macOS, Android, iOS. Tài liệu này là nguồn sự thật cho thiết kế giao diện.
@@ -10,7 +10,7 @@
 
 ### 1.1 Sản phẩm
 
-Meshgate truyền file trực tiếp giữa các thiết bị trong cùng mạng nội bộ. Người dùng không cần tài khoản, không cần cloud, không chờ upload. Giá trị cốt lõi:
+SparkDrop truyền file trực tiếp giữa các thiết bị trong cùng mạng nội bộ. Người dùng không cần tài khoản, không cần cloud, không chờ upload. Giá trị cốt lõi:
 
 **Nhanh · Riêng tư · Cục bộ.**
 
@@ -40,33 +40,23 @@ Tham chiếu thị giác: Fluent 2 (Microsoft) về độ sâu và hình khối 
 
 ### 2.1 Màu
 
-Màu gốc: **Indigo `#2B2D6E`** và **Teal `#35E0C5`**. Teal là màu của "kết nối đang hoạt động", không dùng làm màu chữ trên nền sáng.
+Màu gốc: **Cam `#FF6A1A`** (đúng màu logo) và **Cam đậm `#C24707`**. Cam đậm là màu chữ/nút trên nền sáng; cam tươi dùng cho trạng thái hoạt động, focus và CTA.
 
 #### Thang màu thương hiệu
 
 | Token | Hex | Dùng cho |
 |---|---|---|
-| `indigo/50` | `#EEF0FA` | Nền nhấn rất nhẹ |
-| `indigo/100` | `#DDE0F4` | Chip, selected row |
-| `indigo/200` | `#BFC4E8` | Viền |
-| `indigo/300` | `#949BD6` | Icon phụ |
-| `indigo/400` | `#6A72C2` | Hover trên tối |
-| `indigo/500` | `#4A50A8` | Nhấn phụ |
-| `indigo/600` | `#3A3E93` | Gradient |
-| `indigo/700` | `#2B2D6E` | **Brand** |
-| `indigo/800` | `#22245A` | Nền dark |
-| `indigo/900` | `#191B45` | Nền dark sâu |
-| `indigo/950` | `#0E0F26` | Canvas dark |
-| `teal/50` | `#E8FFFB` | Nền nhấn |
-| `teal/100` | `#C9FFF7` | Glow nhẹ |
-| `teal/200` | `#96F8EA` | Disabled |
-| `teal/300` | `#6BF2DC` | Gradient đầu |
-| `teal/400` | `#35E0C5` | **Brand accent** |
-| `teal/500` | `#1CC7AE` | Hover |
-| `teal/600` | `#0EA48F` | Icon/chữ trên nền sáng |
-| `teal/700` | `#0B7F70` | Chữ trên nền sáng |
-| `teal/800` | `#0A6157` | Viền dark |
-| `teal/900` | `#08463F` | Nền nhấn dark |
+| `orange/50` | `#FFF3EB` | Nền nhấn rất nhẹ |
+| `orange/100` | `#FFE2D1` | Chip, selected row |
+| `orange/200` | `#FFC3A3` | Viền nhấn |
+| `orange/300` | `#FF9A6A` | Icon phụ, dark accent text |
+| `orange/400` | `#FF7A3D` | Brand dark, hover |
+| `orange/500` | `#FF6A1A` | **Brand accent**, logo |
+| `orange/600` | `#EA5A0B` | Gradient giữa |
+| `orange/700` | `#C24707` | **Brand light**, chữ/nút trên nền sáng |
+| `orange/800` | `#9A3908` | Gradient đậm, hover |
+| `orange/900` | `#7A2F0A` | Gradient đầu |
+| `orange/950` | `#421705` | Chữ trên nền cam sáng |
 
 #### Màu ngữ nghĩa
 
@@ -76,7 +66,7 @@ Màu gốc: **Indigo `#2B2D6E`** và **Teal `#35E0C5`**. Teal là màu của "k�
 | `warning` | `#B26A00` | `#FFB020` | Cảnh báo, sắp hết chỗ |
 | `danger` | `#D92D4B` | `#FF6B81` | Hủy, lỗi |
 | `info` | `#2563EB` | `#6EA8FF` | Thông tin |
-| `focus` | `#0EA48F` | `#35E0C5` | Vòng focus, 2px |
+| `focus` | `#C24707` | `#FF7A3D` | Vòng focus, 2px |
 
 #### Nền và bề mặt
 
@@ -96,12 +86,11 @@ Màu gốc: **Indigo `#2B2D6E`** và **Teal `#35E0C5`**. Teal là màu của "k�
 
 | Tên | Công thức | Dùng cho |
 |---|---|---|
-| `aurora` | 135°, `#2B2D6E` → `#35E0C5` | Hero, vòng tiến độ, CTA duy nhất mỗi màn |
-| `aurora-soft` | 135°, `indigo/700` 0%, `#3F4BA8` 55%, `teal/400` 100% | Nền thẻ nổi bật |
-| `glow-teal` | Radial, `teal/400` 28% → 0% | Halo sau logo/thiết bị đang kết nối |
+| `aurora` | 135°, `#7A2F0A` → `#C24707` 55% → `#FF6A1A` | Hero, vòng tiến độ, CTA duy nhất mỗi màn |
+| `glow` | Radial, `#FF6A1A` 30% → 0% | Halo sau logo/thiết bị đang kết nối |
 | `scrim` | Đen 48% + blur 24 | Modal, sheet |
 
-**Quy tắc:** tối đa một vùng gradient lớn trên mỗi màn hình. Không dùng gradient cho chữ dài. Không đặt teal `#35E0C5` làm màu chữ trên nền trắng (tương phản ~1.7:1).
+**Quy tắc:** tối đa một vùng gradient lớn trên mỗi màn hình. Không dùng gradient cho chữ dài. Không đặt cam `#FF6A1A` làm màu chữ trên nền trắng (tương phản thấp); dùng `#C24707`.
 
 ### 2.2 Typography
 
@@ -139,7 +128,7 @@ Số liệu dùng `font-feature-settings: "tnum"` (tabular figures) để không
 - Bộ chính: **Material Symbols Rounded** (có sẵn trong Flutter), weight 400, optical size 24.
 - Nét 1.5–1.75 px ở 24 px; không trộn icon filled và outlined trong cùng một cấp bậc.
 - Icon trạng thái thiết bị: laptop, phone, tablet — luôn kèm nhãn nền tảng.
-- Logo mark dùng làm glyph "mesh" cho trạng thái kết nối.
+- Logo mark dùng làm glyph trạng thái kết nối.
 
 ---
 
@@ -171,16 +160,16 @@ Stagger: 40 ms/item, tối đa 6 item (240 ms tổng). Không stagger danh sách
 
 | Ngữ cảnh | Chuyển động |
 |---|---|
-| **Khởi động** | Nền tối → logo lục giác vẽ nét 480 ms → các node bật lên 40 ms so le → wordmark fade 12 px. Tổng ≤ 900 ms, có thể bỏ qua khi mở nhanh. |
+| **Khởi động** | Nền tối → logo quả cầu cam hiện dần 480 ms → các dải cong sáng lên 40 ms so le → wordmark fade 12 px. Tổng ≤ 900 ms, có thể bỏ qua khi mở nhanh. |
 | **Điều hướng tab** | Shared-axis X: nội dung cũ trượt −24 px + fade, nội dung mới từ +24 px; 320 ms `emphasized`. |
 | **Mở chi tiết thiết bị** | Container transform: card phình thành trang chi tiết, 420 ms; nội dung bên trong fade theo 60 ms trễ. |
 | **Modal / sheet** | Scrim fade 160 ms; sheet trượt lên 320 ms `decelerate`; đóng 220 ms `accelerate`. |
 | **Thiết bị xuất hiện** | Radar pulse từ tâm; card scale 0.96→1 + fade, spring, stagger 40 ms. |
 | **Thiết bị biến mất** | Fade + scale 0.98, 220 ms; không để lại khoảng trống (layout animate). |
-| **Kéo-thả file** | Vùng thả phình 8 px, viền dash xoay chậm 12 s/vòng, glow teal theo con trỏ, snap 180 ms khi thả. |
+| **Kéo-thả file** | Vùng thả phình 8 px, viền dash xoay chậm 12 s/vòng, glow cam theo con trỏ, snap 180 ms khi thả. |
 | **Tiến độ** | Vòng kép: cung ngoài = tổng phiên, cung trong = file hiện tại; gradient aurora xoay 8 s/vòng khi đang chạy; dừng xoay khi pause. Số byte tween 220 ms. |
 | **Tốc độ** | Sparkline 60 điểm, cập nhật 2 Hz, path morph 300 ms; trục không nhảy. |
-| **Hoàn tất** | Checkmark vẽ 420 ms, vòng sáng lan 1 lần, particle teal 6–10 hạt 900 ms; không confetti toàn màn hình. |
+| **Hoàn tất** | Checkmark vẽ 420 ms, vòng sáng lan 1 lần, particle cam 6–10 hạt 900 ms; không confetti toàn màn hình. |
 | **Lỗi** | Rung ngang 3 × 6 px, 60 ms mỗi lần; icon đổi màu 160 ms; không rung nếu reduced motion. |
 | **Skeleton** | Shimmer 1.4 s, gradient 8% → 16% → 8%, chỉ trên vùng đang tải. |
 | **Hover (desktop)** | Nâng 1 px + shadow e1→e2, 160 ms; cursor pointer chỉ trên phần tử bấm được. |
@@ -225,8 +214,8 @@ Desktop: kích thước cửa sổ tối thiểu 960 × 640; ghi nhớ vị trí
 └──────────────┴─────────────────────────────────────────────┘
 ```
 
-- Rail có nền `surface`, viền phải 1 px; item active: pill `indigo/50` (light) hoặc `teal/400 @ 12%` (dark) + thanh teal 3 px bên trái.
-- Top bar cao 64 px, glass khi cuộn; trạng thái mạng: "Đang tìm thiết bị…" với chấm teal thở 2 s.
+- Rail có nền `surface`, viền phải 1 px; item active: pill `orange/50` (light) hoặc `orange/400 @ 12%` (dark) + thanh cam 3 px bên trái.
+- Top bar cao 64 px, glass khi cuộn; trạng thái mạng: "Đang tìm thiết bị…" với chấm cam thở 2 s.
 - Mobile: AppBar lớn thu gọn khi cuộn (large title collapse), bottom nav có indicator trượt.
 
 ### 4.3 Trang chủ (Nearby)
@@ -252,7 +241,7 @@ Thiết bị gần đây (3)                                    [Làm mới]
 
 - Hero chiếm 2/3 chiều cao đầu, radar là SVG/Canvas nhẹ (không dùng ảnh).
 - Device card: avatar tròn 48 px (nền gradient theo nền tảng, glyph trắng), tên, nền tảng, badge tin cậy, tín hiệu, menu "…". Hover: nâng + hiện nút "Gửi file".
-- Trạng thái rỗng: minh họa lục giác mở nét, câu "Chưa thấy thiết bị nào. Kiểm tra cùng WiFi hoặc kết nối bằng IP." + hai nút.
+- Trạng thái rỗng: minh họa mark quả cầu cam, câu "Chưa thấy thiết bị nào. Kiểm tra cùng WiFi hoặc kết nối bằng IP." + hai nút.
 - Không có thiết bị tin cậy: banner mềm "Ghép đôi để gửi không cần xác nhận".
 
 ### 4.4 Trình soạn gửi (Send composer)
@@ -296,7 +285,7 @@ Thứ tự thông tin: **ai gửi → gửi gì → an toàn không → lưu ở
 
 - Hai nhóm: "Tin cậy" và "Đã thấy gần đây".
 - Chi tiết: avatar lớn, tên có thể sửa, nền tảng, fingerprint đầy đủ (mono, nhóm 4), lần cuối thấy, nút "Quên thiết bị" (danger, xác nhận).
-- Ghép đôi: luồng 3 bước có progress; PIN 6 ô tự chuyển focus, dán được, rung khi sai; tab QR với khung quét có góc bo teal và line scan.
+- Ghép đôi: luồng 3 bước có progress; PIN 6 ô tự chuyển focus, dán được, rung khi sai; tab QR với khung quét có góc bo cam và line scan.
 
 ### 4.9 Cài đặt
 
@@ -352,7 +341,7 @@ Tất cả component nằm trong `app/lib/core/widgets/` và có preview/test ri
 ## 7. Khả năng tiếp cận
 
 - Chuẩn **WCAG 2.2 AA**: chữ thường ≥ 4.5:1, chữ lớn ≥ 3:1, viền focus 3:1.
-- Focus ring 2 px `teal/600` (light) / `teal/400` (dark), offset 2 px; không bao giờ `outline: none` mà không thay thế.
+- Focus ring 2 px `orange/700` (light) / `orange/400` (dark), offset 2 px; không bao giờ `outline: none` mà không thay thế.
 - Toàn bộ chức năng dùng được bằng bàn phím. Phím tắt desktop:
   - `Ctrl/Cmd + O` chọn file · `Ctrl/Cmd + K` command palette · `Ctrl/Cmd + ,` cài đặt
   - `Space` pause/resume phiên đang chọn · `Esc` đóng lớp phủ · `Delete` xóa mục
@@ -370,7 +359,7 @@ Tất cả component nằm trong `app/lib/core/widgets/` và có preview/test ri
 - Custom title bar (Windows) với drag region, nút thu nhỏ/phóng to/đóng; macOS dùng traffic lights gốc, ẩn title.
 - Menu native: File, Edit, View, Window, Help; menu ngữ cảnh trên file/device.
 - Kéo-thả từ Explorer/Finder; mở file bằng double click (không tự mở sau khi nhận).
-- Tray/menu bar: trạng thái, "Nhận file", "Mở Meshgate", "Thoát"; chạy nền có thông báo rõ.
+- Tray/menu bar: trạng thái, "Nhận file", "Mở SparkDrop", "Thoát"; chạy nền có thông báo rõ.
 
 ### Android
 - Material 3 nền tảng nhưng dùng token riêng; edge-to-edge, thanh điều hướng trong suốt.

@@ -1,0 +1,23 @@
+[package]
+name = "sparkdrop-node"
+description = "Long-running node service shared by the FFI bridge and the CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+sparkdrop-proto.workspace = true
+sparkdrop-net.workspace = true
+sparkdrop-store.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

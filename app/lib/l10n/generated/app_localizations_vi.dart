@@ -9,7 +9,7 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
-  String get appName => 'Meshgate';
+  String get appName => 'SparkDrop';
 
   @override
   String get tagline => 'Nhanh · Riêng tư · Cục bộ';
@@ -239,7 +239,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get settingsTitle => 'Cài đặt';
 
   @override
-  String get settingsSubtitle => 'Tinh chỉnh Meshgate theo mạng của bạn';
+  String get settingsSubtitle => 'Tinh chỉnh SparkDrop theo mạng của bạn';
 
   @override
   String get general => 'Chung';
@@ -357,7 +357,7 @@ class AppLocalizationsVi extends AppLocalizations {
       'Hiện mã này trên máy kia, rồi xác nhận đúng sáu chữ số.';
 
   @override
-  String get pairQrHint => 'Hoặc dán liên kết meshgate://.';
+  String get pairQrHint => 'Hoặc dán liên kết sparkdrop://.';
 
   @override
   String pairSuccess(String name) {
@@ -448,13 +448,13 @@ class AppLocalizationsVi extends AppLocalizations {
   String get minimizeToTray => 'Chạy trong khay hệ thống';
 
   @override
-  String get minimizeToTrayHint => 'Đóng cửa sổ vẫn giữ Meshgate trong khay';
+  String get minimizeToTrayHint => 'Đóng cửa sổ vẫn giữ SparkDrop trong khay';
 
   @override
-  String get trayOpen => 'Mở Meshgate';
+  String get trayOpen => 'Mở SparkDrop';
 
   @override
-  String get trayQuit => 'Thoát Meshgate';
+  String get trayQuit => 'Thoát SparkDrop';
 
   @override
   String get filesTitle => 'Tệp';
@@ -513,7 +513,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get portHint => 'Cổng lắng nghe khi truyền (1024–65535)';
 
   @override
-  String get portRestart => 'Đã lưu cổng — khởi động lại Meshgate để áp dụng';
+  String get portRestart => 'Đã lưu cổng — khởi động lại SparkDrop để áp dụng';
 
   @override
   String get portInvalid => 'Nhập cổng trong khoảng 1024 đến 65535';

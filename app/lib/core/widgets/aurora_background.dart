@@ -11,7 +11,7 @@ class AuroraBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -29,40 +29,40 @@ class AuroraBackground extends StatelessWidget {
 class _AuroraPainter extends CustomPainter {
   const _AuroraPainter({required this.palette});
 
-  final MeshPalette palette;
+  final SparkPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
     final topRight = Offset(size.width * 0.86, -size.height * 0.05);
     final bottomLeft = Offset(size.width * 0.05, size.height * 1.02);
 
-    final teal = Paint()
+    final glow = Paint()
       ..shader =
           RadialGradient(
             colors: [
-              MeshColors.teal400.withValues(
-                alpha: palette.isDark ? 0.10 : 0.07,
+              SparkColors.orange400.withValues(
+                alpha: palette.isDark ? 0.12 : 0.08,
               ),
-              MeshColors.teal400.withValues(alpha: 0),
+              SparkColors.orange400.withValues(alpha: 0),
             ],
           ).createShader(
             Rect.fromCircle(center: topRight, radius: size.width * 0.55),
           );
-    canvas.drawCircle(topRight, size.width * 0.55, teal);
+    canvas.drawCircle(topRight, size.width * 0.55, glow);
 
-    final indigo = Paint()
+    final warm = Paint()
       ..shader =
           RadialGradient(
             colors: [
-              MeshColors.indigo500.withValues(
-                alpha: palette.isDark ? 0.16 : 0.06,
+              SparkColors.orange700.withValues(
+                alpha: palette.isDark ? 0.18 : 0.07,
               ),
-              MeshColors.indigo500.withValues(alpha: 0),
+              SparkColors.orange700.withValues(alpha: 0),
             ],
           ).createShader(
             Rect.fromCircle(center: bottomLeft, radius: size.width * 0.5),
           );
-    canvas.drawCircle(bottomLeft, size.width * 0.5, indigo);
+    canvas.drawCircle(bottomLeft, size.width * 0.5, warm);
   }
 
   @override

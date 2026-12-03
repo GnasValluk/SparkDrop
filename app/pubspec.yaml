@@ -1,5 +1,5 @@
-name: meshgate
-description: "Meshgate — fast, private local-network file transfer."
+name: sparkdrop
+description: "SparkDrop — fast, private local-network file transfer."
 publish_to: "none"
 version: 0.1.0+1
 
@@ -29,7 +29,8 @@ flutter:
   generate: true
 
   assets:
-    - assets/branding/
+    - assets/logo/
+    - assets/logo/animation/
 
   fonts:
     - family: Inter

@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/src/rust/api.dart';
-import 'package:meshgate/src/rust/frb_generated.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/src/rust/api.dart';
+import 'package:sparkdrop/src/rust/frb_generated.dart';
 
 /// Thrown when the Rust node rejects a command.
 class NodeException implements Exception {
@@ -17,7 +17,7 @@ class NodeException implements Exception {
   String toString() => message;
 }
 
-/// Thin typed wrapper around the JSON command API exposed by `meshgate-node`.
+/// Thin typed wrapper around the JSON command API exposed by `sparkdrop-node`.
 ///
 /// The dynamic library is looked up next to the executable first (packaged
 /// builds) and then in the workspace `target` directory (development).
@@ -40,7 +40,7 @@ class NodeService {
   ]) async {
     await ensureInitialized();
     final request = jsonEncode({'cmd': command, ...arguments});
-    final raw = await mgCall(request: request);
+    final raw = await sdCall(request: request);
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) {
       throw const NodeException('bridge returned an invalid reply');
@@ -163,21 +163,21 @@ class NodeService {
     ];
   }
 
-  Future<String> bridgeVersion() => mgVersion();
+  Future<String> bridgeVersion() => sdVersion();
 
-  Future<int> protocolVersion() => mgProtocolVersion();
+  Future<int> protocolVersion() => sdProtocolVersion();
 
   Future<List<String>> pickPaths({
     bool folders = false,
     bool multiple = true,
   }) async {
     await ensureInitialized();
-    return mgPickPaths(folders: folders, multiple: multiple);
+    return sdPickPaths(folders: folders, multiple: multiple);
   }
 
   Future<void> openPath(String path) async {
     await ensureInitialized();
-    final error = await mgOpenPath(path: path);
+    final error = await sdOpenPath(path: path);
     if (error.isNotEmpty) throw NodeException(error);
   }
 
@@ -191,8 +191,8 @@ class NodeService {
         ? '.dylib'
         : '.so';
     final fileName = Platform.isWindows || Platform.isMacOS
-        ? 'meshgate_bridge$extension'
-        : 'libmeshgate_bridge$extension';
+        ? 'sparkdrop_bridge$extension'
+        : 'libsparkdrop_bridge$extension';
     final executable = File(Platform.resolvedExecutable).parent.path;
     final cwd = Directory.current.path;
     final development = <String>[
@@ -213,7 +213,7 @@ class NodeService {
     }
     throw NodeException(
       'Rust bridge not found. Build it with '
-      '`cargo build -p meshgate-bridge --release`.\n'
+      '`cargo build -p sparkdrop-bridge --release`.\n'
       'Looked in:\n${candidates.join('\n')}',
     );
   }

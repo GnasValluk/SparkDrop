@@ -1,52 +1,63 @@
-# Meshgate — Brand & Logo
+# SparkDrop — Brand & Logo
 
 ## 1. Ý tưởng
 
-Logo là một **lục giác bo mềm** — hình khối của một node mạng, vừa kín vừa mở — chứa **bốn node liên kết quanh một tâm sáng**. Bốn node đại diện cho bốn nền tảng (Windows, macOS, Android, iOS); tâm sáng là thiết bị bạn đang cầm; các đường nối là kết nối trực tiếp, không qua cloud.
+Logo là một **quả cầu cam** bị cắt bởi ba dải cong đồng tâm, tạo cảm giác các lớp
+dữ liệu đang lan ra từ lõi. Ở giữa là **ngôi sao bốn cánh đục rỗng** — khoảnh
+khắc một tia lửa bật ra khi file được thả vào thiết bị nhận.
 
-- Lục giác: "gate" — cổng vào mạng nội bộ, đồng thời là silhouette của một con chip.
-- Dải màu tím → xanh dương → aqua → mint: dữ liệu lan toả trong mạng nội bộ, chuyển động từ lõi ra biên.
-- Mesh mint phát sáng: các thiết bị đang kết nối; tâm trắng là thiết bị bạn đang cầm.
-- Hình học bo góc, gradient mềm, viền sáng và bóng đổ ambient: ngôn ngữ của các app Microsoft hiện đại (Fluent 2), nhưng không sao chép.
+- Quả cầu: một điểm phát duy nhất trong mạng nội bộ.
+- Ba dải cong: các luồng dữ liệu song song, cùng bắt đầu từ một tâm.
+- Sao bốn cánh: "spark" — tốc độ, sự tức thời; phần đục rỗng giúp mark đọc được
+  trên cả nền sáng và tối.
+- Màu cam `#FF6A1A`: năng lượng, tốc độ, khác biệt với gam xanh/tím phổ biến của
+  các app truyền file.
 
-Không có chữ trong mark. Mark phải đọc được ở 16 px (favicon) và 1024 px (store icon).
+Không có chữ trong mark. Mark phải đọc được ở 16 px (favicon/tray) và 1024 px
+(store icon).
 
 ## 2. Tài sản
 
 | Tệp | Mục đích |
 |---|---|
-| `assets/branding/logo-mark.svg` | Mark chính, nền sáng |
-| `assets/branding/logo-mark-dark.svg` | Mark trên nền tối |
-| `assets/branding/logo-wordmark.svg` | Lockup ngang, nền sáng |
-| `assets/branding/logo-wordmark-dark.svg` | Lockup ngang, nền tối |
-| `assets/branding/app-icon.svg` / `app-icon-1024.png` | App icon, store |
-| `assets/branding/logo-mark.png` | PNG 512 cho tài liệu |
-| `tools/branding/generate.mjs` | Sinh lại toàn bộ SVG từ một nguồn |
-| `tools/branding/rasterize.mjs` | Xuất PNG và làm mới icon của mọi nền tảng |
+| `app/assets/logo/logo_mark.svg` | Vector gốc của mark |
+| `app/assets/logo/logo_mark_256.png` | Mark RGBA cho UI (logo trong app) |
+| `app/assets/logo/logo_mark_512.png` / `_1024.png` | Mark cho tài liệu, splash |
+| `app/assets/logo/logo_mark_black_512.png` / `_white_512.png` | Bản một màu |
+| `app/assets/logo/app_icon.png` | App icon nền cam, bo góc |
+| `app/assets/logo/app_icon_foreground.png` / `_monochrome.png` | Adaptive icon Android 13 |
+| `app/assets/logo/animation/logo_mark_loop.gif` | Animation loop cho UI |
+| `app/windows/runner/resources/app_icon.ico` | Icon Windows + tray |
+| `app/macos/Runner/Assets.xcassets/AppIcon.appiconset/` | Icon macOS |
+| `app/ios/Runner/Assets.xcassets/AppIcon.appiconset/` | Icon iOS |
+| `app/android/app/src/main/res/mipmap-*/` | Icon Android (kèm adaptive) |
 
-Chạy lại: `node tools/branding/generate.mjs && node tools/branding/rasterize.mjs` (cần ImageMagick 7; xem `tools/branding/README.md`).
+Bộ asset gốc (mọi kích thước, animation APNG/WebP/MP4, spritesheet) được lưu
+ngoài repo; khi cần cập nhật, thay trực tiếp các tệp trên và chạy lại
+`flutter build`.
 
 ## 3. Màu
 
 | Vai trò | Hex | Ghi chú |
 |---|---|---|
-| Violet (đỉnh tile) | `#4A30CC` | Điểm bắt đầu của dải màu |
-| Indigo | `#2B2D6E` | Chữ wordmark, CTA, nền tối |
-| Azure | `#1E88D8` | Giữa dải màu |
-| Aqua | `#23C7C7` | Chuyển tiếp sang mint |
-| Teal (nhấn) | `#35E0C5` | Cuối dải màu, mesh, trạng thái kết nối, focus |
-| Mint sáng | `#8CF6E5` | Node mesh |
-| Trắng sữa | `#EAFFFB` | Tâm node |
+| Cam chính | `#FF6A1A` | Màu mark, CTA, trạng thái hoạt động |
+| Gradient sáng | `#FF8B3E` | Đầu gradient của icon |
+| Gradient tối | `#E9500A` | Cuối gradient của icon |
+| Cam đậm | `#C24707` | Chữ/nút trên nền sáng (WCAG AA) |
+| Cam nhạt | `#FFF3EB` | Nền nhấn, chip, hover |
+| Trắng | `#FFFFFF` | Mark trên nền cam |
+| Đen | `#111111` | Mark một màu trên nền sáng |
 | Nền tối | `#0B0C1C` | App dark |
 
-Dải màu của tile là một gradient tuyến tính cố định từ violet (`#4A30CC`) qua indigo/azure/aqua tới teal (`#35E0C5`). Không đổi thứ tự, không thêm màu nóng. Trên nền ảnh phức tạp, đặt mark trong một khối nền `#0B0C1C` hoặc `#FFFFFF` bo 28 px.
+Không đổi thứ tự gradient, không thêm màu lạnh vào mark. Trên nền ảnh phức tạp,
+đặt mark trong khối nền trắng hoặc `#0B0C1C` bo góc.
 
 ## 4. Khoảng trống an toàn
 
-Đơn vị `x` = chiều cao một cạnh lục giác / 6.
+Đơn vị `x` = đường kính quả cầu / 10.
 
 - Khoảng trống tối thiểu quanh mark: `1x` mỗi phía.
-- Lockup ngang: khoảng cách giữa mark và chữ = `1.5x`; không đặt chữ sát cạnh.
+- Lockup ngang: khoảng cách giữa mark và chữ = `1.5x`.
 - Kích thước tối thiểu: mark 16 px (số), 24 px (màn hình); wordmark rộng 120 px.
 - App icon: mark chiếm ~60% diện tích, không thêm chữ.
 
@@ -54,24 +65,28 @@ Dải màu của tile là một gradient tuyến tính cố định từ violet 
 
 | Nên | Không nên |
 |---|---|
-| Dùng SVG gốc, scale theo tỉ lệ | Kéo giãn, bóp méo |
+| Dùng SVG/PNG gốc, scale theo tỉ lệ | Kéo giãn, bóp méo |
 | Đặt trên nền tương phản cao | Đặt trên ảnh không có lớp phủ |
-| Dùng bản dark trên nền tối | Đổi màu mesh sang đỏ/cam |
-| Giữ nguyên gradient, viền sáng và bóng ambient mềm | Thêm bóng cứng, bevel, outline ngoài |
-| Dùng mark một mình khi đã nhận diện | Xoay, nghiêng, lật mark |
-| Wordmark chữ "Meshgate" liền | Viết "MeshGate", "MESHGATE" trong lockup chính |
+| Dùng bản trắng/đen khi cần một màu | Đổi màu mark sang xanh/tím |
+| Giữ nguyên hình học quả cầu và sao | Xoay, nghiêng, lật mark |
+| Dùng mark một mình khi đã nhận diện | Thêm chữ vào trong mark |
+| Wordmark chữ "SparkDrop" liền | Viết "Spark Drop" trong lockup chính |
 
 ## 6. Ứng dụng
 
-- **Windows/macOS icon:** `app-icon-1024.png` → `app_icon.ico` / `app_icon_*.png` (bo góc do hệ điều hành xử lý; asset đã có nền sáng bo 224 px và mark chiếm ~75%).
-- **Android:** `ic_launcher.png` raster từ `app-icon-1024.png` cho 5 mật độ; nền sáng, mark ở giữa, an toàn trong safe zone 66%.
-- **iOS:** asset 1024 không alpha; nền đã đặc.
+- **Windows:** `app_icon.ico` (16→256) cho cửa sổ, taskbar và tray.
+- **macOS:** `AppIcon.appiconset` có padding + bóng chuẩn macOS; menu bar dùng
+  bản template một màu.
+- **Android:** adaptive icon (foreground/background/monochrome) trong
+  `mipmap-anydpi-v26`; mark nằm trong safe zone 66/108 dp.
+- **iOS:** asset 1024 không alpha; iOS tự bo góc.
 - **Splash:** nền `#0B0C1C`, mark 128 px, fade + scale 0.96→1 trong 600 ms.
-- **Tài liệu:** wordmark trên nền trắng; dark mode dùng bản dark.
-- **Favicon/web:** mark 32/16 px, bỏ viền sáng nếu < 24 px.
+- **Tài liệu:** mark trên nền trắng; dark mode dùng bản trắng.
+- **Favicon/web:** mark 32/16 px, bỏ chi tiết nhỏ nếu < 24 px.
 
 ## 7. Giọng điệu
 
-- Tên thương hiệu luôn viết **Meshgate** (một từ, M hoa).
+- Tên thương hiệu luôn viết **SparkDrop** (một từ, D hoa).
 - Tagline: **Fast · Private · Local** (EN), **Nhanh · Riêng tư · Cục bộ** (VI).
-- Không dùng "Mesh Gate", "MeshGate", "meshgate" trong nội dung người dùng; mã nguồn dùng `meshgate`.
+- Không dùng "Spark Drop", "SPARKDROP" trong nội dung người dùng; mã nguồn dùng
+  `sparkdrop`.

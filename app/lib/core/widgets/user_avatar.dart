@@ -16,7 +16,7 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -27,7 +27,7 @@ class UserAvatar extends StatelessWidget {
             height: size,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              gradient: MeshGradients.aurora,
+              gradient: SparkGradients.aurora,
               shape: BoxShape.circle,
               border: Border.all(
                 color: palette.isDark

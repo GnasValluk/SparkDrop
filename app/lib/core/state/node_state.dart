@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/bridge/node_service.dart';
-import 'package:meshgate/core/desktop/desktop_integration.dart';
-import 'package:meshgate/core/state/app_state.dart';
-import 'package:meshgate/core/utils/formatters.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/desktop/desktop_integration.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
 
 class NodeState {
   const NodeState({
@@ -179,7 +179,8 @@ class NodeController extends Notifier<NodeState> {
       unawaited(
         DesktopIntegration.notify(
           title: vietnamese ? 'Đã ghép đôi' : 'Paired',
-          body: pairing?.peerName ?? (vietnamese ? 'Thiết bị mới' : 'New device'),
+          body:
+              pairing?.peerName ?? (vietnamese ? 'Thiết bị mới' : 'New device'),
         ),
       );
     }

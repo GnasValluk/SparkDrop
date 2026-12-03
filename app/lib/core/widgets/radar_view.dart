@@ -49,7 +49,7 @@ class _RadarViewState extends State<RadarView>
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return RepaintBoundary(
@@ -80,7 +80,7 @@ class _RadarPainter extends CustomPainter {
   });
 
   final double progress;
-  final MeshPalette palette;
+  final SparkPalette palette;
   final int blips;
   final bool animate;
 

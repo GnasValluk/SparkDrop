@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/bridge/models.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/utils/formatters.dart';
-import 'package:meshgate/core/widgets/empty_state.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/core/widgets/section_header.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/empty_state.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 enum _HistoryFilter { all, sent, received, incomplete }
 
@@ -58,7 +58,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final filtered = _filtered();
     final today = <HistoryEntry>[];
     final yesterday = <HistoryEntry>[];
@@ -81,7 +81,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(MeshSpacing.xxxl),
+      padding: const EdgeInsets.all(SparkSpacing.xxxl),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
@@ -97,10 +97,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   icon: const Icon(Icons.refresh_rounded),
                 ),
               ),
-              const SizedBox(height: MeshSpacing.xxl),
+              const SizedBox(height: SparkSpacing.xxl),
               Wrap(
-                spacing: MeshSpacing.sm,
-                runSpacing: MeshSpacing.sm,
+                spacing: SparkSpacing.sm,
+                runSpacing: SparkSpacing.sm,
                 children: [
                   _FilterChip(
                     label: l10n.filterAll,
@@ -124,7 +124,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.xxxl),
+              const SizedBox(height: SparkSpacing.xxxl),
               if (_loading)
                 const Center(child: CircularProgressIndicator())
               else if (_error != null)
@@ -149,7 +149,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     onResume: _resume,
                   ),
                 if (yesterday.isNotEmpty) ...[
-                  const SizedBox(height: MeshSpacing.xxl),
+                  const SizedBox(height: SparkSpacing.xxl),
                   _Group(
                     title: l10n.yesterday,
                     entries: yesterday,
@@ -158,7 +158,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   ),
                 ],
                 if (earlier.isNotEmpty) ...[
-                  const SizedBox(height: MeshSpacing.xxl),
+                  const SizedBox(height: SparkSpacing.xxl),
                   _Group(
                     title: l10n.earlier,
                     entries: earlier,
@@ -167,7 +167,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   ),
                 ],
               ],
-              const SizedBox(height: MeshSpacing.huge),
+              const SizedBox(height: SparkSpacing.huge),
             ],
           ),
         ),
@@ -214,9 +214,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), width: 460),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message), width: 460));
   }
 }
 
@@ -235,7 +235,7 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,18 +247,14 @@ class _Group extends StatelessWidget {
             letterSpacing: 0.6,
           ),
         ),
-        const SizedBox(height: MeshSpacing.md),
-        MeshCard(
-          padding: const EdgeInsets.symmetric(horizontal: MeshSpacing.lg),
+        const SizedBox(height: SparkSpacing.md),
+        SparkCard(
+          padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.lg),
           liftOnHover: false,
           child: Column(
             children: [
               for (var i = 0; i < entries.length; i++) ...[
-                _HistoryRow(
-                  entry: entries[i],
-                  l10n: l10n,
-                  onResume: onResume,
-                ),
+                _HistoryRow(entry: entries[i], l10n: l10n, onResume: onResume),
                 if (i != entries.length - 1)
                   Divider(color: palette.border, height: 1),
               ],
@@ -283,7 +279,7 @@ class _HistoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     final tone = entry.failed
         ? palette.danger
@@ -296,7 +292,7 @@ class _HistoryRow extends StatelessWidget {
         '${date.minute.toString().padLeft(2, '0')}';
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: MeshSpacing.md),
+      padding: const EdgeInsets.symmetric(vertical: SparkSpacing.md),
       child: Row(
         children: [
           Container(
@@ -304,18 +300,16 @@ class _HistoryRow extends StatelessWidget {
             height: 42,
             decoration: BoxDecoration(
               color: palette.surfaceSunken,
-              borderRadius: BorderRadius.circular(MeshRadii.sm),
+              borderRadius: BorderRadius.circular(SparkRadii.sm),
               border: Border.all(color: palette.border),
             ),
             child: Icon(
-              entry.sent
-                  ? Icons.north_east_rounded
-                  : Icons.south_west_rounded,
+              entry.sent ? Icons.north_east_rounded : Icons.south_west_rounded,
               size: 20,
               color: palette.textSecondary,
             ),
           ),
-          const SizedBox(width: MeshSpacing.md),
+          const SizedBox(width: SparkSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,13 +358,13 @@ class _HistoryRow extends StatelessWidget {
               onPressed: () => onResume(entry),
               child: Text(l10n.resumeTransfer),
             ),
-          const SizedBox(width: MeshSpacing.sm),
+          const SizedBox(width: SparkSpacing.sm),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 time,
-                style: MeshType.mono(size: 11, color: palette.textTertiary),
+                style: SparkType.mono(size: 11, color: palette.textTertiary),
               ),
               const SizedBox(height: 4),
               Container(
@@ -399,19 +393,19 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: MeshMotion.fast,
+        duration: SparkMotion.fast,
         padding: const EdgeInsets.symmetric(
-          horizontal: MeshSpacing.lg,
+          horizontal: SparkSpacing.lg,
           vertical: 8,
         ),
         decoration: BoxDecoration(
           color: selected ? palette.brandSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(MeshRadii.pill),
+          borderRadius: BorderRadius.circular(SparkRadii.pill),
           border: Border.all(
             color: selected
                 ? palette.accent.withValues(alpha: 0.4)

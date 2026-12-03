@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appName": "Meshgate",
+  "appName": "SparkDrop",
   "tagline": "Fast · Private · Local",
   "navNearby": "Nearby",
   "navTransfers": "Transfers",
@@ -98,7 +98,7 @@
   "pairConfirm": "Confirm",
   "pairScanQr": "Scan QR instead",
   "settingsTitle": "Settings",
-  "settingsSubtitle": "Tune Meshgate to your network",
+  "settingsSubtitle": "Tune SparkDrop to your network",
   "general": "General",
   "deviceName": "Device name",
   "language": "Language",
@@ -137,7 +137,7 @@
   "pairShowCode": "Show my code",
   "pairEnterCode": "Enter their code",
   "pairReceiveHint": "Show this code on the other device, then confirm the same digits.",
-  "pairQrHint": "Or paste a meshgate:// pair link.",
+  "pairQrHint": "Or paste a sparkdrop:// pair link.",
   "pairSuccess": "Paired with {name}",
   "@pairSuccess": {
     "placeholders": {
@@ -183,9 +183,9 @@
   "notifications": "Notifications",
   "notificationsHint": "Show a system notification when transfers start or finish",
   "minimizeToTray": "Keep running in the tray",
-  "minimizeToTrayHint": "Closing the window keeps Meshgate in the system tray",
-  "trayOpen": "Open Meshgate",
-  "trayQuit": "Quit Meshgate",
+  "minimizeToTrayHint": "Closing the window keeps SparkDrop in the system tray",
+  "trayOpen": "Open SparkDrop",
+  "trayQuit": "Quit SparkDrop",
   "filesTitle": "Files",
   "fileStatusPending": "waiting",
   "fileStatusCompleted": "done",
@@ -214,6 +214,6 @@
   "interfacesHint": "Addresses other devices can reach",
   "port": "Port",
   "portHint": "Listening port for transfers (1024–65535)",
-  "portRestart": "Port saved — restart Meshgate to apply",
+  "portRestart": "Port saved — restart SparkDrop to apply",
   "portInvalid": "Enter a port between 1024 and 65535"
 }

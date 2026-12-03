@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/widgets/aurora_background.dart';
-import 'package:meshgate/core/widgets/mesh_logo.dart';
-import 'package:meshgate/core/widgets/status_pill.dart';
-import 'package:meshgate/core/widgets/user_avatar.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/widgets/aurora_background.dart';
+import 'package:sparkdrop/core/widgets/spark_logo.dart';
+import 'package:sparkdrop/core/widgets/status_pill.dart';
+import 'package:sparkdrop/core/widgets/user_avatar.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
@@ -17,13 +17,13 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final showRail = width >= 1000;
     final expandedRail = width >= 1240;
     final node = ref.watch(nodeProvider);
     final status = node.snapshot.status;
-    final deviceName = status?.name ?? 'Meshgate';
+    final deviceName = status?.name ?? 'SparkDrop';
     final online = node.snapshot.running;
 
     final destinations = <_NavDestination>[
@@ -132,13 +132,13 @@ class _SideRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final width = expanded ? MeshSpacing.rail : MeshSpacing.railCompact;
+    final width = expanded ? SparkSpacing.rail : SparkSpacing.railCompact;
 
     return AnimatedContainer(
-      duration: MeshMotion.base,
-      curve: MeshMotion.standard,
+      duration: SparkMotion.base,
+      curve: SparkMotion.standard,
       width: width,
       decoration: BoxDecoration(
         color: palette.surface.withValues(alpha: palette.isDark ? 0.55 : 0.72),
@@ -149,23 +149,23 @@ class _SideRail extends StatelessWidget {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(
-              expanded ? MeshSpacing.xxl : 0,
-              MeshSpacing.xxl,
-              expanded ? MeshSpacing.lg : 0,
-              MeshSpacing.xxl,
+              expanded ? SparkSpacing.xxl : 0,
+              SparkSpacing.xxl,
+              expanded ? SparkSpacing.lg : 0,
+              SparkSpacing.xxl,
             ),
             child: expanded
                 ? const FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: MeshWordmark(markSize: 36, fontSize: 23),
+                    child: SparkWordmark(markSize: 36, fontSize: 23),
                   )
-                : const Center(child: MeshLogo(size: 40)),
+                : const Center(child: SparkLogo(size: 40)),
           ),
           for (var i = 0; i < destinations.length; i++)
             Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: expanded ? MeshSpacing.md : MeshSpacing.md,
+                horizontal: expanded ? SparkSpacing.md : SparkSpacing.md,
                 vertical: 2,
               ),
               child: _RailItem(
@@ -178,20 +178,20 @@ class _SideRail extends StatelessWidget {
           const Spacer(),
           if (expanded)
             Padding(
-              padding: const EdgeInsets.all(MeshSpacing.lg),
+              padding: const EdgeInsets.all(SparkSpacing.lg),
               child: Container(
-                padding: const EdgeInsets.all(MeshSpacing.md),
+                padding: const EdgeInsets.all(SparkSpacing.md),
                 decoration: BoxDecoration(
                   color: palette.brandSoft,
-                  borderRadius: BorderRadius.circular(MeshRadii.md),
+                  borderRadius: BorderRadius.circular(SparkRadii.md),
                   border: Border.all(
                     color: palette.accent.withValues(alpha: 0.18),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const PulseDot(color: MeshColors.teal400, size: 7),
-                    const SizedBox(width: MeshSpacing.sm),
+                    PulseDot(color: palette.success, size: 7),
+                    const SizedBox(width: SparkSpacing.sm),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,7 +207,7 @@ class _SideRail extends StatelessWidget {
                           const SizedBox(height: 1),
                           Text(
                             'TLS 1.3 · :${port ?? 47200}',
-                            style: MeshType.mono(
+                            style: SparkType.mono(
                               size: 10,
                               color: palette.textTertiary,
                             ),
@@ -226,7 +226,7 @@ class _SideRail extends StatelessWidget {
             )
           else
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: MeshSpacing.lg),
+              padding: const EdgeInsets.symmetric(vertical: SparkSpacing.lg),
               child: Tooltip(
                 message: '$deviceName · TLS 1.3',
                 child: Icon(
@@ -239,14 +239,14 @@ class _SideRail extends StatelessWidget {
           if (expanded)
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                MeshSpacing.lg,
+                SparkSpacing.lg,
                 0,
-                MeshSpacing.lg,
-                MeshSpacing.lg,
+                SparkSpacing.lg,
+                SparkSpacing.lg,
               ),
               child: Text(
                 'v0.1.0 · M6',
-                style: MeshType.mono(size: 10, color: palette.textTertiary),
+                style: SparkType.mono(size: 10, color: palette.textTertiary),
               ),
             ),
         ],
@@ -277,13 +277,13 @@ class _RailItemState extends State<_RailItem> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     final selected = widget.selected;
 
     final content = AnimatedContainer(
-      duration: MeshMotion.fast,
-      curve: MeshMotion.standard,
+      duration: SparkMotion.fast,
+      curve: SparkMotion.standard,
       height: 46,
       decoration: BoxDecoration(
         color: selected
@@ -291,7 +291,7 @@ class _RailItemState extends State<_RailItem> {
             : _hovered
             ? palette.surfaceSunken
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(MeshRadii.md),
+        borderRadius: BorderRadius.circular(SparkRadii.md),
         border: Border.all(
           color: selected
               ? palette.accent.withValues(alpha: 0.18)
@@ -381,18 +381,18 @@ class _DesktopTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Container(
       height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: MeshSpacing.xxxl),
+      padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.xxxl),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.border)),
       ),
       child: Row(
         children: [
           Text(
-            'Meshgate',
+            'SparkDrop',
             style: text.bodySmall?.copyWith(color: palette.textTertiary),
           ),
           Padding(
@@ -407,24 +407,22 @@ class _DesktopTopBar extends StatelessWidget {
           if (showStatus) ...[
             StatusPill(
               label: online ? deviceName : l10n.networkScanning,
-              icon: online
-                  ? Icons.shield_outlined
-                  : Icons.sync_problem_rounded,
+              icon: online ? Icons.shield_outlined : Icons.sync_problem_rounded,
               color: online ? palette.success : palette.warning,
               dense: true,
             ),
-            const SizedBox(width: MeshSpacing.sm),
+            const SizedBox(width: SparkSpacing.sm),
             StatusPill(label: l10n.networkScanning, pulse: true, dense: true),
-            const SizedBox(width: MeshSpacing.md),
+            const SizedBox(width: SparkSpacing.md),
           ],
           _TopBarIcon(
             tooltip: l10n.diagnostics,
             icon: Icons.monitor_heart_outlined,
             onTap: () => context.push('/diagnostics'),
           ),
-          const SizedBox(width: MeshSpacing.sm),
+          const SizedBox(width: SparkSpacing.sm),
           InkWell(
-            borderRadius: BorderRadius.circular(MeshRadii.pill),
+            borderRadius: BorderRadius.circular(SparkRadii.pill),
             onTap: () => context.go('/settings'),
             child: const UserAvatar(size: 34),
           ),
@@ -449,20 +447,20 @@ class _MobileTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return Container(
       height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: MeshSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.lg),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.border)),
         color: palette.canvas.withValues(alpha: 0.8),
       ),
       child: Row(
         children: [
-          const MeshLogo(size: 30),
+          const SparkLogo(size: 30),
           const SizedBox(width: 10),
           Text(
-            'Meshgate',
+            'SparkDrop',
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(letterSpacing: -0.4),
@@ -475,9 +473,9 @@ class _MobileTopBar extends StatelessWidget {
               color: online ? palette.success : palette.warning,
               dense: true,
             ),
-            const SizedBox(width: MeshSpacing.sm),
+            const SizedBox(width: SparkSpacing.sm),
             StatusPill(label: l10n.networkScanning, pulse: true, dense: true),
-            const SizedBox(width: MeshSpacing.sm),
+            const SizedBox(width: SparkSpacing.sm),
           ],
           _TopBarIcon(
             tooltip: l10n.diagnostics,
@@ -510,7 +508,7 @@ class _TopBarIconState extends State<_TopBarIcon> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -520,12 +518,12 @@ class _TopBarIconState extends State<_TopBarIcon> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: MeshMotion.fast,
+            duration: SparkMotion.fast,
             width: 36,
             height: 36,
             decoration: BoxDecoration(
               color: _hovered ? palette.surfaceSunken : Colors.transparent,
-              borderRadius: BorderRadius.circular(MeshRadii.sm),
+              borderRadius: BorderRadius.circular(SparkRadii.sm),
             ),
             child: Icon(
               widget.icon,

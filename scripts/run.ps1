@@ -1,7 +1,7 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-    Run Meshgate on Windows desktop.
+    Run SparkDrop on Windows desktop.
 #>
 param(
     [string]$Device = "windows"

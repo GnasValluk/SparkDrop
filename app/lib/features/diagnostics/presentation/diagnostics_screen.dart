@@ -3,14 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/widgets/aurora_background.dart';
-import 'package:meshgate/core/widgets/gradient_button.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/core/widgets/section_header.dart';
-import 'package:meshgate/core/widgets/status_pill.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/widgets/aurora_background.dart';
+import 'package:sparkdrop/core/widgets/gradient_button.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/core/widgets/status_pill.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class DiagnosticsScreen extends ConsumerStatefulWidget {
   const DiagnosticsScreen({super.key});
@@ -54,15 +54,15 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), width: 520),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message), width: 520));
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final node = ref.watch(nodeProvider);
     final status = node.snapshot.status;
     final snapshot = node.snapshot;
@@ -81,7 +81,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
               _TopBar(l10n: l10n),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(MeshSpacing.xxl),
+                  padding: const EdgeInsets.all(SparkSpacing.xxl),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1000),
@@ -92,12 +92,12 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                             title: l10n.diagnosticsTitle,
                             subtitle: l10n.diagnosticsSubtitle,
                           ),
-                          const SizedBox(height: MeshSpacing.xxxl),
+                          const SizedBox(height: SparkSpacing.xxxl),
                           LayoutBuilder(
                             builder: (context, constraints) {
                               final wide = constraints.maxWidth >= 760;
-                              final gauge = MeshCard(
-                                padding: const EdgeInsets.all(MeshSpacing.xl),
+                              final gauge = SparkCard(
+                                padding: const EdgeInsets.all(SparkSpacing.xl),
                                 liftOnHover: false,
                                 child: Column(
                                   children: [
@@ -127,7 +127,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                                       : result.toStringAsFixed(
                                                           0,
                                                         ),
-                                                  style: MeshType.mono(
+                                                  style: SparkType.mono(
                                                     size: 38,
                                                     weight: 600,
                                                     color: palette.textPrimary,
@@ -148,7 +148,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(height: MeshSpacing.md),
+                                    const SizedBox(height: SparkSpacing.md),
                                     Text(
                                       l10n.rawThroughput,
                                       style: Theme.of(
@@ -167,7 +167,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                               '${result.toStringAsFixed(0)} MB/s',
                                               probe.elapsedMs,
                                             ),
-                                      style: MeshType.mono(
+                                      style: SparkType.mono(
                                         size: 10,
                                         color: probe?.failed ?? false
                                             ? palette.danger
@@ -186,21 +186,21 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                     value: 'AES-256-GCM',
                                     color: palette.success,
                                   ),
-                                  const SizedBox(height: MeshSpacing.md),
+                                  const SizedBox(height: SparkSpacing.md),
                                   _StatRow(
                                     icon: Icons.router_outlined,
                                     label: 'Device',
                                     value: status?.name ?? '—',
                                     color: palette.brand,
                                   ),
-                                  const SizedBox(height: MeshSpacing.md),
+                                  const SizedBox(height: SparkSpacing.md),
                                   _StatRow(
                                     icon: Icons.numbers_rounded,
                                     label: 'Port',
                                     value: '${status?.port ?? '—'}',
                                     color: palette.accentText,
                                   ),
-                                  const SizedBox(height: MeshSpacing.xl),
+                                  const SizedBox(height: SparkSpacing.xl),
                                   SizedBox(
                                     width: double.infinity,
                                     child: GradientButton(
@@ -217,7 +217,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                 return Column(
                                   children: [
                                     gauge,
-                                    const SizedBox(height: MeshSpacing.lg),
+                                    const SizedBox(height: SparkSpacing.lg),
                                     stats,
                                   ],
                                 );
@@ -226,21 +226,21 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   Expanded(flex: 5, child: gauge),
-                                  const SizedBox(width: MeshSpacing.xxl),
+                                  const SizedBox(width: SparkSpacing.xxl),
                                   Expanded(flex: 4, child: stats),
                                 ],
                               );
                             },
                           ),
-                          const SizedBox(height: MeshSpacing.xxxl),
+                          const SizedBox(height: SparkSpacing.xxxl),
                           SectionHeader(
                             title: l10n.networkInterfaces,
                             subtitle: l10n.interfacesHint,
                           ),
-                          const SizedBox(height: MeshSpacing.md),
-                          MeshCard(
+                          const SizedBox(height: SparkSpacing.md),
+                          SparkCard(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: MeshSpacing.lg,
+                              horizontal: SparkSpacing.lg,
                             ),
                             liftOnHover: false,
                             child: Column(
@@ -287,7 +287,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: MeshSpacing.xxl),
+                          const SizedBox(height: SparkSpacing.xxl),
                           SectionHeader(
                             title: l10n.logs,
                             subtitle: l10n.logsHint,
@@ -300,23 +300,24 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                               label: Text(l10n.exportLogs),
                             ),
                           ),
-                          const SizedBox(height: MeshSpacing.md),
-                          MeshCard(
-                            padding: const EdgeInsets.all(MeshSpacing.lg),
+                          const SizedBox(height: SparkSpacing.md),
+                          SparkCard(
+                            padding: const EdgeInsets.all(SparkSpacing.lg),
                             liftOnHover: false,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                for (final line in warnings.isEmpty
-                                    ? [l10n.noWarnings]
-                                    : warnings.reversed.take(20))
+                                for (final line
+                                    in warnings.isEmpty
+                                        ? [l10n.noWarnings]
+                                        : warnings.reversed.take(20))
                                   Padding(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 3,
                                     ),
                                     child: Text(
                                       line,
-                                      style: MeshType.mono(
+                                      style: SparkType.mono(
                                         size: 11,
                                         color: palette.textSecondary,
                                       ),
@@ -325,7 +326,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: MeshSpacing.huge),
+                          const SizedBox(height: SparkSpacing.huge),
                         ],
                       ),
                     ),
@@ -347,11 +348,11 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Container(
       height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: MeshSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.lg),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.border)),
       ),
@@ -362,8 +363,8 @@ class _TopBar extends StatelessWidget {
             onPressed: () => context.canPop() ? context.pop() : context.go('/'),
             icon: const Icon(Icons.arrow_back_rounded),
           ),
-          const SizedBox(width: MeshSpacing.xs),
-          Text('Meshgate', style: text.bodySmall),
+          const SizedBox(width: SparkSpacing.xs),
+          Text('SparkDrop', style: text.bodySmall),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text('/', style: text.bodySmall),
@@ -396,13 +397,13 @@ class _StatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.all(MeshSpacing.md),
+      padding: const EdgeInsets.all(SparkSpacing.md),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(MeshRadii.md),
+        borderRadius: BorderRadius.circular(SparkRadii.md),
         border: Border.all(color: palette.border),
       ),
       child: Row(
@@ -412,11 +413,11 @@ class _StatRow extends StatelessWidget {
             height: 34,
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(MeshRadii.xs),
+              borderRadius: BorderRadius.circular(SparkRadii.xs),
             ),
             child: Icon(icon, size: 17, color: color),
           ),
-          const SizedBox(width: MeshSpacing.md),
+          const SizedBox(width: SparkSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,7 +429,7 @@ class _StatRow extends StatelessWidget {
                 ),
                 Text(
                   value,
-                  style: MeshType.mono(size: 12, color: palette.textPrimary),
+                  style: SparkType.mono(size: 12, color: palette.textPrimary),
                 ),
               ],
             ),
@@ -452,10 +453,10 @@ class _InterfaceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: MeshSpacing.md),
+      padding: const EdgeInsets.symmetric(vertical: SparkSpacing.md),
       child: Row(
         children: [
           Icon(
@@ -463,12 +464,12 @@ class _InterfaceRow extends StatelessWidget {
             size: 18,
             color: active ? palette.accentText : palette.textTertiary,
           ),
-          const SizedBox(width: MeshSpacing.md),
+          const SizedBox(width: SparkSpacing.md),
           SizedBox(width: 100, child: Text(name, style: text.titleSmall)),
           Expanded(
             child: Text(
               detail,
-              style: MeshType.mono(size: 11, color: palette.textSecondary),
+              style: SparkType.mono(size: 11, color: palette.textSecondary),
             ),
           ),
           StatusPill(
@@ -490,7 +491,7 @@ class _GaugePainter extends CustomPainter {
   });
 
   final double value;
-  final MeshPalette palette;
+  final SparkPalette palette;
   final bool testing;
 
   @override
@@ -516,10 +517,10 @@ class _GaugePainter extends CustomPainter {
           startAngle: math.pi,
           endAngle: math.pi * 2,
           colors: [
-            MeshColors.indigo500,
-            MeshColors.indigo400,
-            MeshColors.teal400,
-            MeshColors.teal300,
+            SparkColors.orange800,
+            SparkColors.orange600,
+            SparkColors.orange400,
+            SparkColors.orange300,
           ],
         ).createShader(rect);
       canvas.drawArc(rect, math.pi, math.pi * clamped, false, arc);

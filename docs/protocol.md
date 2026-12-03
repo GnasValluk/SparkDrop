@@ -1,8 +1,8 @@
-# Meshgate Protocol — v5 (draft)
+# SparkDrop Protocol — v5 (draft)
 
 > Trạng thái: **draft**, phần control, đa kết nối dữ liệu, manifest theo trang,
 > batch, resume bền vững, discovery và ghép đôi PIN/QR đã chạy ở M5. Mã nguồn
-> thực thi: `core/crates/meshgate-proto` và `core/crates/meshgate-net`. Mọi thay
+> thực thi: `core/crates/sparkdrop-proto` và `core/crates/sparkdrop-net`. Mọi thay
 > đổi phá tương thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability flag.
 
 ## 0. Trạng thái triển khai
@@ -39,7 +39,7 @@ khi nhận.
 M4 thêm `session_id` 16 byte vào `OFFER`/`ACCEPT`, cờ `resume`, và journal
 append-only ở bên nhận. Sau khi mất kết nối, bên gửi hỏi `RESUME_QUERY`, nhận
 `RESUME_STATE` theo trang, rồi chỉ gửi các chunk còn thiếu. Journal sống trong
-`<thư-mục-nhận>/.meshgate-state/` nên resume được cả khi app khởi động lại.
+`<thư-mục-nhận>/.sparkdrop-state/` nên resume được cả khi app khởi động lại.
 
 M5 thêm discovery (mDNS + UDP multicast), handshake `PAIR_*` trên một kết nối
 mutual TLS riêng, mã SAS 6 chữ số và kho tin cậy SQLite. `PROTOCOL_VERSION = 5`;
@@ -141,8 +141,8 @@ CANCEL { reason: "probe complete" }
 - Mỗi thiết bị sinh Ed25519 keypair lần chạy đầu; lưu trong Keychain/Keystore/DPAPI, fallback file quyền hạn chế.
 - Chứng chỉ tự ký chứa public key; `fingerprint = SHA-256(DER)`.
 - `device_id = 16 byte đầu fingerprint`.
-- `PIN = BLAKE3("meshgate-pin-v1" || token) mod 1_000_000`, in thành 6 chữ số.
-- `SAS = BLAKE3("meshgate-sas-v1" || min(fp_a, fp_b) || max(fp_a, fp_b)) mod 1_000_000`,
+- `PIN = BLAKE3("sparkdrop-pin-v1" || token) mod 1_000_000`, in thành 6 chữ số.
+- `SAS = BLAKE3("sparkdrop-sas-v1" || min(fp_a, fp_b) || max(fp_a, fp_b)) mod 1_000_000`,
   in thành `123 456`. Hai phía tính giống nhau vì thứ tự fingerprint được sắp xếp.
 
 ### 3.2 HELLO
@@ -195,7 +195,7 @@ Sender                                      Receiver
   cùng một SAS ở cả hai phía. Từ chối ở bất kỳ phía nào → `AUTH_FAILED`.
 - Thành công: mỗi phía lưu `{device_id, name, platform, fingerprint, paired_at}`
   vào SQLite. `auto_accept` chỉ áp dụng cho thiết bị đã tin cậy.
-- QR link: `meshgate://pair?host=<percent-encoded>&port=<u16>&fp=<64 hex>&token=<64 hex>`.
+- QR link: `sparkdrop://pair?host=<percent-encoded>&port=<u16>&fp=<64 hex>&token=<64 hex>`.
   Parser chấp nhận `ip` như bí danh của `host`, bỏ qua tham số lạ để tiến hóa,
   và từ chối trùng khóa/giá trị sai. Nhập tay `host:port` + PIN là chế độ dự phòng
   khi QR hoặc mDNS không dùng được.
@@ -206,7 +206,7 @@ Hai cơ chế chạy song song và hợp nhất theo `device_id`:
 
 | Cơ chế | Chi tiết |
 |---|---|
-| mDNS | Dịch vụ `_meshgate._tcp.local.`; TXT `id` (32 hex), `name`, `type` (windows/macos/android/ios/unknown), `ver` (u16), `port` (u16), `fp` (64 hex) |
+| mDNS | Dịch vụ `_sparkdrop._tcp.local.`; TXT `id` (32 hex), `name`, `type` (windows/macos/android/ios/unknown), `ver` (u16), `port` (u16), `fp` (64 hex) |
 | UDP multicast | Nhóm `239.255.42.42`, cổng `47201`; gói nhị phân cùng nội dung; announce mỗi 2 s trong 10 s đầu, sau đó mỗi 30 s; hết hạn sau 90 s |
 
 Gói multicast:
@@ -295,7 +295,7 @@ trống (trừ hao 64 MiB) hoặc `max_bytes` của phiên.
 | File < 64 MiB | 1 chunk = kích thước file | như desktop |
 | File < 256 KiB | batch (≤ 4 MiB/batch, ≤ 4.096 file) | như desktop |
 
-Quy tắc nằm trong `meshgate-engine::chunk_size_for` (`BATCH_THRESHOLD`,
+Quy tắc nằm trong `sparkdrop-engine::chunk_size_for` (`BATCH_THRESHOLD`,
 `LARGE_FILE_THRESHOLD`). File rỗng vẫn nằm trong manifest và được gửi bằng
 batch; digest của file rỗng là BLAKE3 của chuỗi rỗng.
 
@@ -358,8 +358,8 @@ mang cùng giá trị này; lệch → phiên thất bại.
 
 ### 6.1 Journal bền vững
 
-- Dữ liệu dở nằm trong `<name>.meshgate-part` cạnh file đích.
-- Trạng thái nằm trong `<thư-mục-nhận>/.meshgate-state/<32-hex>.journal`, gắn với
+- Dữ liệu dở nằm trong `<name>.sparkdrop-part` cạnh file đích.
+- Trạng thái nằm trong `<thư-mục-nhận>/.sparkdrop-state/<32-hex>.journal`, gắn với
   `session_id`, không nằm cạnh từng file (tránh quá nhiều file trạng thái với
   phiên hàng triệu file).
 - Journal append-only. Header `MGSJ1\0` + 16 byte `session_id`; mỗi bản ghi:
@@ -398,9 +398,9 @@ ResumeEntry    { u32 file_id, bool completed, Option<[u8;32]> digest,
 3. Bên gửi đặt lại bitmap theo trạng thái nhận được (không tin bộ nhớ của chính
    nó) và chỉ đưa các chunk thiếu vào hàng đợi.
 4. Trước khi tin bitmap của một file đang dở, bên nhận đọc lại tối đa 16 chunk
-   cuối đã ghi và so hash; lệch hoặc thiếu `.meshgate-part` → ghi `Reset` và
+   cuối đã ghi và so hash; lệch hoặc thiếu `.sparkdrop-part` → ghi `Reset` và
    nhận lại cả file.
-5. Xong file: kiểm tra `file_digest`, đặt `mtime`, đổi tên `.meshgate-part`,
+5. Xong file: kiểm tra `file_digest`, đặt `mtime`, đổi tên `.sparkdrop-part`,
    ghi `FileComplete`.
 6. Resume sau khi tắt app: bên gửi chạy lại với `--resume <session_id>`; bên
    nhận chỉ cần cùng thư mục đích để tìm thấy journal.

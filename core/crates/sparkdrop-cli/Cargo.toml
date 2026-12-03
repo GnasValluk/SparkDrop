@@ -1,0 +1,22 @@
+[package]
+name = "sparkdrop-cli"
+description = "Command-line tools for testing and benchmarking SparkDrop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "sparkdrop"
+path = "src/main.rs"
+
+[dependencies]
+sparkdrop-net.workspace = true
+sparkdrop-proto.workspace = true
+sparkdrop-store.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appName => 'Meshgate';
+  String get appName => 'SparkDrop';
 
   @override
   String get tagline => 'Fast · Private · Local';
@@ -240,7 +240,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTitle => 'Settings';
 
   @override
-  String get settingsSubtitle => 'Tune Meshgate to your network';
+  String get settingsSubtitle => 'Tune SparkDrop to your network';
 
   @override
   String get general => 'General';
@@ -358,7 +358,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show this code on the other device, then confirm the same digits.';
 
   @override
-  String get pairQrHint => 'Or paste a meshgate:// pair link.';
+  String get pairQrHint => 'Or paste a sparkdrop:// pair link.';
 
   @override
   String pairSuccess(String name) {
@@ -450,13 +450,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get minimizeToTrayHint =>
-      'Closing the window keeps Meshgate in the system tray';
+      'Closing the window keeps SparkDrop in the system tray';
 
   @override
-  String get trayOpen => 'Open Meshgate';
+  String get trayOpen => 'Open SparkDrop';
 
   @override
-  String get trayQuit => 'Quit Meshgate';
+  String get trayQuit => 'Quit SparkDrop';
 
   @override
   String get filesTitle => 'Files';
@@ -516,7 +516,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get portHint => 'Listening port for transfers (1024–65535)';
 
   @override
-  String get portRestart => 'Port saved — restart Meshgate to apply';
+  String get portRestart => 'Port saved — restart SparkDrop to apply';
 
   @override
   String get portInvalid => 'Enter a port between 1024 and 65535';

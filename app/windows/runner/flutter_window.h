@@ -27,7 +27,7 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
-  // Sets up the `meshgate/desktop` method channel used by the Dart shell.
+  // Sets up the `sparkdrop/desktop` method channel used by the Dart shell.
   void RegisterDesktopChannel();
 
   // Adds or removes the notification-area icon and its context menu.
@@ -58,8 +58,8 @@ class FlutterWindow : public Win32Window {
   HMENU tray_menu_ = nullptr;
   bool tray_added_ = false;
   bool minimize_to_tray_ = false;
-  std::wstring tray_tooltip_ = L"Meshgate";
-  std::wstring tray_show_label_ = L"Open Meshgate";
+  std::wstring tray_tooltip_ = L"SparkDrop";
+  std::wstring tray_show_label_ = L"Open SparkDrop";
   std::wstring tray_quit_label_ = L"Quit";
 };
 

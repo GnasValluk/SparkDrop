@@ -8,26 +8,26 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `serde_json_error`, `slot`
 
-/// Execute one JSON command. See `meshgate-node` for the command schema.
-Future<String> mgCall({required String request}) =>
-    RustLib.instance.api.crateApiMgCall(request: request);
+/// Execute one JSON command. See `sparkdrop-node` for the command schema.
+Future<String> sdCall({required String request}) =>
+    RustLib.instance.api.crateApiSdCall(request: request);
 
 /// Bridge version shown in diagnostics.
-Future<String> mgVersion() => RustLib.instance.api.crateApiMgVersion();
+Future<String> sdVersion() => RustLib.instance.api.crateApiSdVersion();
 
 /// Native file/folder chooser. Empty when the user cancels.
-Future<List<String>> mgPickPaths({
+Future<List<String>> sdPickPaths({
   required bool folders,
   required bool multiple,
-}) => RustLib.instance.api.crateApiMgPickPaths(
+}) => RustLib.instance.api.crateApiSdPickPaths(
   folders: folders,
   multiple: multiple,
 );
 
 /// Open a received file or folder in the platform file manager.
-Future<String> mgOpenPath({required String path}) =>
-    RustLib.instance.api.crateApiMgOpenPath(path: path);
+Future<String> sdOpenPath({required String path}) =>
+    RustLib.instance.api.crateApiSdOpenPath(path: path);
 
 /// Wire protocol version spoken by this build.
-Future<int> mgProtocolVersion() =>
-    RustLib.instance.api.crateApiMgProtocolVersion();
+Future<int> sdProtocolVersion() =>
+    RustLib.instance.api.crateApiSdProtocolVersion();

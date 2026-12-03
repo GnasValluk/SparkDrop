@@ -8,7 +8,7 @@ class DashedBorder extends StatelessWidget {
     super.key,
     required this.child,
     this.color,
-    this.radius = MeshRadii.lg,
+    this.radius = SparkRadii.lg,
     this.strokeWidth = 1.5,
     this.dash = 8,
     this.gap = 6,
@@ -23,7 +23,7 @@ class DashedBorder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     return CustomPaint(
       foregroundPainter: _DashedBorderPainter(
         color: color ?? palette.borderStrong,

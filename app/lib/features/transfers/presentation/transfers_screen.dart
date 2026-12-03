@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meshgate/core/bridge/node_service.dart';
-import 'package:meshgate/core/state/node_state.dart';
-import 'package:meshgate/core/theme/tokens.dart';
-import 'package:meshgate/core/utils/formatters.dart';
-import 'package:meshgate/core/widgets/empty_state.dart';
-import 'package:meshgate/core/widgets/mesh_card.dart';
-import 'package:meshgate/core/widgets/section_header.dart';
-import 'package:meshgate/features/transfers/widgets/transfer_card.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/empty_state.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class TransfersScreen extends ConsumerWidget {
   const TransfersScreen({super.key});
@@ -18,14 +18,14 @@ class TransfersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final transfers = ref.watch(nodeProvider).snapshot.transfers;
     final active = transfers.where((t) => t.active).toList();
     final completed = transfers.where((t) => !t.active).toList();
     final throughput = active.fold<int>(0, (sum, t) => sum + t.speedBps);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(MeshSpacing.xxxl),
+      padding: const EdgeInsets.all(SparkSpacing.xxxl),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
@@ -41,10 +41,10 @@ class TransfersScreen extends ConsumerWidget {
                   label: Text(l10n.send),
                 ),
               ),
-              const SizedBox(height: MeshSpacing.xxl),
+              const SizedBox(height: SparkSpacing.xxl),
               Wrap(
-                spacing: MeshSpacing.lg,
-                runSpacing: MeshSpacing.lg,
+                spacing: SparkSpacing.lg,
+                runSpacing: SparkSpacing.lg,
                 children: [
                   _StatTile(
                     icon: Icons.speed_rounded,
@@ -66,12 +66,12 @@ class TransfersScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: MeshSpacing.huge),
+              const SizedBox(height: SparkSpacing.huge),
               SectionHeader(
                 title: l10n.activeSection,
                 subtitle: l10n.itemsCount(active.length),
               ),
-              const SizedBox(height: MeshSpacing.lg),
+              const SizedBox(height: SparkSpacing.lg),
               if (active.isEmpty)
                 EmptyState(
                   icon: Icons.check_rounded,
@@ -81,7 +81,7 @@ class TransfersScreen extends ConsumerWidget {
               else
                 for (final transfer in active)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: MeshSpacing.md),
+                    padding: const EdgeInsets.only(bottom: SparkSpacing.md),
                     child: TransferCard(
                       transfer: transfer,
                       pausedLabel: l10n.paused,
@@ -93,20 +93,20 @@ class TransfersScreen extends ConsumerWidget {
                       onTap: () {},
                     ),
                   ).animate().fadeIn(duration: 320.ms).slideY(begin: 0.03),
-              const SizedBox(height: MeshSpacing.huge),
+              const SizedBox(height: SparkSpacing.huge),
               SectionHeader(title: l10n.completedSection),
-              const SizedBox(height: MeshSpacing.lg),
+              const SizedBox(height: SparkSpacing.lg),
               if (completed.isEmpty)
                 Text(
                   l10n.noTransfersBody,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: palette.textTertiary,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.textTertiary),
                 )
               else
                 for (final transfer in completed)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: MeshSpacing.md),
+                    padding: const EdgeInsets.only(bottom: SparkSpacing.md),
                     child: TransferCard(
                       transfer: transfer,
                       expanded: false,
@@ -114,11 +114,12 @@ class TransfersScreen extends ConsumerWidget {
                       etaLabel: l10n.eta,
                       onTap: transfer.savePath == null
                           ? null
-                          : () => NodeService.instance
-                                .openPath(transfer.savePath!),
+                          : () => NodeService.instance.openPath(
+                              transfer.savePath!,
+                            ),
                     ),
                   ).animate().fadeIn(duration: 320.ms, delay: 80.ms),
-              const SizedBox(height: MeshSpacing.huge),
+              const SizedBox(height: SparkSpacing.huge),
             ],
           ),
         ),
@@ -142,12 +143,12 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    return MeshCard(
+    return SparkCard(
       padding: const EdgeInsets.symmetric(
-        horizontal: MeshSpacing.xl,
-        vertical: MeshSpacing.lg,
+        horizontal: SparkSpacing.xl,
+        vertical: SparkSpacing.lg,
       ),
       liftOnHover: false,
       child: SizedBox(
@@ -159,18 +160,18 @@ class _StatTile extends StatelessWidget {
               height: 38,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(MeshRadii.sm),
+                borderRadius: BorderRadius.circular(SparkRadii.sm),
               ),
               child: Icon(icon, size: 19, color: color),
             ),
-            const SizedBox(width: MeshSpacing.md),
+            const SizedBox(width: SparkSpacing.md),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   value,
-                  style: MeshType.mono(
+                  style: SparkType.mono(
                     size: 16,
                     weight: 600,
                     color: palette.textPrimary,

@@ -2,28 +2,32 @@ import 'package:flutter/material.dart';
 
 import 'tokens.dart';
 
-/// Builds the two Meshgate themes from the semantic palette.
-abstract final class MeshTheme {
-  static ThemeData light() => _build(Brightness.light, MeshPalette.light);
+/// Builds the two SparkDrop themes from the semantic palette.
+abstract final class SparkTheme {
+  static ThemeData light() => _build(Brightness.light, SparkPalette.light);
 
-  static ThemeData dark() => _build(Brightness.dark, MeshPalette.dark);
+  static ThemeData dark() => _build(Brightness.dark, SparkPalette.dark);
 
-  static ThemeData _build(Brightness brightness, MeshPalette palette) {
+  static ThemeData _build(Brightness brightness, SparkPalette palette) {
     final isDark = brightness == Brightness.dark;
     final scheme = ColorScheme(
       brightness: brightness,
       primary: palette.brand,
-      onPrimary: isDark ? MeshColors.indigo950 : Colors.white,
-      primaryContainer: isDark ? palette.brandSoft : MeshColors.indigo100,
-      onPrimaryContainer: isDark ? MeshColors.teal100 : MeshColors.indigo900,
-      secondary: isDark ? MeshColors.indigo300 : MeshColors.teal600,
-      onSecondary: isDark ? MeshColors.indigo950 : Colors.white,
-      secondaryContainer: isDark ? const Color(0xFF23265A) : MeshColors.teal50,
-      onSecondaryContainer: isDark ? MeshColors.inkDark : MeshColors.teal900,
+      onPrimary: isDark ? SparkColors.orange950 : Colors.white,
+      primaryContainer: isDark ? palette.brandSoft : SparkColors.orange100,
+      onPrimaryContainer: isDark
+          ? SparkColors.orange100
+          : SparkColors.orange900,
+      secondary: isDark ? SparkColors.orange300 : SparkColors.orange600,
+      onSecondary: isDark ? SparkColors.orange950 : Colors.white,
+      secondaryContainer: isDark ? palette.brandSoft : SparkColors.orange100,
+      onSecondaryContainer: isDark
+          ? SparkColors.orange100
+          : SparkColors.orange900,
       tertiary: palette.accentText,
-      onTertiary: isDark ? MeshColors.indigo950 : Colors.white,
+      onTertiary: isDark ? SparkColors.orange950 : Colors.white,
       error: palette.danger,
-      onError: isDark ? MeshColors.indigo950 : Colors.white,
+      onError: isDark ? SparkColors.orange950 : Colors.white,
       surface: palette.surface,
       onSurface: palette.textPrimary,
       surfaceContainerLowest: palette.canvas,
@@ -36,12 +40,12 @@ abstract final class MeshTheme {
       outlineVariant: palette.border,
       shadow: palette.shadow,
       scrim: Colors.black,
-      inverseSurface: isDark ? MeshColors.canvasLight : MeshColors.inkLight,
-      onInverseSurface: isDark ? MeshColors.inkLight : Colors.white,
-      inversePrimary: isDark ? MeshColors.indigo700 : MeshColors.teal400,
+      inverseSurface: isDark ? SparkColors.canvasLight : SparkColors.inkLight,
+      onInverseSurface: isDark ? SparkColors.inkLight : Colors.white,
+      inversePrimary: isDark ? SparkColors.orange700 : SparkColors.orange300,
     );
 
-    final textTheme = MeshType.textTheme(
+    final textTheme = SparkType.textTheme(
       palette.textPrimary,
       palette.textSecondary,
       palette.textTertiary,
@@ -60,11 +64,11 @@ abstract final class MeshTheme {
       splashFactory: InkSparkle.splashFactory,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.windows: _MeshPageTransitionsBuilder(),
-          TargetPlatform.macOS: _MeshPageTransitionsBuilder(),
-          TargetPlatform.linux: _MeshPageTransitionsBuilder(),
-          TargetPlatform.android: _MeshPageTransitionsBuilder(),
-          TargetPlatform.iOS: _MeshPageTransitionsBuilder(),
+          TargetPlatform.windows: _SparkPageTransitionsBuilder(),
+          TargetPlatform.macOS: _SparkPageTransitionsBuilder(),
+          TargetPlatform.linux: _SparkPageTransitionsBuilder(),
+          TargetPlatform.android: _SparkPageTransitionsBuilder(),
+          TargetPlatform.iOS: _SparkPageTransitionsBuilder(),
         },
       ),
     );
@@ -92,7 +96,7 @@ abstract final class MeshTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.lg),
+          borderRadius: BorderRadius.circular(SparkRadii.lg),
           side: BorderSide(color: palette.border),
         ),
       ),
@@ -112,19 +116,19 @@ abstract final class MeshTheme {
             if (states.contains(WidgetState.disabled)) {
               return palette.textTertiary;
             }
-            return isDark ? MeshColors.indigo950 : Colors.white;
+            return isDark ? SparkColors.orange950 : Colors.white;
           }),
           overlayColor: WidgetStatePropertyAll(
-            (isDark ? Colors.black : Colors.white).withValues(alpha: 0.08),
+            Colors.black.withValues(alpha: 0.08),
           ),
           textStyle: WidgetStatePropertyAll(
             textTheme.labelLarge?.copyWith(
-              color: isDark ? MeshColors.indigo950 : Colors.white,
+              color: isDark ? SparkColors.orange950 : Colors.white,
             ),
           ),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(MeshRadii.md),
+              borderRadius: BorderRadius.circular(SparkRadii.md),
             ),
           ),
         ),
@@ -140,7 +144,7 @@ abstract final class MeshTheme {
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(MeshRadii.md),
+              borderRadius: BorderRadius.circular(SparkRadii.md),
             ),
           ),
         ),
@@ -151,7 +155,7 @@ abstract final class MeshTheme {
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(MeshRadii.sm),
+              borderRadius: BorderRadius.circular(SparkRadii.sm),
             ),
           ),
         ),
@@ -161,7 +165,7 @@ abstract final class MeshTheme {
           foregroundColor: WidgetStatePropertyAll(palette.textSecondary),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(MeshRadii.sm),
+              borderRadius: BorderRadius.circular(SparkRadii.sm),
             ),
           ),
         ),
@@ -178,19 +182,19 @@ abstract final class MeshTheme {
           vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.sm),
+          borderRadius: BorderRadius.circular(SparkRadii.sm),
           borderSide: BorderSide(color: palette.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.sm),
+          borderRadius: BorderRadius.circular(SparkRadii.sm),
           borderSide: BorderSide(color: palette.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.sm),
+          borderRadius: BorderRadius.circular(SparkRadii.sm),
           borderSide: BorderSide(color: palette.accentText, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.sm),
+          borderRadius: BorderRadius.circular(SparkRadii.sm),
           borderSide: BorderSide(color: palette.danger),
         ),
       ),
@@ -198,7 +202,7 @@ abstract final class MeshTheme {
         backgroundColor: palette.surfaceRaised,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.xl),
+          borderRadius: BorderRadius.circular(SparkRadii.xl),
           side: BorderSide(color: palette.border),
         ),
         titleTextStyle: textTheme.titleLarge,
@@ -210,7 +214,7 @@ abstract final class MeshTheme {
         modalBackgroundColor: palette.surfaceRaised,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(MeshRadii.xl),
+            top: Radius.circular(SparkRadii.xl),
           ),
         ),
         showDragHandle: true,
@@ -254,13 +258,13 @@ abstract final class MeshTheme {
         ),
         useIndicator: true,
         indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.md),
+          borderRadius: BorderRadius.circular(SparkRadii.md),
         ),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return isDark ? MeshColors.indigo950 : Colors.white;
+            return SparkColors.orange950;
           }
           return palette.textTertiary;
         }),
@@ -290,14 +294,14 @@ abstract final class MeshTheme {
           color: palette.brand,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.pill),
+          borderRadius: BorderRadius.circular(SparkRadii.pill),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: isDark ? palette.surfaceRaised : MeshColors.inkLight,
-          borderRadius: BorderRadius.circular(MeshRadii.xs),
+          color: isDark ? palette.surfaceRaised : SparkColors.inkLight,
+          borderRadius: BorderRadius.circular(SparkRadii.xs),
           border: Border.all(color: palette.border),
         ),
         textStyle: textTheme.bodySmall?.copyWith(
@@ -306,13 +310,13 @@ abstract final class MeshTheme {
         waitDuration: const Duration(milliseconds: 500),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: isDark ? palette.surfaceRaised : MeshColors.inkLight,
+        backgroundColor: isDark ? palette.surfaceRaised : SparkColors.inkLight,
         contentTextStyle: textTheme.bodyMedium?.copyWith(
           color: isDark ? palette.textPrimary : Colors.white,
         ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.md),
+          borderRadius: BorderRadius.circular(SparkRadii.md),
         ),
         elevation: 0,
       ),
@@ -325,21 +329,21 @@ abstract final class MeshTheme {
         thumbColor: WidgetStatePropertyAll(
           palette.borderStrong.withValues(alpha: 0.8),
         ),
-        radius: const Radius.circular(MeshRadii.pill),
+        radius: const Radius.circular(SparkRadii.pill),
         thickness: const WidgetStatePropertyAll(6),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: palette.textSecondary,
         textColor: palette.textPrimary,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.md),
+          borderRadius: BorderRadius.circular(SparkRadii.md),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: palette.surfaceRaised,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.md),
+          borderRadius: BorderRadius.circular(SparkRadii.md),
           side: BorderSide(color: palette.border),
         ),
       ),
@@ -349,8 +353,8 @@ abstract final class MeshTheme {
   }
 }
 
-class _MeshPageTransitionsBuilder extends PageTransitionsBuilder {
-  const _MeshPageTransitionsBuilder();
+class _SparkPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _SparkPageTransitionsBuilder();
 
   @override
   Widget buildTransitions<T>(
@@ -362,8 +366,8 @@ class _MeshPageTransitionsBuilder extends PageTransitionsBuilder {
   ) {
     final curved = CurvedAnimation(
       parent: animation,
-      curve: MeshMotion.emphasized,
-      reverseCurve: MeshMotion.accelerate,
+      curve: SparkMotion.emphasized,
+      reverseCurve: SparkMotion.accelerate,
     );
     return FadeTransition(
       opacity: curved,

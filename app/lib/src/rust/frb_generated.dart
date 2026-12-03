@@ -64,30 +64,30 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -991969686;
+  int get rustContentHash => -373135250;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
-        stem: 'meshgate_bridge',
-        ioDirectory: '../core/crates/meshgate-bridge/target/release/',
+        stem: 'sparkdrop_bridge',
+        ioDirectory: '../core/crates/sparkdrop-bridge/target/release/',
         webPrefix: 'pkg/',
         wasmBindgenName: 'wasm_bindgen',
       );
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<String> crateApiMgCall({required String request});
+  Future<String> crateApiSdCall({required String request});
 
-  Future<String> crateApiMgOpenPath({required String path});
+  Future<String> crateApiSdOpenPath({required String path});
 
-  Future<List<String>> crateApiMgPickPaths({
+  Future<List<String>> crateApiSdPickPaths({
     required bool folders,
     required bool multiple,
   });
 
-  Future<int> crateApiMgProtocolVersion();
+  Future<int> crateApiSdProtocolVersion();
 
-  Future<String> crateApiMgVersion();
+  Future<String> crateApiSdVersion();
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -99,7 +99,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<String> crateApiMgCall({required String request}) {
+  Future<String> crateApiSdCall({required String request}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -116,18 +116,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMgCallConstMeta,
+        constMeta: kCrateApiSdCallConstMeta,
         argValues: [request],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMgCallConstMeta =>
-      const TaskConstMeta(debugName: "mg_call", argNames: ["request"]);
+  TaskConstMeta get kCrateApiSdCallConstMeta =>
+      const TaskConstMeta(debugName: "sd_call", argNames: ["request"]);
 
   @override
-  Future<String> crateApiMgOpenPath({required String path}) {
+  Future<String> crateApiSdOpenPath({required String path}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -144,18 +144,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMgOpenPathConstMeta,
+        constMeta: kCrateApiSdOpenPathConstMeta,
         argValues: [path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMgOpenPathConstMeta =>
-      const TaskConstMeta(debugName: "mg_open_path", argNames: ["path"]);
+  TaskConstMeta get kCrateApiSdOpenPathConstMeta =>
+      const TaskConstMeta(debugName: "sd_open_path", argNames: ["path"]);
 
   @override
-  Future<List<String>> crateApiMgPickPaths({
+  Future<List<String>> crateApiSdPickPaths({
     required bool folders,
     required bool multiple,
   }) {
@@ -176,20 +176,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMgPickPathsConstMeta,
+        constMeta: kCrateApiSdPickPathsConstMeta,
         argValues: [folders, multiple],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMgPickPathsConstMeta => const TaskConstMeta(
-    debugName: "mg_pick_paths",
+  TaskConstMeta get kCrateApiSdPickPathsConstMeta => const TaskConstMeta(
+    debugName: "sd_pick_paths",
     argNames: ["folders", "multiple"],
   );
 
   @override
-  Future<int> crateApiMgProtocolVersion() {
+  Future<int> crateApiSdProtocolVersion() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -205,18 +205,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_16,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMgProtocolVersionConstMeta,
+        constMeta: kCrateApiSdProtocolVersionConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMgProtocolVersionConstMeta =>
-      const TaskConstMeta(debugName: "mg_protocol_version", argNames: []);
+  TaskConstMeta get kCrateApiSdProtocolVersionConstMeta =>
+      const TaskConstMeta(debugName: "sd_protocol_version", argNames: []);
 
   @override
-  Future<String> crateApiMgVersion() {
+  Future<String> crateApiSdVersion() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -232,15 +232,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMgVersionConstMeta,
+        constMeta: kCrateApiSdVersionConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMgVersionConstMeta =>
-      const TaskConstMeta(debugName: "mg_version", argNames: []);
+  TaskConstMeta get kCrateApiSdVersionConstMeta =>
+      const TaskConstMeta(debugName: "sd_version", argNames: []);
 
   @protected
   String dco_decode_String(dynamic raw) {

@@ -1199,95 +1199,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "meshgate-api"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "meshgate-bridge"
-version = "0.1.0"
-dependencies = [
- "flutter_rust_bridge",
- "meshgate-node",
- "rfd",
-]
-
-[[package]]
-name = "meshgate-cli"
-version = "0.1.0"
-dependencies = [
- "meshgate-net",
- "meshgate-proto",
- "meshgate-store",
- "tokio",
-]
-
-[[package]]
-name = "meshgate-engine"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "meshgate-net"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "filetime",
- "fs4",
- "if-addrs",
- "mdns-sd",
- "meshgate-engine",
- "meshgate-proto",
- "postcard",
- "rcgen",
- "rustls",
- "serde",
- "sha2",
- "socket2",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-rustls",
-]
-
-[[package]]
-name = "meshgate-node"
-version = "0.1.0"
-dependencies = [
- "meshgate-net",
- "meshgate-proto",
- "meshgate-store",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "meshgate-proto"
-version = "0.1.0"
-dependencies = [
- "postcard",
- "serde",
- "thiserror",
-]
-
-[[package]]
-name = "meshgate-store"
-version = "0.1.0"
-dependencies = [
- "rusqlite",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1914,6 +1825,95 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sparkdrop-api"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "sparkdrop-bridge"
+version = "0.1.0"
+dependencies = [
+ "flutter_rust_bridge",
+ "rfd",
+ "sparkdrop-node",
+]
+
+[[package]]
+name = "sparkdrop-cli"
+version = "0.1.0"
+dependencies = [
+ "sparkdrop-net",
+ "sparkdrop-proto",
+ "sparkdrop-store",
+ "tokio",
+]
+
+[[package]]
+name = "sparkdrop-engine"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "sparkdrop-net"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "filetime",
+ "fs4",
+ "if-addrs",
+ "mdns-sd",
+ "postcard",
+ "rcgen",
+ "rustls",
+ "serde",
+ "sha2",
+ "socket2",
+ "sparkdrop-engine",
+ "sparkdrop-proto",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
+name = "sparkdrop-node"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sparkdrop-net",
+ "sparkdrop-proto",
+ "sparkdrop-store",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "sparkdrop-proto"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "sparkdrop-store"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

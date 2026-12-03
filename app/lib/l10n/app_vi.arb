@@ -1,6 +1,6 @@
 {
   "@@locale": "vi",
-  "appName": "Meshgate",
+  "appName": "SparkDrop",
   "tagline": "Nhanh · Riêng tư · Cục bộ",
   "navNearby": "Gần đây",
   "navTransfers": "Truyền",
@@ -98,7 +98,7 @@
   "pairConfirm": "Xác nhận",
   "pairScanQr": "Quét QR thay thế",
   "settingsTitle": "Cài đặt",
-  "settingsSubtitle": "Tinh chỉnh Meshgate theo mạng của bạn",
+  "settingsSubtitle": "Tinh chỉnh SparkDrop theo mạng của bạn",
   "general": "Chung",
   "deviceName": "Tên thiết bị",
   "language": "Ngôn ngữ",
@@ -137,7 +137,7 @@
   "pairShowCode": "Hiện mã của tôi",
   "pairEnterCode": "Nhập mã máy kia",
   "pairReceiveHint": "Hiện mã này trên máy kia, rồi xác nhận đúng sáu chữ số.",
-  "pairQrHint": "Hoặc dán liên kết meshgate://.",
+  "pairQrHint": "Hoặc dán liên kết sparkdrop://.",
   "pairSuccess": "Đã ghép đôi với {name}",
   "@pairSuccess": {
     "placeholders": {
@@ -183,9 +183,9 @@
   "notifications": "Thông báo",
   "notificationsHint": "Hiện thông báo hệ thống khi bắt đầu hoặc xong truyền",
   "minimizeToTray": "Chạy trong khay hệ thống",
-  "minimizeToTrayHint": "Đóng cửa sổ vẫn giữ Meshgate trong khay",
-  "trayOpen": "Mở Meshgate",
-  "trayQuit": "Thoát Meshgate",
+  "minimizeToTrayHint": "Đóng cửa sổ vẫn giữ SparkDrop trong khay",
+  "trayOpen": "Mở SparkDrop",
+  "trayQuit": "Thoát SparkDrop",
   "filesTitle": "Tệp",
   "fileStatusPending": "đang chờ",
   "fileStatusCompleted": "xong",
@@ -214,6 +214,6 @@
   "interfacesHint": "Địa chỉ thiết bị khác có thể kết nối tới",
   "port": "Cổng",
   "portHint": "Cổng lắng nghe khi truyền (1024–65535)",
-  "portRestart": "Đã lưu cổng — khởi động lại Meshgate để áp dụng",
+  "portRestart": "Đã lưu cổng — khởi động lại SparkDrop để áp dụng",
   "portInvalid": "Nhập cổng trong khoảng 1024 đến 65535"
 }

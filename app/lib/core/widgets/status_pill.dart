@@ -20,7 +20,7 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final tone = color ?? palette.accentText;
     final text = Theme.of(context).textTheme;
     return Container(
@@ -30,7 +30,7 @@ class StatusPill extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: palette.isDark ? 0.14 : 0.09),
-        borderRadius: BorderRadius.circular(MeshRadii.pill),
+        borderRadius: BorderRadius.circular(SparkRadii.pill),
         border: Border.all(color: tone.withValues(alpha: 0.22)),
       ),
       child: Row(

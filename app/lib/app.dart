@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meshgate/core/routing/app_router.dart';
-import 'package:meshgate/core/state/app_state.dart';
-import 'package:meshgate/core/theme/app_theme.dart';
-import 'package:meshgate/features/shell/desktop_lifecycle.dart';
-import 'package:meshgate/l10n/generated/app_localizations.dart';
+import 'package:sparkdrop/core/routing/app_router.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/theme/app_theme.dart';
+import 'package:sparkdrop/features/shell/desktop_lifecycle.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
-class MeshgateApp extends ConsumerWidget {
-  const MeshgateApp({super.key});
+class SparkDropApp extends ConsumerWidget {
+  const SparkDropApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -16,10 +16,10 @@ class MeshgateApp extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
 
     return MaterialApp.router(
-      title: 'Meshgate',
+      title: 'SparkDrop',
       debugShowCheckedModeBanner: false,
-      theme: MeshTheme.light(),
-      darkTheme: MeshTheme.dark(),
+      theme: SparkTheme.light(),
+      darkTheme: SparkTheme.dark(),
       themeMode: themeMode,
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -31,9 +31,7 @@ class MeshgateApp extends ConsumerWidget {
           data: media.copyWith(
             disableAnimations: media.disableAnimations || settings.reduceMotion,
           ),
-          child: DesktopLifecycle(
-            child: child ?? const SizedBox.shrink(),
-          ),
+          child: DesktopLifecycle(child: child ?? const SizedBox.shrink()),
         );
       },
     );

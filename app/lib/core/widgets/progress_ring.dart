@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 
 /// Gradient progress ring with a rounded cap and implicit value animation.
-class MeshProgressRing extends StatelessWidget {
-  const MeshProgressRing({
+class SparkProgressRing extends StatelessWidget {
+  const SparkProgressRing({
     super.key,
     required this.value,
     this.size = 64,
@@ -27,7 +27,7 @@ class MeshProgressRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return TweenAnimationBuilder<double>(
@@ -35,7 +35,7 @@ class MeshProgressRing extends StatelessWidget {
       duration: reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 600),
-      curve: MeshMotion.standard,
+      curve: SparkMotion.standard,
       builder: (context, animated, _) {
         return SizedBox.square(
           dimension: size,
@@ -54,9 +54,9 @@ class MeshProgressRing extends StatelessWidget {
                           startAngle: -math.pi / 2,
                           endAngle: math.pi * 1.5,
                           colors: [
-                            MeshColors.indigo400,
-                            MeshColors.teal400,
-                            MeshColors.teal300,
+                            SparkColors.orange800,
+                            SparkColors.orange500,
+                            SparkColors.orange300,
                           ],
                         )),
             ),

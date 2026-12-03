@@ -18,13 +18,13 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MeshPalette.of(context);
+    final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: MeshSpacing.xxl,
-          vertical: MeshSpacing.huge,
+          horizontal: SparkSpacing.xxl,
+          vertical: SparkSpacing.huge,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -39,9 +39,9 @@ class EmptyState extends StatelessWidget {
               ),
               child: Icon(icon, size: 28, color: palette.textTertiary),
             ),
-            const SizedBox(height: MeshSpacing.xl),
+            const SizedBox(height: SparkSpacing.xl),
             Text(title, style: text.titleMedium, textAlign: TextAlign.center),
-            const SizedBox(height: MeshSpacing.sm),
+            const SizedBox(height: SparkSpacing.sm),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
               child: Text(
@@ -51,7 +51,7 @@ class EmptyState extends StatelessWidget {
               ),
             ),
             if (action != null) ...[
-              const SizedBox(height: MeshSpacing.xl),
+              const SizedBox(height: SparkSpacing.xl),
               action!,
             ],
           ],
