@@ -2731,6 +2731,68 @@ struct ReceiveState {
     progress: Option<Progress>,
     on_file: Option<FileCallback>,
     paused: AtomicBool,
+    /// Everything a batch needs written goes through this fixed pool. Letting
+    /// each data connection start its own batch would put dozens of threads on
+    /// the same directory, which is slower than a handful of writers.
+    write_pool: WritePool,
+}
+
+/// Fixed-size pool that writes batch payloads off the async runtime.
+struct WritePool {
+    tx: std::sync::mpsc::Sender<WriteJob>,
+    /// Set when no worker thread could be started; jobs then run inline.
+    inline: bool,
+}
+
+struct WriteJob {
+    payload: Vec<u8>,
+    writes: Vec<BatchWrite>,
+    done: tokio::sync::oneshot::Sender<std::io::Result<()>>,
+}
+
+impl WritePool {
+    fn new(workers: usize) -> Self {
+        let (tx, rx) = std::sync::mpsc::channel::<WriteJob>();
+        let rx = Arc::new(Mutex::new(rx));
+        let mut started = 0;
+        for index in 0..workers {
+            let rx = Arc::clone(&rx);
+            let spawned = std::thread::Builder::new()
+                .name(format!("sparkdrop-write-{index}"))
+                .spawn(move || {
+                    loop {
+                        let job = {
+                            let receiver =
+                                rx.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                            receiver.recv()
+                        };
+                        let Ok(job) = job else { break };
+                        let result = finalize_batch(&job.payload, &job.writes);
+                        let _ = job.done.send(result);
+                    }
+                });
+            if spawned.is_err() {
+                break;
+            }
+            started += 1;
+        }
+        Self {
+            tx,
+            inline: started == 0,
+        }
+    }
+
+    /// Queue a batch. The caller awaits `done` for completion.
+    fn submit(&self, job: WriteJob) -> std::io::Result<()> {
+        if self.inline {
+            let result = finalize_batch(&job.payload, &job.writes);
+            let _ = job.done.send(result);
+            return Ok(());
+        }
+        self.tx
+            .send(job)
+            .map_err(|_| std::io::Error::other("write pool stopped"))
+    }
 }
 
 struct FileMeta {
@@ -2793,6 +2855,7 @@ impl ReceiveState {
             progress,
             on_file,
             paused: AtomicBool::new(false),
+            write_pool: WritePool::new(write_workers()),
         }
     }
 
@@ -3881,33 +3944,46 @@ async fn process_batch(
         });
         metas.push(meta);
     }
-
     if !writes.is_empty() {
-        let payload = frame.payload;
-        tokio::task::spawn_blocking(move || finalize_batch(&payload, &writes))
+        let (done, completion) = tokio::sync::oneshot::channel();
+        state
+            .write_pool
+            .submit(WriteJob {
+                payload: frame.payload,
+                writes,
+                done,
+            })
+            .map_err(|error| NetError::Protocol(format!("batch write failed: {error}")))?;
+        completion
             .await
-            .map_err(|error| NetError::Protocol(format!("batch write task failed: {error}")))?
+            .map_err(|_| NetError::Protocol("batch write task dropped".into()))?
             .map_err(|error| NetError::Protocol(format!("batch write failed: {error}")))?;
     }
-    for meta in metas {
+    let mut records = Vec::with_capacity(metas.len());
+    let mut completed = Vec::with_capacity(metas.len());
+    for meta in &metas {
         let digest = meta
             .digest
             .lock()
             .expect("digest lock")
             .ok_or_else(|| NetError::Protocol("batch file lost its digest".into()))?;
-        state
-            .journal
-            .record(&JournalRecord::FileComplete {
-                file_id: meta.file_id,
-                digest,
-            })
-            .map_err(manifest_error)?;
-        state
-            .journal_state
-            .lock()
-            .expect("journal state lock")
-            .completed
-            .insert(meta.file_id, digest);
+        records.push(JournalRecord::FileComplete {
+            file_id: meta.file_id,
+            digest,
+        });
+        completed.push((meta.file_id, digest));
+    }
+    state
+        .journal
+        .record_many(&records)
+        .map_err(manifest_error)?;
+    {
+        let mut journal_state = state.journal_state.lock().expect("journal state lock");
+        for (file_id, digest) in completed {
+            journal_state.completed.insert(file_id, digest);
+        }
+    }
+    for meta in metas {
         meta.finalized.store(true, Ordering::Relaxed);
         // Skipped files were already reported when the manifest was applied.
         if !meta.skip {
@@ -3930,58 +4006,42 @@ struct BatchWrite {
     end: usize,
 }
 
-/// Write and finalize a whole batch in one blocking task. Small files skip the
-/// per-file fsync so a directory of tiny files is not limited by flush latency.
+/// Write and finalize a whole batch. Small files skip the per-file fsync so a
+/// directory of tiny files is not limited by flush latency. The caller runs
+/// this on a worker of [`WritePool`], so the loop itself is sequential.
 fn finalize_batch(payload: &[u8], writes: &[BatchWrite]) -> std::io::Result<()> {
+    // A batch of 4 KiB files usually shares one parent. Creating it once per
+    // batch instead of once per file removes thousands of CreateDirectory
+    // calls from a small-file transfer.
+    let mut parents: HashSet<&Path> = HashSet::new();
+    let mut total = 0_u64;
+    for write in writes {
+        if let Some(parent) = write.meta.target.parent() {
+            if parents.insert(parent) {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        total += (write.end - write.start) as u64;
+    }
     if let Some(first) = writes.first() {
         if let Some(parent) = first.meta.target.parent() {
-            let total = writes
-                .iter()
-                .map(|write| (write.end - write.start) as u64)
-                .sum();
             ensure_space(parent, total)?;
         }
     }
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .min(8)
-        .min(writes.len());
-    if workers <= 1 {
-        for write in writes {
-            write_batch_file(payload, write)?;
-        }
-        return Ok(());
+    for write in writes {
+        write_batch_file(payload, write)?;
     }
+    Ok(())
+}
 
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let failure = std::sync::Mutex::new(None);
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(write) = writes.get(index) else {
-                        break;
-                    };
-                    if let Err(error) = write_batch_file(payload, write) {
-                        *failure.lock().expect("batch failure lock") = Some(error);
-                        break;
-                    }
-                }
-            });
-        }
-    });
-    match failure.into_inner().expect("batch failure lock") {
-        Some(error) => Err(error),
-        None => Ok(()),
-    }
+fn write_workers() -> usize {
+    std::thread::available_parallelism()
+        .map_or(4, std::num::NonZeroUsize::get)
+        .clamp(1, 8)
 }
 
 fn write_batch_file(payload: &[u8], write: &BatchWrite) -> std::io::Result<()> {
     let meta = &write.meta;
-    if let Some(parent) = meta.target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let result = (|| {
         let mut file = std::fs::OpenOptions::new()
             .create(true)

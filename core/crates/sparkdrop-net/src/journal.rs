@@ -199,22 +199,35 @@ impl Journal {
 
     /// Buffer one record. Flushes when 32 records or one second have passed.
     pub fn record(&self, record: &JournalRecord) -> Result<(), (ErrorCode, String)> {
+        self.record_many(std::slice::from_ref(record))
+    }
+
+    /// Buffer several records with a single lock acquisition. `process_batch`
+    /// uses this so a 1024-file batch does not take the journal mutex 1024
+    /// times.
+    pub fn record_many(&self, records: &[JournalRecord]) -> Result<(), (ErrorCode, String)> {
+        if records.is_empty() {
+            return Ok(());
+        }
         let mut inner = self.inner.lock().expect("journal lock");
         if let Some(reason) = &inner.failed {
             return Err((ErrorCode::IO_ERROR, reason.clone()));
         }
-        let payload = postcard::to_allocvec(record)
-            .map_err(|error| (ErrorCode::IO_ERROR, format!("journal encode: {error}")))?;
-        let len = u32::try_from(payload.len())
-            .map_err(|_| (ErrorCode::IO_ERROR, "journal record too large".to_owned()))?;
-        inner.buffer.extend_from_slice(&len.to_le_bytes());
-        inner.buffer.extend_from_slice(&payload);
-        inner
-            .buffer
-            .extend_from_slice(blake3::hash(&payload).as_bytes());
-        inner.pending += 1;
-        if inner.pending >= FLUSH_RECORDS || inner.last_flush.elapsed() >= FLUSH_INTERVAL {
-            flush_locked(&mut inner).map_err(|error| (ErrorCode::IO_ERROR, error.to_string()))?;
+        for record in records {
+            let payload = postcard::to_allocvec(record)
+                .map_err(|error| (ErrorCode::IO_ERROR, format!("journal encode: {error}")))?;
+            let len = u32::try_from(payload.len())
+                .map_err(|_| (ErrorCode::IO_ERROR, "journal record too large".to_owned()))?;
+            inner.buffer.extend_from_slice(&len.to_le_bytes());
+            inner.buffer.extend_from_slice(&payload);
+            inner
+                .buffer
+                .extend_from_slice(blake3::hash(&payload).as_bytes());
+            inner.pending += 1;
+            if inner.pending >= FLUSH_RECORDS || inner.last_flush.elapsed() >= FLUSH_INTERVAL {
+                flush_locked(&mut inner)
+                    .map_err(|error| (ErrorCode::IO_ERROR, error.to_string()))?;
+            }
         }
         Ok(())
     }
