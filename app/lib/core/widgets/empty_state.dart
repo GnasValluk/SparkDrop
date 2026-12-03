@@ -9,6 +9,7 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.body,
     this.action,
+    this.dense = false,
   });
 
   final IconData icon;
@@ -16,30 +17,38 @@ class EmptyState extends StatelessWidget {
   final String body;
   final Widget? action;
 
+  /// Tightens the vertical padding and mark size. Use inside a page section
+  /// where another section follows, instead of a full-page empty state.
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: EdgeInsets.symmetric(
           horizontal: SparkSpacing.xxl,
-          vertical: SparkSpacing.huge,
+          vertical: dense ? SparkSpacing.lg : SparkSpacing.huge,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 64,
-              height: 64,
+              width: dense ? 48 : 64,
+              height: dense ? 48 : 64,
               decoration: BoxDecoration(
                 color: palette.surfaceSunken,
                 shape: BoxShape.circle,
                 border: Border.all(color: palette.border),
               ),
-              child: Icon(icon, size: 28, color: palette.textTertiary),
+              child: Icon(
+                icon,
+                size: dense ? 22 : 28,
+                color: palette.textTertiary,
+              ),
             ),
-            const SizedBox(height: SparkSpacing.xl),
+            SizedBox(height: dense ? SparkSpacing.md : SparkSpacing.xl),
             Text(title, style: text.titleMedium, textAlign: TextAlign.center),
             const SizedBox(height: SparkSpacing.sm),
             ConstrainedBox(

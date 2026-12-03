@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
 
-/// Surface card with Fluent-like layered elevation and a subtle hover lift.
+/// Flat surface card with a 1 px border.
+///
+/// Elevation is reserved for interactive hover on light backgrounds; the dark
+/// theme relies on the border alone so surfaces never look muddy.
 class SparkCard extends StatefulWidget {
   const SparkCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(SparkSpacing.xxl),
     this.onTap,
-    this.gradient,
     this.color,
     this.borderColor,
     this.radius = SparkRadii.lg,
@@ -20,7 +22,6 @@ class SparkCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
-  final Gradient? gradient;
   final Color? color;
   final Color? borderColor;
   final double radius;
@@ -40,16 +41,6 @@ class _SparkCardState extends State<SparkCard> {
     final interactive = widget.onTap != null;
     final lifted = _hovered && widget.liftOnHover && interactive;
 
-    final decoration = BoxDecoration(
-      color: widget.gradient == null ? (widget.color ?? palette.surface) : null,
-      gradient: widget.gradient,
-      borderRadius: BorderRadius.circular(widget.radius),
-      border: Border.all(color: widget.borderColor ?? palette.border),
-      boxShadow: palette.isDark
-          ? null
-          : (lifted ? SparkShadows.e2 : SparkShadows.e1),
-    );
-
     return MouseRegion(
       cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) => setState(() => _hovered = true),
@@ -57,15 +48,24 @@ class _SparkCardState extends State<SparkCard> {
       child: AnimatedContainer(
         duration: SparkMotion.fast,
         curve: SparkMotion.standard,
-        transform: Matrix4.translationValues(0, lifted ? -2 : 0, 0),
-        decoration: decoration,
+        transform: Matrix4.translationValues(0, lifted ? -1 : 0, 0),
+        decoration: BoxDecoration(
+          color: widget.color ?? palette.surface,
+          borderRadius: BorderRadius.circular(widget.radius),
+          border: Border.all(
+            color: lifted
+                ? palette.borderStrong
+                : (widget.borderColor ?? palette.border),
+          ),
+          boxShadow: lifted && !palette.isDark ? SparkShadows.e1 : null,
+        ),
         clipBehavior: widget.clip ? Clip.antiAlias : Clip.none,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             onTap: widget.onTap,
             borderRadius: BorderRadius.circular(widget.radius),
-            splashColor: palette.accent.withValues(alpha: 0.06),
+            splashColor: palette.primary.withValues(alpha: 0.05),
             highlightColor: Colors.transparent,
             child: Padding(padding: widget.padding, child: widget.child),
           ),

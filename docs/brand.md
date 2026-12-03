@@ -20,17 +20,21 @@ Không có chữ trong mark. Mark phải đọc được ở 16 px (favicon/tray
 
 | Tệp | Mục đích |
 |---|---|
-| `app/assets/logo/logo_mark.svg` | Vector gốc của mark |
-| `app/assets/logo/logo_mark_256.png` | Mark RGBA cho UI (logo trong app) |
+| `app/assets/logo/logo_mark.svg` | **Nguồn hình học chính** cho UI |
+| `app/assets/logo/logo_mark_256.png` | Mark cho README và tài liệu |
 | `app/assets/logo/logo_mark_512.png` / `_1024.png` | Mark cho tài liệu, splash |
 | `app/assets/logo/logo_mark_black_512.png` / `_white_512.png` | Bản một màu |
 | `app/assets/logo/app_icon.png` | App icon nền cam, bo góc |
 | `app/assets/logo/app_icon_foreground.png` / `_monochrome.png` | Adaptive icon Android 13 |
-| `app/assets/logo/animation/logo_mark_loop.gif` | Animation loop cho UI |
 | `app/windows/runner/resources/app_icon.ico` | Icon Windows + tray |
 | `app/macos/Runner/Assets.xcassets/AppIcon.appiconset/` | Icon macOS |
 | `app/ios/Runner/Assets.xcassets/AppIcon.appiconset/` | Icon iOS |
 | `app/android/app/src/main/res/mipmap-*/` | Icon Android (kèm adaptive) |
+
+UI **không** scale PNG/GIF. `core/widgets/spark_logo.dart` vẽ lại hình học SVG
+bằng `CustomPainter`, nên mark sắc nét ở mọi kích thước và có thể animate mà
+không bị răng cưa. `logo_mark_loop.gif` chỉ còn là tư liệu lịch sử, không được
+bundle vào app.
 
 Bộ asset gốc (mọi kích thước, animation APNG/WebP/MP4, spritesheet) được lưu
 ngoài repo; khi cần cập nhật, thay trực tiếp các tệp trên và chạy lại
@@ -40,17 +44,16 @@ ngoài repo; khi cần cập nhật, thay trực tiếp các tệp trên và ch�
 
 | Vai trò | Hex | Ghi chú |
 |---|---|---|
-| Cam chính | `#FF6A1A` | Màu mark, CTA, trạng thái hoạt động |
-| Gradient sáng | `#FF8B3E` | Đầu gradient của icon |
-| Gradient tối | `#E9500A` | Cuối gradient của icon |
-| Cam đậm | `#C24707` | Chữ/nút trên nền sáng (WCAG AA) |
-| Cam nhạt | `#FFF3EB` | Nền nhấn, chip, hover |
-| Trắng | `#FFFFFF` | Mark trên nền cam |
-| Đen | `#111111` | Mark một màu trên nền sáng |
-| Nền tối | `#0B0C1C` | App dark |
+| Cam chính | `#FF6A1A` | Màu mark và nhấn thương hiệu ở theme sáng |
+| Cam đậm | `#C24707` | Chữ/link trên nền sáng (WCAG AA) |
+| Cam nhạt | `#FFF3EB` | Nền nhấn rất nhẹ ở theme sáng |
+| Trắng | `#F4F4F1` | Mark và hành động chính ở theme tối |
+| Đen | `#171716` | Chữ và hành động chính ở theme sáng |
+| Nền tối | `#0B0B0C` | App dark |
+| Nền sáng | `#F7F7F5` | App light |
 
-Không đổi thứ tự gradient, không thêm màu lạnh vào mark. Trên nền ảnh phức tạp,
-đặt mark trong khối nền trắng hoặc `#0B0C1C` bo góc.
+Không dùng gradient trong UI. Trên nền ảnh phức tạp, đặt mark trong khối nền
+trắng hoặc `#0B0B0C` bo góc.
 
 ## 4. Khoảng trống an toàn
 
@@ -65,9 +68,8 @@ Không đổi thứ tự gradient, không thêm màu lạnh vào mark. Trên n�
 
 | Nên | Không nên |
 |---|---|
-| Dùng SVG/PNG gốc, scale theo tỉ lệ | Kéo giãn, bóp méo |
-| Đặt trên nền tương phản cao | Đặt trên ảnh không có lớp phủ |
-| Dùng bản trắng/đen khi cần một màu | Đổi màu mark sang xanh/tím |
+| Dùng hình học SVG làm nguồn, vẽ vector trong UI | Scale PNG/GIF nhỏ làm mark mờ/răng cưa |
+| Dùng bản trắng ở theme tối, cam ở theme sáng | Đặt cam `#FF6A1A` làm nút chính trên nền tối |
 | Giữ nguyên hình học quả cầu và sao | Xoay, nghiêng, lật mark |
 | Dùng mark một mình khi đã nhận diện | Thêm chữ vào trong mark |
 | Wordmark chữ "SparkDrop" liền | Viết "Spark Drop" trong lockup chính |
@@ -80,9 +82,11 @@ Không đổi thứ tự gradient, không thêm màu lạnh vào mark. Trên n�
 - **Android:** adaptive icon (foreground/background/monochrome) trong
   `mipmap-anydpi-v26`; mark nằm trong safe zone 66/108 dp.
 - **iOS:** asset 1024 không alpha; iOS tự bo góc.
-- **Splash:** nền `#0B0C1C`, mark 128 px, fade + scale 0.96→1 trong 600 ms.
+- **Splash:** nền `#0B0B0C`, mark 128 px, fade + scale 0.96→1 trong 560 ms.
 - **Tài liệu:** mark trên nền trắng; dark mode dùng bản trắng.
 - **Favicon/web:** mark 32/16 px, bỏ chi tiết nhỏ nếu < 24 px.
+- **UI:** `SparkLogo` vẽ vector, màu lấy từ `SparkPalette.brand`; animation loop
+  2,6 s (pulse + ring) và tắt khi giảm chuyển động.
 
 ## 7. Giọng điệu
 

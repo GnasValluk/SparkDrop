@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.1] - 2026-12-03
+
 ### Added
 
 - Khung Cargo workspace: `sparkdrop-proto`, `-net`, `-engine`, `-store`, `-api`, `-cli`.
@@ -114,6 +116,14 @@
 
 ### Changed
 
+- Giao diện Flutter v2: bề mặt phẳng, viền 1 px, bỏ toàn bộ gradient; theme tối
+  dùng màu hành động chính là trắng thay vì cam. Trang chủ bỏ hero radar, lưới
+  thiết bị chuyển sang `Wrap` 1/2/3 cột; Send, Transfers, History, Devices,
+  Settings và Diagnostics dùng khung trang responsive chung, không còn tràn
+  ngang ở cửa sổ hẹp.
+- Logo trong app được vẽ lại bằng `CustomPainter` từ hình học SVG, giữ sắc nét
+  ở 16–48 px, có animation pulse/ring và tôn trọng giảm chuyển động. Theme tối
+  hiển thị mark màu trắng.
 - Ghi file nhỏ: batch đi qua pool 8 luồng cố định thay vì mỗi kết nối dữ liệu
   tự mở 8 luồng riêng (trước đây 8 batch đồng thời = 64 luồng trên cùng thư
   mục). Thư mục cha được tạo một lần cho mỗi batch; journal ghi cả batch trong

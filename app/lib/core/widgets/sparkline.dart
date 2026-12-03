@@ -9,7 +9,7 @@ class SpeedSparkline extends StatelessWidget {
   const SpeedSparkline({
     super.key,
     required this.samples,
-    this.height = 44,
+    this.height = 40,
     this.color,
   });
 
@@ -27,8 +27,7 @@ class SpeedSparkline extends StatelessWidget {
         child: CustomPaint(
           painter: _SparklinePainter(
             samples: samples,
-            color: color ?? palette.accent,
-            gridColor: palette.border.withValues(alpha: 0.6),
+            color: color ?? palette.primary,
           ),
         ),
       ),
@@ -37,15 +36,10 @@ class SpeedSparkline extends StatelessWidget {
 }
 
 class _SparklinePainter extends CustomPainter {
-  const _SparklinePainter({
-    required this.samples,
-    required this.color,
-    required this.gridColor,
-  });
+  const _SparklinePainter({required this.samples, required this.color});
 
   final List<double> samples;
   final Color color;
-  final Color gridColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -69,21 +63,13 @@ class _SparklinePainter extends CustomPainter {
       ..lineTo(0, size.height)
       ..close();
 
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: 0.24), color.withValues(alpha: 0)],
-        ).createShader(Offset.zero & size),
-    );
+    canvas.drawPath(fill, Paint()..color = color.withValues(alpha: 0.08));
 
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
+        ..strokeWidth = 1.6
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..color = color,
@@ -94,16 +80,14 @@ class _SparklinePainter extends CustomPainter {
     final y = size.height - 2 - (last / maxValue) * (size.height - 6);
     canvas.drawCircle(
       Offset(x, y),
-      4,
-      Paint()..color = color.withValues(alpha: 0.2),
+      3.5,
+      Paint()..color = color.withValues(alpha: 0.16),
     );
     canvas.drawCircle(Offset(x, y), 2, Paint()..color = color);
   }
 
   @override
   bool shouldRepaint(covariant _SparklinePainter oldDelegate) {
-    return oldDelegate.samples != samples ||
-        oldDelegate.color != color ||
-        oldDelegate.gridColor != gridColor;
+    return oldDelegate.samples != samples || oldDelegate.color != color;
   }
 }

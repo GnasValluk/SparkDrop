@@ -5,8 +5,9 @@ import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
-import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -23,243 +24,239 @@ class SettingsScreen extends ConsumerWidget {
     final status = node.snapshot.status;
     final trustedCount = node.snapshot.trustedPeers.length;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(SparkSpacing.xxxl),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return PageScroll(
+      maxWidth: 900,
+      header: PageHeader(
+        title: l10n.settingsTitle,
+        subtitle: l10n.settingsSubtitle,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SettingsSection(
+            title: l10n.general,
             children: [
-              PageHeader(
-                title: l10n.settingsTitle,
-                subtitle: l10n.settingsSubtitle,
+              _SettingRow(
+                title: l10n.deviceName,
+                trailing: _ValueText(status?.name ?? '—'),
+                onTap: () => _rename(context, ref, status?.name ?? ''),
               ),
-              const SizedBox(height: SparkSpacing.xxxl),
-              _SettingsSection(
-                title: l10n.general,
-                children: [
-                  _SettingRow(
-                    title: l10n.deviceName,
-                    trailing: _ValueText(status?.name ?? '—'),
-                    onTap: () => _rename(context, ref, status?.name ?? ''),
-                  ),
-                  _SettingRow(
-                    title: l10n.language,
-                    trailing: _PillSelector<String>(
-                      selected: locale.languageCode,
-                      options: const [('vi', 'Tiếng Việt'), ('en', 'English')],
-                      onChanged: (code) =>
-                          ref.read(localeProvider.notifier).set(Locale(code)),
-                    ),
-                  ),
-                ],
+              _SettingRow(
+                title: l10n.language,
+                trailing: _PillSelector<String>(
+                  selected: locale.languageCode,
+                  options: const [('vi', 'Tiếng Việt'), ('en', 'English')],
+                  onChanged: (code) =>
+                      ref.read(localeProvider.notifier).set(Locale(code)),
+                ),
               ),
-              const SizedBox(height: SparkSpacing.xxl),
-              _SettingsSection(
+            ],
+          ),
+          const SizedBox(height: SparkSpacing.xxl),
+          _SettingsSection(
+            title: l10n.appearance,
+            children: [
+              _SettingRow(
                 title: l10n.appearance,
-                children: [
-                  _SettingRow(
-                    title: l10n.appearance,
-                    trailing: _PillSelector<ThemeMode>(
-                      selected: themeMode,
-                      options: [
-                        (ThemeMode.system, l10n.themeSystem),
-                        (ThemeMode.light, l10n.themeLight),
-                        (ThemeMode.dark, l10n.themeDark),
-                      ],
-                      onChanged: (mode) =>
-                          ref.read(themeModeProvider.notifier).set(mode),
-                    ),
-                  ),
-                  _SettingRow(
-                    title: l10n.reduceMotion,
-                    subtitle: l10n.reduceMotionHint,
-                    trailing: Switch.adaptive(
-                      value: settings.reduceMotion,
-                      onChanged: (value) => ref
-                          .read(appSettingsProvider.notifier)
-                          .setReduceMotion(value),
-                    ),
-                  ),
-                ],
+                trailing: _PillSelector<ThemeMode>(
+                  selected: themeMode,
+                  options: [
+                    (ThemeMode.system, l10n.themeSystem),
+                    (ThemeMode.light, l10n.themeLight),
+                    (ThemeMode.dark, l10n.themeDark),
+                  ],
+                  onChanged: (mode) =>
+                      ref.read(themeModeProvider.notifier).set(mode),
+                ),
               ),
-              const SizedBox(height: SparkSpacing.xxl),
-              _SettingsSection(
-                title: l10n.desktopSection,
-                children: [
-                  _SettingRow(
-                    title: l10n.notifications,
-                    subtitle: l10n.notificationsHint,
-                    trailing: Switch.adaptive(
-                      value: settings.notifications,
-                      onChanged: (value) => ref
-                          .read(appSettingsProvider.notifier)
-                          .setNotifications(value),
-                    ),
-                  ),
-                  _SettingRow(
-                    title: l10n.minimizeToTray,
-                    subtitle: l10n.minimizeToTrayHint,
-                    trailing: Switch.adaptive(
-                      value: settings.minimizeToTray,
-                      onChanged: (value) => ref
-                          .read(appSettingsProvider.notifier)
-                          .setMinimizeToTray(value),
-                    ),
-                  ),
-                ],
+              _SettingRow(
+                title: l10n.reduceMotion,
+                subtitle: l10n.reduceMotionHint,
+                trailing: Switch.adaptive(
+                  value: settings.reduceMotion,
+                  onChanged: (value) => ref
+                      .read(appSettingsProvider.notifier)
+                      .setReduceMotion(value),
+                ),
               ),
-              const SizedBox(height: SparkSpacing.xxl),
-              _SettingsSection(
-                title: l10n.transferSettings,
-                children: [
-                  _SettingRow(
-                    title: l10n.downloadFolder,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _ValueText(
-                          status?.receiveDir ?? '~/Downloads/SparkDrop',
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: palette.textTertiary,
-                        ),
-                      ],
-                    ),
-                    onTap: () => _chooseFolder(context, ref),
-                  ),
-                  _SettingRow(
-                    title: l10n.autoAccept,
-                    subtitle: l10n.autoAcceptHint,
-                    trailing: Switch.adaptive(
-                      value: status?.autoAccept ?? false,
-                      onChanged: (value) =>
-                          ref.read(nodeProvider.notifier).setAutoAccept(value),
-                    ),
-                  ),
-                  _SettingRow(
-                    title: l10n.maxThreads,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 140,
-                          child: Slider(
-                            value:
-                                (status?.maxThreads == null ||
-                                    status!.maxThreads < 2)
-                                ? 6
-                                : status.maxThreads.clamp(2, 8).toDouble(),
-                            min: 2,
-                            max: 8,
-                            divisions: 6,
-                            onChanged: (value) => ref
-                                .read(nodeProvider.notifier)
-                                .setMaxThreads(value.round()),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 18,
-                          child: Text(
-                            '${status?.maxThreads == 0 ? 6 : status?.maxThreads ?? 6}',
-                            style: SparkType.mono(
-                              size: 12,
-                              color: palette.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _SettingRow(
-                    title: l10n.port,
-                    subtitle: l10n.portHint,
-                    trailing: _ValueText('${status?.port ?? '—'}'),
-                    onTap: () => _editPort(context, ref, status?.port ?? 0),
-                  ),
-                ],
+            ],
+          ),
+          const SizedBox(height: SparkSpacing.xxl),
+          _SettingsSection(
+            title: l10n.desktopSection,
+            children: [
+              _SettingRow(
+                title: l10n.notifications,
+                subtitle: l10n.notificationsHint,
+                trailing: Switch.adaptive(
+                  value: settings.notifications,
+                  onChanged: (value) => ref
+                      .read(appSettingsProvider.notifier)
+                      .setNotifications(value),
+                ),
               ),
-              const SizedBox(height: SparkSpacing.xxl),
-              _SettingsSection(
-                title: l10n.security,
-                children: [
-                  _SettingRow(
-                    title: l10n.trustedDevices,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.verified_user_rounded,
-                          size: 15,
-                          color: palette.success,
-                        ),
-                        const SizedBox(width: 6),
-                        _ValueText('$trustedCount'),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: palette.textTertiary,
-                        ),
-                      ],
+              _SettingRow(
+                title: l10n.minimizeToTray,
+                subtitle: l10n.minimizeToTrayHint,
+                trailing: Switch.adaptive(
+                  value: settings.minimizeToTray,
+                  onChanged: (value) => ref
+                      .read(appSettingsProvider.notifier)
+                      .setMinimizeToTray(value),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: SparkSpacing.xxl),
+          _SettingsSection(
+            title: l10n.transferSettings,
+            children: [
+              _SettingRow(
+                title: l10n.downloadFolder,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 230),
+                      child: _ValueText(
+                        status?.receiveDir ?? '~/Downloads/SparkDrop',
+                      ),
                     ),
-                    onTap: () => context.go('/devices'),
-                  ),
-                  _SettingRow(
-                    title: l10n.diagnostics,
-                    trailing: Icon(
+                    const SizedBox(width: 4),
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
                       color: palette.textTertiary,
                     ),
-                    onTap: () => context.push('/diagnostics'),
-                  ),
-                  _SettingRow(
-                    title: l10n.exportLogs,
-                    subtitle: l10n.logsHint,
-                    trailing: Icon(
-                      Icons.ios_share_rounded,
+                  ],
+                ),
+                onTap: () => _chooseFolder(context, ref),
+              ),
+              _SettingRow(
+                title: l10n.autoAccept,
+                subtitle: l10n.autoAcceptHint,
+                trailing: Switch.adaptive(
+                  value: status?.autoAccept ?? false,
+                  onChanged: (value) =>
+                      ref.read(nodeProvider.notifier).setAutoAccept(value),
+                ),
+              ),
+              _SettingRow(
+                title: l10n.maxThreads,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 140,
+                      child: Slider(
+                        value:
+                            (status?.maxThreads == null ||
+                                status!.maxThreads < 2)
+                            ? 6
+                            : status.maxThreads.clamp(2, 8).toDouble(),
+                        min: 2,
+                        max: 8,
+                        divisions: 6,
+                        onChanged: (value) => ref
+                            .read(nodeProvider.notifier)
+                            .setMaxThreads(value.round()),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 20,
+                      child: Text(
+                        '${status?.maxThreads == 0 ? 6 : status?.maxThreads ?? 6}',
+                        style: SparkType.mono(
+                          size: 12,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _SettingRow(
+                title: l10n.port,
+                subtitle: l10n.portHint,
+                trailing: _ValueText('${status?.port ?? '—'}'),
+                onTap: () => _editPort(context, ref, status?.port ?? 0),
+              ),
+            ],
+          ),
+          const SizedBox(height: SparkSpacing.xxl),
+          _SettingsSection(
+            title: l10n.security,
+            children: [
+              _SettingRow(
+                title: l10n.trustedDevices,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.verified_user_rounded,
+                      size: 15,
+                      color: palette.success,
+                    ),
+                    const SizedBox(width: 6),
+                    _ValueText('$trustedCount'),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
                       size: 18,
                       color: palette.textTertiary,
                     ),
-                    onTap: () => _exportLogs(context, ref),
-                  ),
-                ],
+                  ],
+                ),
+                onTap: () => context.go('/devices'),
               ),
-              const SizedBox(height: SparkSpacing.xxl),
-              _SettingsSection(
-                title: l10n.about,
-                children: [
-                  _SettingRow(
-                    title: 'SparkDrop',
-                    subtitle: l10n.tagline,
-                    trailing: _ValueText('0.1.0 · M6'),
-                  ),
-                  _SettingRow(
-                    title: l10n.version,
-                    trailing: _ValueText(
-                      'Flutter 3.41 · Rust bridge ${node.bridgeVersion ?? '—'}',
-                    ),
-                  ),
-                  _SettingRow(
-                    title: l10n.security,
-                    subtitle: 'TLS 1.3 · BLAKE3 · AES-256-GCM',
-                    trailing: Icon(
-                      Icons.shield_outlined,
-                      size: 18,
-                      color: palette.accentText,
-                    ),
-                  ),
-                ],
+              _SettingRow(
+                title: l10n.diagnostics,
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: palette.textTertiary,
+                ),
+                onTap: () => context.push('/diagnostics'),
               ),
-              const SizedBox(height: SparkSpacing.huge),
+              _SettingRow(
+                title: l10n.exportLogs,
+                subtitle: l10n.logsHint,
+                trailing: Icon(
+                  Icons.ios_share_rounded,
+                  size: 18,
+                  color: palette.textTertiary,
+                ),
+                onTap: () => _exportLogs(context, ref),
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: SparkSpacing.xxl),
+          _SettingsSection(
+            title: l10n.about,
+            children: [
+              _SettingRow(
+                title: 'SparkDrop',
+                subtitle: l10n.tagline,
+                trailing: _ValueText('0.1.0 · M6'),
+              ),
+              _SettingRow(
+                title: l10n.version,
+                trailing: _ValueText(
+                  'Flutter 3.41 · Rust ${node.bridgeVersion ?? '—'}',
+                ),
+              ),
+              _SettingRow(
+                title: l10n.security,
+                subtitle: 'TLS 1.3 · BLAKE3 · AES-256-GCM',
+                trailing: Icon(
+                  Icons.shield_outlined,
+                  size: 18,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -393,34 +390,51 @@ class _SettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title, style: text.bodyMedium),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    style: text.labelSmall?.copyWith(
-                      color: palette.textTertiary,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title, style: text.bodyMedium),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: text.labelSmall?.copyWith(color: palette.textTertiary),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: SparkSpacing.md),
-            trailing!,
-          ],
         ],
-      ),
+      ],
+    );
+
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 500;
+        final Widget body;
+        if (compact && trailing != null) {
+          body = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              copy,
+              const SizedBox(height: SparkSpacing.sm),
+              Align(alignment: Alignment.centerLeft, child: trailing),
+            ],
+          );
+        } else {
+          body = Row(
+            children: [
+              Expanded(child: copy),
+              if (trailing != null) ...[
+                const SizedBox(width: SparkSpacing.md),
+                trailing!,
+              ],
+            ],
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: body,
+        );
+      },
     );
 
     if (onTap == null) return content;
@@ -442,6 +456,9 @@ class _ValueText extends StatelessWidget {
     final palette = SparkPalette.of(context);
     return Text(
       text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.right,
       style: SparkType.mono(size: 12, color: palette.textSecondary),
     );
   }
@@ -469,8 +486,9 @@ class _PillSelector<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(SparkRadii.sm),
         border: Border.all(color: palette.border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
+        spacing: 2,
+        runSpacing: 2,
         children: [
           for (final (value, label) in options)
             GestureDetector(
@@ -537,8 +555,8 @@ class _PortDialogState extends State<_PortDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.l10n.port),
-      content: SizedBox(
-        width: 380,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
         child: TextField(
           controller: _controller,
           autofocus: true,
@@ -586,8 +604,8 @@ class _RenameDialogState extends State<_RenameDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.l10n.deviceName),
-      content: SizedBox(
-        width: 380,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
         child: TextField(
           controller: _controller,
           autofocus: true,

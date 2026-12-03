@@ -4,7 +4,7 @@ import '../../../core/bridge/models.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/spark_card.dart';
 
-class DeviceCard extends StatefulWidget {
+class DeviceCard extends StatelessWidget {
   const DeviceCard({
     super.key,
     required this.device,
@@ -21,116 +21,70 @@ class DeviceCard extends StatefulWidget {
   final String sendLabel;
 
   @override
-  State<DeviceCard> createState() => _DeviceCardState();
-}
-
-class _DeviceCardState extends State<DeviceCard> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final device = widget.device;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: SparkCard(
-        onTap: widget.onSend,
-        padding: const EdgeInsets.all(SparkSpacing.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return SparkCard(
+      onTap: onSend,
+      padding: const EdgeInsets.all(SparkSpacing.lg),
+      child: Row(
+        children: [
+          _DeviceAvatar(device: device),
+          const SizedBox(width: SparkSpacing.md),
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _DeviceAvatar(device: device),
-                const Spacer(),
-                _SignalBars(strength: device.online ? 4 : 1),
-              ],
-            ),
-            const Spacer(),
-            Text(
-              device.name,
-              style: text.titleMedium,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 3),
-            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _platformLabel(device.platform),
+                  device.name,
+                  style: text.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${_platformLabel(device.platform)} · ${device.ip}',
                   style: text.bodySmall?.copyWith(color: palette.textTertiary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(width: 6),
-                Container(
-                  width: 3,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: palette.textTertiary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    device.ip,
-                    style: SparkType.mono(
-                      size: 11,
-                      color: palette.textTertiary,
+                const SizedBox(height: SparkSpacing.sm),
+                Row(
+                  children: [
+                    _Badge(
+                      icon: device.trusted
+                          ? Icons.verified_user_rounded
+                          : Icons.fiber_new_rounded,
+                      label: device.trusted ? trustedLabel : newLabel,
+                      color: device.trusted
+                          ? palette.success
+                          : palette.accentText,
                     ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    if (!device.online) ...[
+                      const SizedBox(width: SparkSpacing.sm),
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: palette.textTertiary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: SparkSpacing.md),
-            Row(
-              children: [
-                if (device.trusted)
-                  _Badge(
-                    icon: Icons.verified_user_rounded,
-                    label: widget.trustedLabel,
-                    color: palette.success,
-                  )
-                else
-                  _Badge(
-                    icon: Icons.fiber_new_rounded,
-                    label: widget.newLabel,
-                    color: palette.accentText,
-                  ),
-                const Spacer(),
-                AnimatedOpacity(
-                  opacity: _hovered ? 1 : 0,
-                  duration: SparkMotion.fast,
-                  child: AnimatedSlide(
-                    offset: _hovered ? Offset.zero : const Offset(-0.1, 0),
-                    duration: SparkMotion.fast,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.sendLabel,
-                          style: text.labelMedium?.copyWith(
-                            color: palette.accentText,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 15,
-                          color: palette.accentText,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: SparkSpacing.sm),
+          IconButton(
+            tooltip: sendLabel,
+            onPressed: onSend,
+            icon: const Icon(Icons.arrow_outward_rounded, size: 19),
+          ),
+        ],
       ),
     );
   }
@@ -144,89 +98,34 @@ class _DeviceAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
-    final gradient = switch (device.platform) {
-      'windows' => const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [SparkColors.orange600, SparkColors.orange800],
-      ),
-      'android' => const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [SparkColors.orange400, SparkColors.orange600],
-      ),
-      'macos' => const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFFFB020), SparkColors.orange500],
-      ),
-      _ => const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [SparkColors.orange700, SparkColors.orange900],
-      ),
-    };
-
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Container(
-          width: 48,
-          height: 48,
+          width: 42,
+          height: 42,
           decoration: BoxDecoration(
-            gradient: gradient,
+            color: palette.surfaceSunken,
             borderRadius: BorderRadius.circular(SparkRadii.md),
-            boxShadow: [
-              BoxShadow(
-                color: gradient.colors.last.withValues(alpha: 0.28),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            border: Border.all(color: palette.border),
           ),
-          child: Icon(device.icon, color: Colors.white, size: 24),
+          child: Icon(device.icon, color: palette.textSecondary, size: 21),
         ),
         if (device.online)
           Positioned(
             right: -2,
             bottom: -2,
             child: Container(
-              width: 13,
-              height: 13,
+              width: 11,
+              height: 11,
               decoration: BoxDecoration(
                 color: palette.success,
                 shape: BoxShape.circle,
-                border: Border.all(color: palette.surface, width: 2.5),
+                border: Border.all(color: palette.surface, width: 2),
               ),
             ),
           ),
       ],
-    );
-  }
-}
-
-class _SignalBars extends StatelessWidget {
-  const _SignalBars({required this.strength});
-
-  final int strength;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = SparkPalette.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: List.generate(4, (index) {
-        final active = index < strength;
-        return Container(
-          margin: const EdgeInsets.only(left: 2),
-          width: 3,
-          height: 5 + index * 3,
-          decoration: BoxDecoration(
-            color: active ? palette.accent : palette.borderStrong,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        );
-      }),
     );
   }
 }
@@ -244,19 +143,19 @@ class _Badge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(SparkRadii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: 11, color: color),
           const SizedBox(width: 4),
           Text(
             label,
             style: text.labelSmall?.copyWith(
               color: color,
-              fontVariations: const [FontVariation('wght', 600)],
+              fontVariations: const [FontVariation('wght', 500)],
             ),
           ),
         ],

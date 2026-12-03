@@ -63,62 +63,64 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
           Expanded(child: Text(l10n.incomingTitle)),
         ],
       ),
-      content: SizedBox(
-        width: 430,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.offer.name,
-              style: text.titleMedium,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: SparkSpacing.xs),
-            Text(
-              l10n.incomingItems(
-                widget.offer.items,
-                formatBytes(widget.offer.bytes),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.offer.name,
+                style: text.titleMedium,
+                overflow: TextOverflow.ellipsis,
               ),
-              style: text.bodySmall?.copyWith(color: palette.textSecondary),
-            ),
-            if (widget.offer.scanning) ...[
-              const SizedBox(height: SparkSpacing.sm),
-              Row(
-                children: [
-                  const SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: SparkSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      l10n.scanningFiles,
-                      style: text.labelSmall?.copyWith(
-                        color: palette.textTertiary,
+              const SizedBox(height: SparkSpacing.xs),
+              Text(
+                l10n.incomingItems(
+                  widget.offer.items,
+                  formatBytes(widget.offer.bytes),
+                ),
+                style: text.bodySmall?.copyWith(color: palette.textSecondary),
+              ),
+              if (widget.offer.scanning) ...[
+                const SizedBox(height: SparkSpacing.sm),
+                Row(
+                  children: [
+                    const SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: SparkSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        l10n.scanningFiles,
+                        style: text.labelSmall?.copyWith(
+                          color: palette.textTertiary,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ],
+              const SizedBox(height: SparkSpacing.lg),
+              SparkCard(
+                padding: const EdgeInsets.all(SparkSpacing.md),
+                liftOnHover: false,
+                child: Column(
+                  children: [
+                    _InfoRow(
+                      label: l10n.savedTo,
+                      value: status?.receiveDir ?? '—',
+                    ),
+                    const SizedBox(height: SparkSpacing.sm),
+                    _InfoRow(label: l10n.conflictPolicy, value: conflict),
+                  ],
+                ),
               ),
             ],
-            const SizedBox(height: SparkSpacing.lg),
-            SparkCard(
-              padding: const EdgeInsets.all(SparkSpacing.md),
-              liftOnHover: false,
-              child: Column(
-                children: [
-                  _InfoRow(
-                    label: l10n.savedTo,
-                    value: status?.receiveDir ?? '—',
-                  ),
-                  const SizedBox(height: SparkSpacing.sm),
-                  _InfoRow(label: l10n.conflictPolicy, value: conflict),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
       actions: [

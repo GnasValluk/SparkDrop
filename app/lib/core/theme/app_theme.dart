@@ -12,22 +12,18 @@ abstract final class SparkTheme {
     final isDark = brightness == Brightness.dark;
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: palette.brand,
-      onPrimary: isDark ? SparkColors.orange950 : Colors.white,
-      primaryContainer: isDark ? palette.brandSoft : SparkColors.orange100,
-      onPrimaryContainer: isDark
-          ? SparkColors.orange100
-          : SparkColors.orange900,
-      secondary: isDark ? SparkColors.orange300 : SparkColors.orange600,
-      onSecondary: isDark ? SparkColors.orange950 : Colors.white,
-      secondaryContainer: isDark ? palette.brandSoft : SparkColors.orange100,
-      onSecondaryContainer: isDark
-          ? SparkColors.orange100
-          : SparkColors.orange900,
+      primary: palette.primary,
+      onPrimary: palette.onPrimary,
+      primaryContainer: palette.brandSoft,
+      onPrimaryContainer: palette.textPrimary,
+      secondary: palette.accent,
+      onSecondary: isDark ? palette.onPrimary : Colors.white,
+      secondaryContainer: palette.accentSoft,
+      onSecondaryContainer: palette.textPrimary,
       tertiary: palette.accentText,
-      onTertiary: isDark ? SparkColors.orange950 : Colors.white,
+      onTertiary: isDark ? palette.onPrimary : Colors.white,
       error: palette.danger,
-      onError: isDark ? SparkColors.orange950 : Colors.white,
+      onError: isDark ? SparkColors.canvasDark : Colors.white,
       surface: palette.surface,
       onSurface: palette.textPrimary,
       surfaceContainerLowest: palette.canvas,
@@ -37,12 +33,12 @@ abstract final class SparkTheme {
       surfaceContainerHighest: palette.surfaceSunken,
       onSurfaceVariant: palette.textSecondary,
       outline: palette.border,
-      outlineVariant: palette.border,
+      outlineVariant: palette.borderStrong,
       shadow: palette.shadow,
       scrim: Colors.black,
-      inverseSurface: isDark ? SparkColors.canvasLight : SparkColors.inkLight,
+      inverseSurface: isDark ? SparkColors.inkDark : SparkColors.inkLight,
       onInverseSurface: isDark ? SparkColors.inkLight : Colors.white,
-      inversePrimary: isDark ? SparkColors.orange700 : SparkColors.orange300,
+      inversePrimary: isDark ? SparkColors.inkLight : SparkColors.inkDark,
     );
 
     final textTheme = SparkType.textTheme(
@@ -61,7 +57,11 @@ abstract final class SparkTheme {
       textTheme: textTheme,
       extensions: [palette],
       visualDensity: VisualDensity.standard,
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory,
+      hoverColor: palette.primary.withValues(alpha: 0.04),
+      focusColor: palette.focus.withValues(alpha: 0.12),
+      highlightColor: palette.primary.withValues(alpha: 0.04),
+      splashColor: palette.primary.withValues(alpha: 0.06),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.windows: _SparkPageTransitionsBuilder(),
@@ -73,6 +73,10 @@ abstract final class SparkTheme {
       ),
     );
 
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(SparkRadii.md),
+    );
+
     return base.copyWith(
       dividerColor: palette.border,
       dividerTheme: DividerThemeData(
@@ -80,15 +84,16 @@ abstract final class SparkTheme {
         thickness: 1,
         space: 1,
       ),
-      iconTheme: IconThemeData(color: palette.textSecondary, size: 22),
+      iconTheme: IconThemeData(color: palette.textSecondary, size: 20),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: textTheme.titleLarge,
-        iconTheme: IconThemeData(color: palette.textSecondary, size: 22),
+        toolbarHeight: 56,
+        titleTextStyle: textTheme.titleMedium,
+        iconTheme: IconThemeData(color: palette.textSecondary, size: 20),
       ),
       cardTheme: CardThemeData(
         color: palette.surface,
@@ -102,55 +107,52 @@ abstract final class SparkTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            EdgeInsets.symmetric(horizontal: 18, vertical: 11),
           ),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
-              return palette.border;
+              return palette.surfaceSunken;
             }
-            return palette.brand;
+            return palette.primary;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
               return palette.textTertiary;
             }
-            return isDark ? SparkColors.orange950 : Colors.white;
+            return palette.onPrimary;
           }),
           overlayColor: WidgetStatePropertyAll(
-            Colors.black.withValues(alpha: 0.08),
+            palette.onPrimary.withValues(alpha: 0.08),
           ),
-          textStyle: WidgetStatePropertyAll(
-            textTheme.labelLarge?.copyWith(
-              color: isDark ? SparkColors.orange950 : Colors.white,
-            ),
-          ),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(SparkRadii.md),
-            ),
-          ),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
+          shape: WidgetStatePropertyAll(buttonShape),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            EdgeInsets.symmetric(horizontal: 18, vertical: 11),
           ),
           foregroundColor: WidgetStatePropertyAll(palette.textPrimary),
-          side: WidgetStatePropertyAll(BorderSide(color: palette.borderStrong)),
+          side: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return BorderSide(color: palette.border);
+            }
+            return BorderSide(color: palette.borderStrong);
+          }),
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(SparkRadii.md),
-            ),
-          ),
+          shape: WidgetStatePropertyAll(buttonShape),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          ),
           foregroundColor: WidgetStatePropertyAll(palette.accentText),
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
           shape: WidgetStatePropertyAll(
@@ -179,7 +181,7 @@ abstract final class SparkTheme {
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
-          vertical: 14,
+          vertical: 13,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SparkRadii.sm),
@@ -191,7 +193,7 @@ abstract final class SparkTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SparkRadii.sm),
-          borderSide: BorderSide(color: palette.accentText, width: 2),
+          borderSide: BorderSide(color: palette.focus, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SparkRadii.sm),
@@ -221,8 +223,8 @@ abstract final class SparkTheme {
         dragHandleColor: palette.borderStrong,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 72,
-        backgroundColor: palette.surface.withValues(alpha: 0.92),
+        height: 64,
+        backgroundColor: palette.surface,
         surfaceTintColor: Colors.transparent,
         indicatorColor: palette.brandSoft,
         elevation: 0,
@@ -230,14 +232,14 @@ abstract final class SparkTheme {
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            size: 24,
-            color: selected ? palette.brand : palette.textTertiary,
+            size: 22,
+            color: selected ? palette.primary : palette.textTertiary,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return textTheme.labelMedium?.copyWith(
-            color: selected ? palette.brand : palette.textTertiary,
+          return textTheme.labelSmall?.copyWith(
+            color: selected ? palette.textPrimary : palette.textTertiary,
             fontVariations: [FontVariation('wght', selected ? 600 : 500)],
           );
         }),
@@ -245,13 +247,13 @@ abstract final class SparkTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: Colors.transparent,
         indicatorColor: palette.brandSoft,
-        selectedIconTheme: IconThemeData(color: palette.brand, size: 24),
+        selectedIconTheme: IconThemeData(color: palette.primary, size: 21),
         unselectedIconTheme: IconThemeData(
           color: palette.textTertiary,
-          size: 24,
+          size: 21,
         ),
         selectedLabelTextStyle: textTheme.labelLarge?.copyWith(
-          color: palette.brand,
+          color: palette.textPrimary,
         ),
         unselectedLabelTextStyle: textTheme.labelLarge?.copyWith(
           color: palette.textTertiary,
@@ -264,34 +266,35 @@ abstract final class SparkTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return SparkColors.orange950;
+            return palette.onPrimary;
           }
           return palette.textTertiary;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return palette.accent;
+          if (states.contains(WidgetState.selected)) return palette.primary;
           return palette.surfaceSunken;
         }),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return palette.accent;
+          if (states.contains(WidgetState.selected)) return palette.primary;
           return palette.borderStrong;
         }),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: palette.accent,
+        activeTrackColor: palette.primary,
         inactiveTrackColor: palette.border,
-        thumbColor: palette.accent,
-        overlayColor: palette.accent.withValues(alpha: 0.12),
+        thumbColor: palette.primary,
+        overlayColor: palette.primary.withValues(alpha: 0.12),
+        trackHeight: 4,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: palette.surfaceSunken,
-        selectedColor: palette.brandSoft,
+        selectedColor: palette.surfaceRaised,
         side: BorderSide(color: palette.border),
         labelStyle: textTheme.labelMedium?.copyWith(
           color: palette.textSecondary,
         ),
         secondaryLabelStyle: textTheme.labelMedium?.copyWith(
-          color: palette.brand,
+          color: palette.textPrimary,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(SparkRadii.pill),
@@ -301,13 +304,13 @@ abstract final class SparkTheme {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: isDark ? palette.surfaceRaised : SparkColors.inkLight,
-          borderRadius: BorderRadius.circular(SparkRadii.xs),
+          borderRadius: BorderRadius.circular(SparkRadii.sm),
           border: Border.all(color: palette.border),
         ),
         textStyle: textTheme.bodySmall?.copyWith(
           color: isDark ? palette.textPrimary : Colors.white,
         ),
-        waitDuration: const Duration(milliseconds: 500),
+        waitDuration: const Duration(milliseconds: 400),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: isDark ? palette.surfaceRaised : SparkColors.inkLight,
@@ -321,13 +324,13 @@ abstract final class SparkTheme {
         elevation: 0,
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: palette.accent,
+        color: palette.primary,
         linearTrackColor: palette.border,
         circularTrackColor: palette.border,
       ),
       scrollbarTheme: ScrollbarThemeData(
         thumbColor: WidgetStatePropertyAll(
-          palette.borderStrong.withValues(alpha: 0.8),
+          palette.borderStrong.withValues(alpha: 0.9),
         ),
         radius: const Radius.circular(SparkRadii.pill),
         thickness: const WidgetStatePropertyAll(6),
@@ -347,8 +350,11 @@ abstract final class SparkTheme {
           side: BorderSide(color: palette.border),
         ),
       ),
-      splashColor: palette.accent.withValues(alpha: 0.08),
-      highlightColor: palette.accent.withValues(alpha: 0.05),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: palette.primary,
+        selectionColor: palette.primary.withValues(alpha: 0.18),
+        selectionHandleColor: palette.primary,
+      ),
     );
   }
 }
@@ -373,7 +379,7 @@ class _SparkPageTransitionsBuilder extends PageTransitionsBuilder {
       opacity: curved,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.015),
+          begin: const Offset(0, 0.012),
           end: Offset.zero,
         ).animate(curved),
         child: child,

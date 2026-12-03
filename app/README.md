@@ -32,7 +32,7 @@ lib/
 │  ├─ state/                Riverpod theme, locale and node state
 │  ├─ theme/                tokens, palette extension, light/dark ThemeData
 │  ├─ utils/                byte/speed/ETA formatting
-│  └─ widgets/              logo, radar, cards, progress ring, drop zone…
+│  └─ widgets/              logo, cards, progress ring, drop zone…
 ├─ features/                home, send, transfers, history, devices,
 │                           settings, diagnostics, shell
 ├─ src/rust/                flutter_rust_bridge generated bindings

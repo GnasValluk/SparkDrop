@@ -9,10 +9,8 @@ import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
-import 'package:sparkdrop/core/widgets/aurora_background.dart';
-import 'package:sparkdrop/core/widgets/gradient_button.dart';
-import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
+import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
@@ -46,107 +44,110 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
-    final text = Theme.of(context).textTheme;
     final snapshot = ref.watch(nodeProvider).snapshot;
     final device = _peer(snapshot.peers);
     final stats = _measure(_paths);
 
     return Scaffold(
       backgroundColor: palette.canvas,
-      body: AuroraBackground(
-        child: SafeArea(
-          child: Column(
-            children: [
-              _TopBar(l10n: l10n),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    SparkSpacing.xxl,
-                    SparkSpacing.sm,
-                    SparkSpacing.xxl,
-                    SparkSpacing.huge,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1180),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          PageHeader(
-                            title: l10n.sendTitle(
-                              device?.name ?? l10n.destination,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _TopBar(l10n: l10n),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final gutter = SparkSpacing.gutter(constraints.maxWidth);
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      gutter,
+                      gutter,
+                      gutter,
+                      SparkSpacing.huge,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: SparkSpacing.maxContent,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            PageHeader(
+                              title: l10n.sendTitle(
+                                device?.name ?? l10n.destination,
+                              ),
+                              subtitle: l10n.sendSubtitle,
+                              trailing: StatusPill(
+                                label: l10n.encryptedNote,
+                                icon: Icons.lock_outline_rounded,
+                                color: palette.success,
+                              ),
                             ),
-                            subtitle: l10n.sendSubtitle,
-                            trailing: StatusPill(
-                              label: l10n.encryptedNote,
-                              icon: Icons.lock_outline_rounded,
-                              color: palette.success,
-                            ),
-                          ),
-                          const SizedBox(height: SparkSpacing.xxxl),
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final wide = constraints.maxWidth >= 900;
-                              final items = _ItemsCard(
-                                l10n: l10n,
-                                paths: _paths,
-                                onAdd: _addFiles,
-                                onAddFolder: _addFolder,
-                                onRemove: (path) =>
-                                    setState(() => _paths.remove(path)),
-                              );
-                              final summary = _SummaryCard(
-                                l10n: l10n,
-                                device: device,
-                                paths: _paths,
-                                stats: stats,
-                                compress: _compress,
-                                verify: _verify,
-                                keepMetadata: _keepMetadata,
-                                busy: _busy,
-                                onCompress: (value) =>
-                                    setState(() => _compress = value),
-                                onVerify: (value) =>
-                                    setState(() => _verify = value),
-                                onKeepMetadata: (value) =>
-                                    setState(() => _keepMetadata = value),
-                                onPickDevice: _pickDevice,
-                                onStart: () => _start(device),
-                              );
-                              if (!wide) {
-                                return Column(
+                            const SizedBox(height: SparkSpacing.xxl),
+                            LayoutBuilder(
+                              builder: (context, inner) {
+                                final wide = inner.maxWidth >= 900;
+                                final items = _ItemsCard(
+                                  l10n: l10n,
+                                  paths: _paths,
+                                  onAdd: _addFiles,
+                                  onAddFolder: _addFolder,
+                                  onRemove: (path) =>
+                                      setState(() => _paths.remove(path)),
+                                );
+                                final summary = _SummaryCard(
+                                  l10n: l10n,
+                                  device: device,
+                                  paths: _paths,
+                                  stats: stats,
+                                  compress: _compress,
+                                  verify: _verify,
+                                  keepMetadata: _keepMetadata,
+                                  busy: _busy,
+                                  onCompress: (value) =>
+                                      setState(() => _compress = value),
+                                  onVerify: (value) =>
+                                      setState(() => _verify = value),
+                                  onKeepMetadata: (value) =>
+                                      setState(() => _keepMetadata = value),
+                                  onPickDevice: _pickDevice,
+                                  onStart: () => _start(device),
+                                );
+                                if (!wide) {
+                                  return Column(
+                                    children: [
+                                      items,
+                                      const SizedBox(height: SparkSpacing.lg),
+                                      summary,
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    items,
-                                    const SizedBox(height: SparkSpacing.lg),
-                                    summary,
+                                    Expanded(flex: 7, child: items),
+                                    const SizedBox(width: SparkSpacing.xxl),
+                                    SizedBox(width: 390, child: summary),
                                   ],
                                 );
-                              }
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(flex: 7, child: items),
-                                  const SizedBox(width: SparkSpacing.xxl),
-                                  SizedBox(width: 390, child: summary),
-                                ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: SparkSpacing.xxl),
-                          Text(
-                            l10n.encryptedNote,
-                            style: text.bodySmall?.copyWith(
-                              color: palette.textTertiary,
+                              },
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: SparkSpacing.xxl),
+                            Text(
+                              l10n.encryptedNote,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: palette.textTertiary),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -171,6 +172,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   }
 
   Future<void> _pickDevice() async {
+    final l10n = AppLocalizations.of(context);
     final peers = ref
         .read(nodeProvider)
         .snapshot
@@ -180,22 +182,24 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final id = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context).destination),
-        content: SizedBox(
-          width: 360,
+        title: Text(l10n.destination),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
           child: peers.isEmpty
-              ? Text(AppLocalizations.of(context).noDevicesBody)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final peer in peers)
-                      ListTile(
-                        leading: Icon(peer.icon),
-                        title: Text(peer.name),
-                        subtitle: Text(peer.ip),
-                        onTap: () => Navigator.of(context).pop(peer.id),
-                      ),
-                  ],
+              ? Text(l10n.noDevicesBody)
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final peer in peers)
+                        ListTile(
+                          leading: Icon(peer.icon),
+                          title: Text(peer.name),
+                          subtitle: Text(peer.ip),
+                          onTap: () => Navigator.of(context).pop(peer.id),
+                        ),
+                    ],
+                  ),
                 ),
         ),
       ),
@@ -296,8 +300,9 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
+    final showPill = MediaQuery.sizeOf(context).width >= 560;
     return Container(
-      height: 68,
+      height: 56,
       padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.lg),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.border)),
@@ -310,19 +315,20 @@ class _TopBar extends StatelessWidget {
             icon: const Icon(Icons.arrow_back_rounded),
           ),
           const SizedBox(width: SparkSpacing.xs),
-          Text('SparkDrop', style: text.bodySmall),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text('/', style: text.bodySmall),
+          Expanded(
+            child: Text(
+              'SparkDrop / ${l10n.send}',
+              style: text.labelLarge,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-          Text(l10n.send, style: text.labelLarge),
-          const Spacer(),
-          StatusPill(
-            label: l10n.encryptedNote,
-            icon: Icons.lock_outline_rounded,
-            color: palette.success,
-            dense: true,
-          ),
+          if (showPill)
+            StatusPill(
+              label: l10n.encryptedNote,
+              icon: Icons.lock_outline_rounded,
+              color: palette.success,
+              dense: true,
+            ),
         ],
       ),
     );
@@ -348,26 +354,53 @@ class _ItemsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
+
+    final actions = Wrap(
+      spacing: SparkSpacing.sm,
+      runSpacing: SparkSpacing.sm,
+      alignment: WrapAlignment.end,
+      children: [
+        TextButton.icon(
+          onPressed: onAddFolder,
+          icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+          label: Text(l10n.chooseFolder),
+        ),
+        TextButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: Text(l10n.addMore),
+        ),
+      ],
+    );
+
     return SparkCard(
       padding: const EdgeInsets.all(SparkSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(l10n.itemsCount(paths.length), style: text.titleMedium),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: onAddFolder,
-                icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-                label: Text(l10n.chooseFolder),
-              ),
-              TextButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: Text(l10n.addMore),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 520) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.itemsCount(paths.length),
+                      style: text.titleMedium,
+                    ),
+                    const SizedBox(height: SparkSpacing.xs),
+                    actions,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Text(l10n.itemsCount(paths.length), style: text.titleMedium),
+                  const Spacer(),
+                  actions,
+                ],
+              );
+            },
           ),
           const SizedBox(height: SparkSpacing.sm),
           if (paths.isEmpty)
@@ -426,7 +459,6 @@ class _ItemRowState extends State<_ItemRow> {
     final icon = folder
         ? Icons.folder_rounded
         : Icons.insert_drive_file_rounded;
-    final color = folder ? SparkColors.orange300 : SparkColors.orange500;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -447,10 +479,11 @@ class _ItemRowState extends State<_ItemRow> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
+                color: palette.surfaceSunken,
                 borderRadius: BorderRadius.circular(SparkRadii.sm),
+                border: Border.all(color: palette.border),
               ),
-              child: Icon(icon, color: color, size: 20),
+              child: Icon(icon, color: palette.textSecondary, size: 20),
             ),
             const SizedBox(width: SparkSpacing.md),
             Expanded(
@@ -479,16 +512,12 @@ class _ItemRowState extends State<_ItemRow> {
               size == null ? '—' : formatBytes(size),
               style: SparkType.mono(size: 12, color: palette.textSecondary),
             ),
-            const SizedBox(width: SparkSpacing.sm),
-            AnimatedOpacity(
-              opacity: _hovered ? 1 : 0,
-              duration: SparkMotion.fast,
-              child: IconButton(
-                tooltip: widget.cancelLabel,
-                onPressed: widget.onRemove,
-                icon: const Icon(Icons.close_rounded, size: 18),
-                visualDensity: VisualDensity.compact,
-              ),
+            const SizedBox(width: SparkSpacing.xs),
+            IconButton(
+              tooltip: widget.cancelLabel,
+              onPressed: widget.onRemove,
+              icon: const Icon(Icons.close_rounded, size: 18),
+              visualDensity: VisualDensity.compact,
             ),
           ],
         ),
@@ -539,12 +568,12 @@ class _SummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(l10n.readyToSend, style: text.titleMedium),
-              const Spacer(),
+              Expanded(child: Text(l10n.readyToSend, style: text.titleMedium)),
+              const SizedBox(width: SparkSpacing.sm),
               StatusPill(
                 label: formatBytes(stats.bytes),
                 dense: true,
-                color: palette.accentText,
+                color: palette.textSecondary,
               ),
             ],
           ),
@@ -575,12 +604,13 @@ class _SummaryCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      gradient: SparkGradients.aurora,
+                      color: palette.surface,
                       borderRadius: BorderRadius.circular(SparkRadii.sm),
+                      border: Border.all(color: palette.border),
                     ),
                     child: Icon(
                       device?.icon ?? Icons.devices_other_rounded,
-                      color: Colors.white,
+                      color: palette.textSecondary,
                       size: 20,
                     ),
                   ),
@@ -592,6 +622,7 @@ class _SummaryCard extends StatelessWidget {
                         Text(
                           device?.name ?? l10n.destination,
                           style: text.titleSmall,
+                          overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 1),
                         Text(
@@ -643,10 +674,13 @@ class _SummaryCard extends StatelessWidget {
             onChanged: onKeepMetadata,
           ),
           const SizedBox(height: SparkSpacing.xl),
-          GradientButton(
-            label: busy ? l10n.pairWaiting : l10n.startTransfer,
-            icon: Icons.arrow_upward_rounded,
-            onPressed: busy || paths.isEmpty ? null : onStart,
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: busy || paths.isEmpty ? null : onStart,
+              icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+              label: Text(busy ? l10n.pairWaiting : l10n.startTransfer),
+            ),
           ),
           const SizedBox(height: SparkSpacing.md),
           Row(

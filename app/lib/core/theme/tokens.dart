@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 /// Raw brand palette. Never use these directly in feature code — read
 /// [SparkPalette] from the theme instead.
+///
+/// v2 direction: a quiet, warm-neutral product surface. The orange scale is
+/// reserved for the logo and a handful of light-theme highlights; the dark
+/// theme is deliberately monochrome with white as the primary action colour.
 abstract final class SparkColors {
   // SparkDrop brand orange. 500 is the exact logo fill.
   static const orange50 = Color(0xFFFFF3EB);
@@ -16,31 +20,33 @@ abstract final class SparkColors {
   static const orange900 = Color(0xFF7A2F0A);
   static const orange950 = Color(0xFF421705);
 
-  static const canvasLight = Color(0xFFF6F7FC);
+  // Light neutrals — warm paper, not blue-grey.
+  static const canvasLight = Color(0xFFF7F7F5);
   static const surfaceLight = Color(0xFFFFFFFF);
-  static const sunkenLight = Color(0xFFEEF0F8);
-  static const borderLight = Color(0xFFE2E5F1);
-  static const borderStrongLight = Color(0xFFC9CDE3);
-  static const inkLight = Color(0xFF0F1130);
-  static const inkSecondaryLight = Color(0xFF5B5F95);
-  static const inkTertiaryLight = Color(0xFF8A8EB8);
+  static const sunkenLight = Color(0xFFF0F0EC);
+  static const borderLight = Color(0xFFE5E5DF);
+  static const borderStrongLight = Color(0xFFD2D2CB);
+  static const inkLight = Color(0xFF171716);
+  static const inkSecondaryLight = Color(0xFF62625B);
+  static const inkTertiaryLight = Color(0xFF8E8E86);
 
-  static const canvasDark = Color(0xFF0B0C1C);
-  static const surfaceDark = Color(0xFF12142B);
-  static const raisedDark = Color(0xFF191C3A);
-  static const sunkenDark = Color(0xFF080915);
-  static const borderDark = Color(0xFF262A4D);
-  static const borderStrongDark = Color(0xFF343966);
-  static const inkDark = Color(0xFFF4F6FF);
-  static const inkSecondaryDark = Color(0xFFA9AEDB);
-  static const inkTertiaryDark = Color(0xFF767BA8);
+  // Dark neutrals — true neutral, no navy cast.
+  static const canvasDark = Color(0xFF0B0B0C);
+  static const surfaceDark = Color(0xFF131314);
+  static const raisedDark = Color(0xFF1A1A1C);
+  static const sunkenDark = Color(0xFF080809);
+  static const borderDark = Color(0xFF262628);
+  static const borderStrongDark = Color(0xFF3A3A3D);
+  static const inkDark = Color(0xFFF4F4F1);
+  static const inkSecondaryDark = Color(0xFFA5A59E);
+  static const inkTertiaryDark = Color(0xFF6F6F68);
 
-  static const successLight = Color(0xFF0E9E6B);
-  static const successDark = Color(0xFF3DDC97);
-  static const warningLight = Color(0xFFB26A00);
-  static const warningDark = Color(0xFFFFB020);
-  static const dangerLight = Color(0xFFD92D4B);
-  static const dangerDark = Color(0xFFFF6B81);
+  static const successLight = Color(0xFF127A57);
+  static const successDark = Color(0xFF5CD6A4);
+  static const warningLight = Color(0xFF9A5B00);
+  static const warningDark = Color(0xFFE8B45A);
+  static const dangerLight = Color(0xFFC02A3C);
+  static const dangerDark = Color(0xFFFF7C87);
 }
 
 /// Semantic colors for the current brightness. Available as
@@ -57,15 +63,17 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     required this.textPrimary,
     required this.textSecondary,
     required this.textTertiary,
+    required this.primary,
+    required this.onPrimary,
     required this.brand,
     required this.brandSoft,
     required this.accent,
     required this.accentSoft,
     required this.accentText,
+    required this.focus,
     required this.success,
     required this.warning,
     required this.danger,
-    required this.glow,
     required this.shadow,
     required this.isDark,
   });
@@ -79,17 +87,27 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
   final Color textPrimary;
   final Color textSecondary;
   final Color textTertiary;
+
+  /// Main action colour: ink on light, white on dark.
+  final Color primary;
+
+  /// Foreground on [primary].
+  final Color onPrimary;
+
+  /// Logo / identity colour. White in dark mode.
   final Color brand;
   final Color brandSoft;
+
+  /// Graphic accent (icons, charts).
   final Color accent;
   final Color accentSoft;
 
-  /// Accessible brand colour for text/icons on light surfaces.
+  /// Accessible accent colour for text and links.
   final Color accentText;
+  final Color focus;
   final Color success;
   final Color warning;
   final Color danger;
-  final Color glow;
   final Color shadow;
   final bool isDark;
 
@@ -106,16 +124,18 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     textPrimary: SparkColors.inkLight,
     textSecondary: SparkColors.inkSecondaryLight,
     textTertiary: SparkColors.inkTertiaryLight,
-    brand: SparkColors.orange700,
+    primary: SparkColors.inkLight,
+    onPrimary: Colors.white,
+    brand: SparkColors.orange500,
     brandSoft: SparkColors.orange50,
-    accent: SparkColors.orange500,
+    accent: SparkColors.orange600,
     accentSoft: SparkColors.orange100,
     accentText: SparkColors.orange700,
+    focus: SparkColors.orange700,
     success: SparkColors.successLight,
     warning: SparkColors.warningLight,
     danger: SparkColors.dangerLight,
-    glow: Color(0x22FF6A1A),
-    shadow: Color(0x1A101230),
+    shadow: Color(0x14171716),
     isDark: false,
   );
 
@@ -129,16 +149,18 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     textPrimary: SparkColors.inkDark,
     textSecondary: SparkColors.inkSecondaryDark,
     textTertiary: SparkColors.inkTertiaryDark,
-    brand: SparkColors.orange400,
-    brandSoft: Color(0x3DFF6A1A),
-    accent: SparkColors.orange400,
-    accentSoft: Color(0x29FF6A1A),
-    accentText: SparkColors.orange300,
+    primary: SparkColors.inkDark,
+    onPrimary: SparkColors.canvasDark,
+    brand: SparkColors.inkDark,
+    brandSoft: Color(0x14F4F4F1),
+    accent: SparkColors.inkDark,
+    accentSoft: Color(0x1FF4F4F1),
+    accentText: SparkColors.inkDark,
+    focus: SparkColors.inkDark,
     success: SparkColors.successDark,
     warning: SparkColors.warningDark,
     danger: SparkColors.dangerDark,
-    glow: Color(0x33FF6A1A),
-    shadow: Color(0x66000000),
+    shadow: Color(0x00000000),
     isDark: true,
   );
 
@@ -153,15 +175,17 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     Color? textPrimary,
     Color? textSecondary,
     Color? textTertiary,
+    Color? primary,
+    Color? onPrimary,
     Color? brand,
     Color? brandSoft,
     Color? accent,
     Color? accentSoft,
     Color? accentText,
+    Color? focus,
     Color? success,
     Color? warning,
     Color? danger,
-    Color? glow,
     Color? shadow,
     bool? isDark,
   }) {
@@ -175,15 +199,17 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
       textPrimary: textPrimary ?? this.textPrimary,
       textSecondary: textSecondary ?? this.textSecondary,
       textTertiary: textTertiary ?? this.textTertiary,
+      primary: primary ?? this.primary,
+      onPrimary: onPrimary ?? this.onPrimary,
       brand: brand ?? this.brand,
       brandSoft: brandSoft ?? this.brandSoft,
       accent: accent ?? this.accent,
       accentSoft: accentSoft ?? this.accentSoft,
       accentText: accentText ?? this.accentText,
+      focus: focus ?? this.focus,
       success: success ?? this.success,
       warning: warning ?? this.warning,
       danger: danger ?? this.danger,
-      glow: glow ?? this.glow,
       shadow: shadow ?? this.shadow,
       isDark: isDark ?? this.isDark,
     );
@@ -203,32 +229,21 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
       textPrimary: mix(textPrimary, other.textPrimary),
       textSecondary: mix(textSecondary, other.textSecondary),
       textTertiary: mix(textTertiary, other.textTertiary),
+      primary: mix(primary, other.primary),
+      onPrimary: mix(onPrimary, other.onPrimary),
       brand: mix(brand, other.brand),
       brandSoft: mix(brandSoft, other.brandSoft),
       accent: mix(accent, other.accent),
       accentSoft: mix(accentSoft, other.accentSoft),
       accentText: mix(accentText, other.accentText),
+      focus: mix(focus, other.focus),
       success: mix(success, other.success),
       warning: mix(warning, other.warning),
       danger: mix(danger, other.danger),
-      glow: mix(glow, other.glow),
       shadow: mix(shadow, other.shadow),
       isDark: t < 0.5 ? isDark : other.isDark,
     );
   }
-}
-
-abstract final class SparkGradients {
-  static const aurora = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      SparkColors.orange900,
-      SparkColors.orange700,
-      SparkColors.orange500,
-    ],
-    stops: [0, 0.55, 1],
-  );
 }
 
 abstract final class SparkSpacing {
@@ -241,28 +256,36 @@ abstract final class SparkSpacing {
   static const xxxl = 32.0;
   static const huge = 40.0;
   static const giant = 48.0;
-  static const maxContent = 1320.0;
-  static const rail = 264.0;
-  static const railCompact = 88.0;
+  static const maxContent = 1120.0;
+  static const maxForm = 760.0;
+  static const rail = 248.0;
+  static const railCompact = 72.0;
+
+  /// Responsive page gutter: 16 / 24 / 32.
+  static double gutter(double width) {
+    if (width < 600) return lg;
+    if (width < 1000) return xxl;
+    return xxxl;
+  }
 }
 
 abstract final class SparkRadii {
-  static const xs = 6.0;
-  static const sm = 10.0;
-  static const md = 14.0;
-  static const lg = 20.0;
-  static const xl = 28.0;
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 10.0;
+  static const lg = 14.0;
+  static const xl = 18.0;
   static const pill = 999.0;
 }
 
 abstract final class SparkMotion {
-  static const instant = Duration(milliseconds: 90);
-  static const fast = Duration(milliseconds: 160);
-  static const base = Duration(milliseconds: 220);
-  static const slow = Duration(milliseconds: 320);
-  static const page = Duration(milliseconds: 420);
-  static const hero = Duration(milliseconds: 640);
-  static const celebrate = Duration(milliseconds: 900);
+  static const instant = Duration(milliseconds: 80);
+  static const fast = Duration(milliseconds: 140);
+  static const base = Duration(milliseconds: 200);
+  static const slow = Duration(milliseconds: 280);
+  static const page = Duration(milliseconds: 320);
+  static const hero = Duration(milliseconds: 560);
+  static const celebrate = Duration(milliseconds: 800);
 
   static const standard = Cubic(0.2, 0, 0, 1);
   static const decelerate = Cubic(0, 0, 0, 1);
@@ -272,23 +295,23 @@ abstract final class SparkMotion {
 
 abstract final class SparkShadows {
   static const e1 = [
-    BoxShadow(color: Color(0x0F101230), blurRadius: 2, offset: Offset(0, 1)),
-    BoxShadow(color: Color(0x0D101230), blurRadius: 8, offset: Offset(0, 2)),
+    BoxShadow(color: Color(0x0A171716), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x08171716), blurRadius: 8, offset: Offset(0, 2)),
   ];
 
   static const e2 = [
-    BoxShadow(color: Color(0x12101230), blurRadius: 6, offset: Offset(0, 2)),
-    BoxShadow(color: Color(0x14101230), blurRadius: 24, offset: Offset(0, 10)),
+    BoxShadow(color: Color(0x0F171716), blurRadius: 6, offset: Offset(0, 2)),
+    BoxShadow(color: Color(0x12171716), blurRadius: 24, offset: Offset(0, 10)),
   ];
 
   static const e3 = [
-    BoxShadow(color: Color(0x1A101230), blurRadius: 20, offset: Offset(0, 8)),
-    BoxShadow(color: Color(0x29101230), blurRadius: 56, offset: Offset(0, 24)),
+    BoxShadow(color: Color(0x14171716), blurRadius: 20, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x1F171716), blurRadius: 56, offset: Offset(0, 24)),
   ];
 }
 
 /// Type scale. Weights are applied through variable-font axes so Inter
-/// renders at 450/600 exactly as designed.
+/// renders at 400/500/600 exactly as designed.
 abstract final class SparkType {
   static const _family = 'Inter';
   static const _mono = 'JetBrainsMono';
@@ -314,65 +337,65 @@ abstract final class SparkType {
     final body = _style(size: 15, height: 22, weight: 400);
     return TextTheme(
       displayLarge: _style(
-        size: 56,
-        height: 64,
+        size: 52,
+        height: 60,
         weight: 600,
-        tracking: -1.5,
+        tracking: -1.4,
       ).copyWith(color: primary),
       displayMedium: _style(
-        size: 44,
-        height: 52,
+        size: 42,
+        height: 50,
         weight: 600,
-        tracking: -1.2,
+        tracking: -1.1,
       ).copyWith(color: primary),
       displaySmall: _style(
-        size: 40,
-        height: 48,
+        size: 36,
+        height: 44,
         weight: 600,
-        tracking: -1,
+        tracking: -0.9,
       ).copyWith(color: primary),
       headlineLarge: _style(
-        size: 40,
-        height: 48,
+        size: 34,
+        height: 42,
         weight: 600,
-        tracking: -1,
+        tracking: -0.8,
       ).copyWith(color: primary),
       headlineMedium: _style(
-        size: 32,
-        height: 40,
+        size: 28,
+        height: 36,
         weight: 600,
-        tracking: -0.6,
+        tracking: -0.5,
       ).copyWith(color: primary),
       headlineSmall: _style(
-        size: 24,
-        height: 32,
+        size: 22,
+        height: 30,
         weight: 600,
         tracking: -0.3,
       ).copyWith(color: primary),
       titleLarge: _style(
-        size: 20,
-        height: 28,
+        size: 19,
+        height: 26,
         weight: 600,
         tracking: -0.2,
       ).copyWith(color: primary),
       titleMedium: _style(
-        size: 17,
-        height: 24,
+        size: 16,
+        height: 23,
         weight: 600,
         tracking: -0.1,
       ).copyWith(color: primary),
       titleSmall: _style(
-        size: 15,
-        height: 22,
+        size: 14.5,
+        height: 21,
         weight: 600,
       ).copyWith(color: primary),
-      bodyLarge: body.copyWith(fontSize: 17, height: 26 / 17, color: primary),
+      bodyLarge: body.copyWith(fontSize: 16, height: 25 / 16, color: primary),
       bodyMedium: body.copyWith(color: primary),
       bodySmall: _style(
         size: 13,
         height: 18,
-        weight: 450,
-        tracking: 0.1,
+        weight: 400,
+        tracking: 0.05,
       ).copyWith(color: secondary),
       labelLarge: _style(
         size: 14,
@@ -383,13 +406,13 @@ abstract final class SparkType {
         size: 12,
         height: 16,
         weight: 500,
-        tracking: 0.2,
+        tracking: 0.1,
       ).copyWith(color: secondary),
       labelSmall: _style(
         size: 11,
         height: 16,
         weight: 500,
-        tracking: 0.3,
+        tracking: 0.2,
       ).copyWith(color: tertiary),
     );
   }

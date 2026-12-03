@@ -133,8 +133,8 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
 
     return AlertDialog(
       title: Text(l10n.pairTitle),
-      content: SizedBox(
-        width: 430,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

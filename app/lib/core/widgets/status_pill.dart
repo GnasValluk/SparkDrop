@@ -24,28 +24,33 @@ class StatusPill extends StatelessWidget {
     final tone = color ?? palette.accentText;
     final text = Theme.of(context).textTheme;
     return Container(
+      constraints: const BoxConstraints(maxWidth: 260),
       padding: EdgeInsets.symmetric(
         horizontal: dense ? 8 : 10,
         vertical: dense ? 4 : 6,
       ),
       decoration: BoxDecoration(
-        color: tone.withValues(alpha: palette.isDark ? 0.14 : 0.09),
+        color: tone.withValues(alpha: palette.isDark ? 0.10 : 0.07),
         borderRadius: BorderRadius.circular(SparkRadii.pill),
-        border: Border.all(color: tone.withValues(alpha: 0.22)),
+        border: Border.all(color: tone.withValues(alpha: 0.18)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null)
-            Icon(icon, size: 14, color: tone)
+            Icon(icon, size: 13, color: tone)
           else
-            PulseDot(color: tone, active: pulse, size: 7),
-          const SizedBox(width: 7),
-          Text(
-            label,
-            style: text.labelMedium?.copyWith(
-              color: tone,
-              fontVariations: const [FontVariation('wght', 600)],
+            PulseDot(color: tone, active: pulse, size: 6),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.labelMedium?.copyWith(
+                color: tone,
+                fontVariations: const [FontVariation('wght', 500)],
+              ),
             ),
           ),
         ],
@@ -55,6 +60,8 @@ class StatusPill extends StatelessWidget {
 }
 
 /// Small dot that breathes while a network scan is running.
+///
+/// v2 uses opacity only: no blur, no glow, no gradient.
 class PulseDot extends StatefulWidget {
   const PulseDot({
     super.key,
@@ -75,7 +82,7 @@ class _PulseDotState extends State<PulseDot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2000),
+    duration: const Duration(milliseconds: 1800),
   );
 
   @override
@@ -103,19 +110,15 @@ class _PulseDotState extends State<PulseDot>
       animation: _controller,
       builder: (context, _) {
         final t = _controller.value;
-        return Container(
-          width: widget.size,
-          height: widget.size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: widget.color,
-            boxShadow: [
-              BoxShadow(
-                color: widget.color.withValues(alpha: 0.25 + 0.35 * t),
-                blurRadius: 4 + 6 * t,
-                spreadRadius: 1 + 2 * t,
-              ),
-            ],
+        return Opacity(
+          opacity: 0.55 + 0.45 * t,
+          child: Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.color,
+            ),
           ),
         );
       },

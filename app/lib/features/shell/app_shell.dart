@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
-import 'package:sparkdrop/core/widgets/aurora_background.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
 import 'package:sparkdrop/core/widgets/user_avatar.dart';
@@ -19,8 +18,8 @@ class AppShell extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final showRail = width >= 1000;
-    final expandedRail = width >= 1240;
+    final showRail = width >= 940;
+    final expandedRail = width >= 1180;
     final node = ref.watch(nodeProvider);
     final status = node.snapshot.status;
     final deviceName = status?.name ?? 'SparkDrop';
@@ -36,50 +35,48 @@ class AppShell extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: palette.canvas,
-      body: AuroraBackground(
-        child: SafeArea(
-          bottom: false,
-          child: showRail
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SideRail(
-                      expanded: expandedRail,
-                      destinations: destinations,
-                      selectedIndex: navigationShell.currentIndex,
-                      deviceName: deviceName,
-                      port: status?.port,
-                      onSelected: (index) => _go(index),
+      body: SafeArea(
+        bottom: false,
+        child: showRail
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SideRail(
+                    expanded: expandedRail,
+                    destinations: destinations,
+                    selectedIndex: navigationShell.currentIndex,
+                    deviceName: deviceName,
+                    port: status?.port,
+                    onSelected: _go,
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _DesktopTopBar(
+                          title:
+                              destinations[navigationShell.currentIndex].label,
+                          showStatus: width >= 760,
+                          l10n: l10n,
+                          online: online,
+                          deviceName: deviceName,
+                        ),
+                        Expanded(child: navigationShell),
+                      ],
                     ),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          _DesktopTopBar(
-                            title: destinations[navigationShell.currentIndex]
-                                .label,
-                            showStatus: width >= 1180,
-                            l10n: l10n,
-                            online: online,
-                            deviceName: deviceName,
-                          ),
-                          Expanded(child: navigationShell),
-                        ],
-                      ),
-                    ),
-                  ],
-                )
-              : Column(
-                  children: [
-                    _MobileTopBar(
-                      l10n: l10n,
-                      showStatus: width >= 520,
-                      online: online,
-                      deviceName: deviceName,
-                    ),
-                    Expanded(child: navigationShell),
-                  ],
-                ),
-        ),
+                  ),
+                ],
+              )
+            : Column(
+                children: [
+                  _MobileTopBar(
+                    l10n: l10n,
+                    showStatus: width >= 430,
+                    online: online,
+                    deviceName: deviceName,
+                  ),
+                  Expanded(child: navigationShell),
+                ],
+              ),
       ),
       bottomNavigationBar: showRail
           ? null
@@ -141,7 +138,7 @@ class _SideRail extends StatelessWidget {
       curve: SparkMotion.standard,
       width: width,
       decoration: BoxDecoration(
-        color: palette.surface.withValues(alpha: palette.isDark ? 0.55 : 0.72),
+        color: palette.surface,
         border: Border(right: BorderSide(color: palette.border)),
       ),
       child: Column(
@@ -149,24 +146,23 @@ class _SideRail extends StatelessWidget {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(
-              expanded ? SparkSpacing.xxl : 0,
-              SparkSpacing.xxl,
+              expanded ? SparkSpacing.lg : 0,
+              SparkSpacing.xl,
               expanded ? SparkSpacing.lg : 0,
               SparkSpacing.xxl,
             ),
             child: expanded
-                ? const FittedBox(
-                    fit: BoxFit.scaleDown,
+                ? const Align(
                     alignment: Alignment.centerLeft,
-                    child: SparkWordmark(markSize: 36, fontSize: 23),
+                    child: SparkWordmark(markSize: 28, fontSize: 19),
                   )
-                : const Center(child: SparkLogo(size: 40)),
+                : const Center(child: SparkLogo(size: 28)),
           ),
           for (var i = 0; i < destinations.length; i++)
             Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: expanded ? SparkSpacing.md : SparkSpacing.md,
-                vertical: 2,
+                horizontal: expanded ? SparkSpacing.md : SparkSpacing.sm,
+                vertical: 1,
               ),
               child: _RailItem(
                 destination: destinations[i],
@@ -178,50 +174,39 @@ class _SideRail extends StatelessWidget {
           const Spacer(),
           if (expanded)
             Padding(
-              padding: const EdgeInsets.all(SparkSpacing.lg),
-              child: Container(
-                padding: const EdgeInsets.all(SparkSpacing.md),
-                decoration: BoxDecoration(
-                  color: palette.brandSoft,
-                  borderRadius: BorderRadius.circular(SparkRadii.md),
-                  border: Border.all(
-                    color: palette.accent.withValues(alpha: 0.18),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    PulseDot(color: palette.success, size: 7),
-                    const SizedBox(width: SparkSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            deviceName,
-                            style: text.labelLarge?.copyWith(
-                              color: palette.textPrimary,
-                            ),
-                            overflow: TextOverflow.ellipsis,
+              padding: const EdgeInsets.fromLTRB(
+                SparkSpacing.lg,
+                SparkSpacing.lg,
+                SparkSpacing.lg,
+                SparkSpacing.sm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      PulseDot(color: palette.success, size: 6),
+                      const SizedBox(width: SparkSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          deviceName,
+                          style: text.labelMedium?.copyWith(
+                            color: palette.textSecondary,
                           ),
-                          const SizedBox(height: 1),
-                          Text(
-                            'TLS 1.3 · :${port ?? 47200}',
-                            style: SparkType.mono(
-                              size: 10,
-                              color: palette.textTertiary,
-                            ),
-                          ),
-                        ],
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'TLS 1.3 · :${port ?? 47200}',
+                    style: SparkType.mono(
+                      size: 10,
+                      color: palette.textTertiary,
                     ),
-                    Icon(
-                      Icons.shield_outlined,
-                      size: 16,
-                      color: palette.accentText,
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             )
           else
@@ -231,24 +216,24 @@ class _SideRail extends StatelessWidget {
                 message: '$deviceName · TLS 1.3',
                 child: Icon(
                   Icons.shield_outlined,
-                  color: palette.accentText,
-                  size: 20,
+                  color: palette.textTertiary,
+                  size: 18,
                 ),
               ),
             ),
-          if (expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                SparkSpacing.lg,
-                0,
-                SparkSpacing.lg,
-                SparkSpacing.lg,
-              ),
-              child: Text(
-                'v0.1.0 · M6',
-                style: SparkType.mono(size: 10, color: palette.textTertiary),
-              ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              expanded ? SparkSpacing.lg : 0,
+              0,
+              expanded ? SparkSpacing.lg : 0,
+              SparkSpacing.lg,
             ),
+            child: Text(
+              'v0.1.0',
+              textAlign: expanded ? TextAlign.left : TextAlign.center,
+              style: SparkType.mono(size: 10, color: palette.textTertiary),
+            ),
+          ),
         ],
       ),
     );
@@ -284,67 +269,54 @@ class _RailItemState extends State<_RailItem> {
     final content = AnimatedContainer(
       duration: SparkMotion.fast,
       curve: SparkMotion.standard,
-      height: 46,
+      height: 40,
       decoration: BoxDecoration(
         color: selected
             ? palette.brandSoft
             : _hovered
             ? palette.surfaceSunken
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(SparkRadii.md),
-        border: Border.all(
-          color: selected
-              ? palette.accent.withValues(alpha: 0.18)
-              : Colors.transparent,
-        ),
+        borderRadius: BorderRadius.circular(SparkRadii.sm),
       ),
-      child: Stack(
+      child: Row(
+        mainAxisAlignment: widget.expanded
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.center,
         children: [
-          if (selected)
-            Positioned(
-              left: 0,
-              top: 12,
-              bottom: 12,
-              child: Container(
-                width: 3,
-                decoration: BoxDecoration(
-                  color: palette.accent,
-                  borderRadius: BorderRadius.circular(2),
+          if (widget.expanded)
+            AnimatedContainer(
+              duration: SparkMotion.fast,
+              width: 2,
+              height: selected ? 18 : 0,
+              margin: const EdgeInsets.only(left: 8, right: 10),
+              decoration: BoxDecoration(
+                color: palette.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          Icon(
+            widget.destination.icon,
+            size: 20,
+            color: selected
+                ? palette.textPrimary
+                : _hovered
+                ? palette.textSecondary
+                : palette.textTertiary,
+          ),
+          if (widget.expanded) ...[
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                widget.destination.label,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelLarge?.copyWith(
+                  color: selected ? palette.textPrimary : palette.textSecondary,
+                  fontVariations: [FontVariation('wght', selected ? 600 : 500)],
                 ),
               ),
             ),
-          Row(
-            mainAxisAlignment: widget.expanded
-                ? MainAxisAlignment.start
-                : MainAxisAlignment.center,
-            children: [
-              if (widget.expanded) const SizedBox(width: 14),
-              Icon(
-                widget.destination.icon,
-                size: 21,
-                color: selected
-                    ? palette.brand
-                    : _hovered
-                    ? palette.textSecondary
-                    : palette.textTertiary,
-              ),
-              if (widget.expanded) ...[
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Text(
-                    widget.destination.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelLarge?.copyWith(
-                      color: selected ? palette.brand : palette.textSecondary,
-                      fontVariations: [
-                        FontVariation('wght', selected ? 600 : 500),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+            const SizedBox(width: 10),
+          ],
         ],
       ),
     );
@@ -384,49 +356,59 @@ class _DesktopTopBar extends StatelessWidget {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Container(
-      height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.xxxl),
+      height: 56,
       decoration: BoxDecoration(
+        color: palette.canvas,
         border: Border(bottom: BorderSide(color: palette.border)),
       ),
-      child: Row(
-        children: [
-          Text(
-            'SparkDrop',
-            style: text.bodySmall?.copyWith(color: palette.textTertiary),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              '/',
-              style: text.bodySmall?.copyWith(color: palette.borderStrong),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Match the page frame so the bar title lines up with PageHeader.
+          final gutter = SparkSpacing.gutter(constraints.maxWidth);
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: SparkSpacing.maxContent,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: text.titleMedium,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (showStatus) ...[
+                      StatusPill(
+                        label: online ? deviceName : l10n.networkScanning,
+                        icon: online
+                            ? Icons.shield_outlined
+                            : Icons.sync_problem_rounded,
+                        color: online ? palette.success : palette.warning,
+                        dense: true,
+                      ),
+                      const SizedBox(width: SparkSpacing.sm),
+                    ],
+                    _TopBarIcon(
+                      tooltip: l10n.diagnostics,
+                      icon: Icons.monitor_heart_outlined,
+                      onTap: () => context.push('/diagnostics'),
+                    ),
+                    const SizedBox(width: SparkSpacing.xs),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(SparkRadii.pill),
+                      onTap: () => context.go('/settings'),
+                      child: const UserAvatar(size: 30),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          Text(title, style: text.labelLarge),
-          const Spacer(),
-          if (showStatus) ...[
-            StatusPill(
-              label: online ? deviceName : l10n.networkScanning,
-              icon: online ? Icons.shield_outlined : Icons.sync_problem_rounded,
-              color: online ? palette.success : palette.warning,
-              dense: true,
-            ),
-            const SizedBox(width: SparkSpacing.sm),
-            StatusPill(label: l10n.networkScanning, pulse: true, dense: true),
-            const SizedBox(width: SparkSpacing.md),
-          ],
-          _TopBarIcon(
-            tooltip: l10n.diagnostics,
-            icon: Icons.monitor_heart_outlined,
-            onTap: () => context.push('/diagnostics'),
-          ),
-          const SizedBox(width: SparkSpacing.sm),
-          InkWell(
-            borderRadius: BorderRadius.circular(SparkRadii.pill),
-            onTap: () => context.go('/settings'),
-            child: const UserAvatar(size: 34),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -448,33 +430,40 @@ class _MobileTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
     return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.lg),
+      height: 56,
+      padding: EdgeInsets.symmetric(
+        horizontal: SparkSpacing.gutter(MediaQuery.sizeOf(context).width),
+      ),
       decoration: BoxDecoration(
+        color: palette.canvas,
         border: Border(bottom: BorderSide(color: palette.border)),
-        color: palette.canvas.withValues(alpha: 0.8),
       ),
       child: Row(
         children: [
-          const SparkLogo(size: 30),
-          const SizedBox(width: 10),
+          const SparkLogo(size: 26),
+          const SizedBox(width: 9),
           Text(
             'SparkDrop',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(letterSpacing: -0.4),
+            style: text.titleMedium?.copyWith(letterSpacing: -0.3),
           ),
           const Spacer(),
           if (showStatus) ...[
-            StatusPill(
-              label: online ? deviceName : l10n.networkScanning,
-              icon: online ? Icons.shield_outlined : Icons.sync_problem_rounded,
+            PulseDot(
               color: online ? palette.success : palette.warning,
-              dense: true,
+              size: 6,
             ),
-            const SizedBox(width: SparkSpacing.sm),
-            StatusPill(label: l10n.networkScanning, pulse: true, dense: true),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                online ? deviceName : l10n.networkScanning,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelSmall?.copyWith(color: palette.textSecondary),
+              ),
+            ),
             const SizedBox(width: SparkSpacing.sm),
           ],
           _TopBarIcon(
@@ -519,15 +508,15 @@ class _TopBarIconState extends State<_TopBarIcon> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: SparkMotion.fast,
-            width: 36,
-            height: 36,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: _hovered ? palette.surfaceSunken : Colors.transparent,
               borderRadius: BorderRadius.circular(SparkRadii.sm),
             ),
             child: Icon(
               widget.icon,
-              size: 20,
+              size: 19,
               color: _hovered ? palette.textPrimary : palette.textSecondary,
             ),
           ),

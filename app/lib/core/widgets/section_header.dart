@@ -18,27 +18,44 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, style: text.titleLarge),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle!,
-                  style: text.bodySmall?.copyWith(color: palette.textTertiary),
-                ),
-              ],
-            ],
+        Text(title, style: text.titleLarge),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: text.bodySmall?.copyWith(color: palette.textTertiary),
           ),
-        ),
-        if (trailing != null) ?trailing,
+        ],
       ],
+    );
+
+    if (trailing == null) return titleBlock;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 480) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleBlock,
+              const SizedBox(height: SparkSpacing.md),
+              Align(alignment: Alignment.centerLeft, child: trailing),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(child: titleBlock),
+            const SizedBox(width: SparkSpacing.md),
+            trailing!,
+          ],
+        );
+      },
     );
   }
 }
@@ -59,26 +76,47 @@ class PageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final palette = SparkPalette.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 620;
+        final titleBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: compact ? text.headlineMedium : text.headlineLarge,
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle!,
+                style: text.bodyMedium?.copyWith(color: palette.textSecondary),
+              ),
+            ],
+          ],
+        );
+
+        if (trailing == null) return titleBlock;
+        if (compact) {
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: text.headlineLarge),
-              if (subtitle != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  subtitle!,
-                  style: text.bodyLarge?.copyWith(color: palette.textSecondary),
-                ),
-              ],
+              titleBlock,
+              const SizedBox(height: SparkSpacing.lg),
+              Align(alignment: Alignment.centerLeft, child: trailing),
             ],
-          ),
-        ),
-        if (trailing != null) ?trailing,
-      ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: titleBlock),
+            const SizedBox(width: SparkSpacing.lg),
+            trailing!,
+          ],
+        );
+      },
     );
   }
 }
