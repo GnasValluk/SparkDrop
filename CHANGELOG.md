@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
+### Fixed
+
+- Windows: **Đặt lại ứng dụng** and **Gỡ cài đặt ứng dụng** now work. The
+  PowerShell helper was started as a detached child and never ran once the app
+  exited, so the app closed without deleting or reopening anything. It now runs
+  as a normal child that survives the parent, and deletion retries while files
+  are still locked. Close SparkDrop before running the 0.1.1 installer.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

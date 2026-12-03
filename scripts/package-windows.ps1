@@ -59,10 +59,12 @@ if (-not (Test-Path (Join-Path $bundle 'sparkdrop.exe'))) {
   throw "Windows release bundle not found at $bundle. Run without -SkipBuild."
 }
 
-$version = '0.1.0'
+$version = '0.0.0'
 $pubspec = Get-Content (Join-Path $app 'pubspec.yaml') -Raw
 $match = [regex]::Match($pubspec, '(?m)^version:\s*([^\s+]+)')
-if ($match.Success) { $version = $match.Groups[1].Value }
+if ($match.Success) { $version = $match.Groups[1].Value } else {
+  throw "Could not read version from $(Join-Path $app 'pubspec.yaml')."
+}
 
 if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
 if (Test-Path $zip) { Remove-Item -Force $zip }

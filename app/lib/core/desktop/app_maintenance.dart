@@ -7,8 +7,8 @@ import 'package:sparkdrop/core/state/app_preferences.dart';
 /// Destructive maintenance actions exposed from Settings.
 ///
 /// Windows cannot delete a running executable or an open SQLite database, so
-/// reset/uninstall hand the work to a detached PowerShell helper that waits for
-/// this process to exit. Android delegates to the native shell, which clears
+/// reset/uninstall hand the work to a PowerShell helper that waits for this
+/// process to exit. Android delegates to the native shell, which clears
 /// app-private storage and restarts the activity.
 class AppMaintenance {
   AppMaintenance._();
@@ -162,15 +162,22 @@ class AppMaintenance {
     final appPid = pid;
     final script = StringBuffer()
       ..writeln(r"$ErrorActionPreference = 'SilentlyContinue'")
+      ..writeln(r'function Remove-AppPath($target) {')
+      ..writeln(r'  for ($i = 0; $i -lt 24; $i++) {')
+      ..writeln(
+        r'    Remove-Item -LiteralPath $target -Recurse -Force '
+        r'-ErrorAction SilentlyContinue',
+      )
+      ..writeln(r'    if (-not (Test-Path -LiteralPath $target)) { return }')
+      ..writeln(r'    Start-Sleep -Milliseconds 250')
+      ..writeln(r'  }')
+      ..writeln(r'}')
       ..writeln('try { Wait-Process -Id $appPid -Timeout 20 } catch {}')
-      ..writeln('Start-Sleep -Milliseconds 600');
+      ..writeln('Start-Sleep -Milliseconds 400');
 
     for (final path in removePaths) {
       if (path.trim().isEmpty) continue;
-      script.writeln(
-        'Remove-Item -LiteralPath ${_powerShellString(path)} '
-        '-Recurse -Force',
-      );
+      script.writeln('Remove-AppPath ${_powerShellString(path)}');
     }
     if (removeShortcut) {
       script.writeln(
@@ -193,6 +200,9 @@ class AppMaintenance {
     final dir = await Directory.systemTemp.createTemp('sparkdrop-maintenance');
     final file = File('${dir.path}${Platform.pathSeparator}maintenance.ps1');
     await file.writeAsString(script.toString(), flush: true);
+    // Detached children do not start reliably here: the parent exits right
+    // after spawning and the helper never runs. A normal child is reparented
+    // when this process exits, so it keeps going without blocking us.
     await Process.start('powershell.exe', <String>[
       '-NoProfile',
       '-NonInteractive',
@@ -202,7 +212,7 @@ class AppMaintenance {
       'Bypass',
       '-File',
       file.path,
-    ], mode: ProcessStartMode.detached);
+    ], mode: ProcessStartMode.normal);
   }
 
   static String _powerShellString(String value) =>

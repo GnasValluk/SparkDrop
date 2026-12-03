@@ -89,9 +89,10 @@ Cài đặt → **Bảo trì** có hai thao tác phá huỷ, đều hỏi xác n
   thư mục SparkDrop riêng). Tệp đã nhận không bị xoá.
 
 Windows không cho xoá tệp đang chạy, nên SparkDrop giao việc cho một script
-PowerShell tách rời: script chờ tiến trình hiện tại thoát rồi mới xoá. Thư mục
-dùng chung (Desktop, Documents, ổ đĩa) không bị xoá toàn bộ; chỉ thư mục cài
-riêng chứa đúng bộ tệp SparkDrop mới được xoá.
+PowerShell chạy nền: script chờ tiến trình hiện tại thoát rồi mới xoá, và thử
+lại vài lần nếu tệp còn bị khoá. Thư mục dùng chung (Desktop, Documents, ổ đĩa)
+không bị xoá toàn bộ; chỉ thư mục cài riêng chứa đúng bộ tệp SparkDrop mới được
+xoá.
 
 ## Một tiến trình duy nhất
 
