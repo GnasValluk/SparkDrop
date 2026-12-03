@@ -1,8 +1,7 @@
 # AGENTS.md
 
 Hướng dẫn cho AI agent và người đóng góp làm việc trong repo này. Đọc file này
-trước khi sửa mã; các quy ước chi tiết nằm trong `plan.md`, `docs/` và
-`CONTRIBUTING.md`.
+trước khi sửa mã; các quy ước chi tiết nằm trong `docs/` và `CONTRIBUTING.md`.
 
 ## Dự án
 
@@ -31,8 +30,8 @@ gói phát hành.
 | Linux | ⚠️ chưa kiểm thử | Có đường code, không nằm trong phạm vi hiện tại |
 
 **Không** cố build, chạy hay tuyên bố đã kiểm thử macOS/iOS khi chưa có phần
-cứng. Khi có Mac/iPhone, tiếp tục M8 theo `plan.md`; giữ nguyên các nhánh mã
-desktop/iOS hiện có để không phải viết lại.
+cứng. Khi có Mac/iPhone, tiếp tục M8 theo kế hoạch đã hoãn; giữ nguyên các nhánh
+mã desktop/iOS hiện có để không phải viết lại.
 
 ## Cấu trúc
 

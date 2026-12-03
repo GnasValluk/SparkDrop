@@ -53,3 +53,6 @@ desktop.ini
 /tmp/
 /scratch/
 /bench-data/
+
+# Local-only product plan, kept out of the repository
+/plan.md

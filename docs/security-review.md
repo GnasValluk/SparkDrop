@@ -2,7 +2,7 @@
 
 Ngày: 2026-12-03
 Phạm vi: `core/` (Rust) và phần Android shell của `app/`
-Đối chiếu: `plan.md` mục 8.1, 8.2 và 9.1
+Đối chiếu: kế hoạch sản phẩm (mục 8.1, 8.2 và 9.1)
 
 Tài liệu này là kết quả rà soát mã nguồn, không phải chứng nhận độc lập. Mỗi
 mục ghi rõ nơi cài đặt, cách đã kiểm chứng và phần còn thiếu.

@@ -3,7 +3,7 @@
 > Trạng thái: **v2.0 — giao diện phẳng, không gradient**.
 > Phạm vi đã kiểm chứng: Windows (build + widget test) và Android (M7, chưa
 > kiểm thử lại sau thay đổi giao diện này). macOS/iOS vẫn tạm hoãn.
-> Liên quan: [`brand.md`](brand.md) · [`plan.md`](../plan.md)
+> Liên quan: [`brand.md`](brand.md)
 
 ---
 

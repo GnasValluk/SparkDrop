@@ -82,8 +82,7 @@ SparkDrop/
 ├─ tools/                bench, fuzz
 ├─ scripts/              setup / check / run / package-windows
 │  └─ windows/           launcher nguồn cho bản .exe
-├─ .github/workflows/    CI
-└─ plan.md               kế hoạch sản phẩm đầy đủ
+└─ .github/workflows/    CI
 ```
 
 ## Bắt đầu
@@ -237,7 +236,6 @@ cargo run -p sparkdrop-cli -- trusted remove <device-id>
 
 | Tài liệu | Nội dung |
 |---|---|
-| [`plan.md`](plan.md) | Kế hoạch sản phẩm, KPI, lộ trình M0–M10 |
 | [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, màn hình, accessibility |
 | [`docs/brand.md`](docs/brand.md) | Logo, màu, khoảng trống an toàn |
 | [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v5 |
