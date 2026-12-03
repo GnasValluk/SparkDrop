@@ -29,7 +29,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 | Flutter shell + theme + logo động | ✅ |
 | Cầu nối FFI Flutter + app desktop | ✅ M6 |
 | Android: cargo-ndk, foreground service, multicast lock, SAF | ✅ M7 |
-| iOS build | ⏳ M8 |
+| iOS build | ⏸ Tạm hoãn (M8, chưa có Mac/iPhone) |
+| macOS build | ⏸ Tạm hoãn (chưa có máy Mac) |
 
 ## Vì sao SparkDrop
 

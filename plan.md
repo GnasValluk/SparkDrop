@@ -611,11 +611,14 @@ Kết quả ghi vào `docs/benchmarks.md` sau mỗi mốc để thấy xu hướ
 - Tối ưu tham số mobile (chunk, số luồng), kiểm thử pin và khóa màn hình.
 - **Hoàn thành khi:** Android ↔ Windows/macOS đạt ≥ 80% băng thông thô; phiên dài không bị hệ điều hành dừng.
 
-### M8 – iOS (3–4 tuần)
+### M8 – iOS (3–4 tuần) — tạm hoãn
 
 - xcframework, quyền mạng nội bộ, discovery (gốc nếu cần), URL có phạm vi bảo mật, chọn ảnh/video.
 - Xử lý vào nền: giữ màn hình, lưu trạng thái, resume.
 - **Hoàn thành khi:** iOS ↔ macOS/Android đạt KPI mobile; vào nền rồi quay lại tiếp tục đúng.
+
+> **Tạm hoãn vì thiếu phần cứng:** hiện chưa có Mac/iPhone để build và kiểm thử.
+> Không đánh dấu M8 hoàn thành dựa trên suy đoán; tiếp tục khi có thiết bị.
 
 ### M9 – Tối ưu và độ bền (2 tuần)
 

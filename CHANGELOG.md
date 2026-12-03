@@ -109,6 +109,8 @@
 
 ### Notes
 
+- iOS (M8) và build macOS tạm hoãn vì chưa có Mac/iPhone để build và kiểm thử;
+  mã desktop dùng chung vẫn được giữ để tiếp tục khi có phần cứng.
 - M6: UI desktop đã dùng dữ liệu thật và engine Rust; các plugin Flutter
   (file_selector/tray_manager/local_notifier) chưa dùng được khi Windows chưa bật
   Developer Mode nên chức năng tương ứng được làm native/Rust.

@@ -82,7 +82,8 @@ không có ứng dụng phù hợp, app hiện toast thay vì crash.
 - Chưa có màn hình chọn thư mục đích công khai (MediaStore) — file nhận nằm
   trong bộ nhớ riêng của ứng dụng và mở qua FileProvider.
 - Chưa đo pin/khóa màn hình trên thiết bị thật; cần kiểm thử trên vài hãng máy.
-- Chưa build iOS; M8 sẽ dùng xcframework và URL có phạm vi bảo mật.
+- iOS/M8 tạm hoãn vì chưa có Mac/iPhone; khi có phần cứng sẽ dùng xcframework
+  và URL có phạm vi bảo mật.
 
 ## Kiểm thử
 
