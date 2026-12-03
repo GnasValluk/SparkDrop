@@ -2,6 +2,7 @@ package app.sparkdrop.sparkdrop
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -16,6 +18,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.IOException
 
 /**
  * Android shell for the SparkDrop node.
@@ -61,6 +64,10 @@ class MainActivity : FlutterActivity() {
                         } else {
                             result.success(openPath(path))
                         }
+                    }
+                    "saveToDownloads" -> {
+                        val paths = call.argument<List<String>>("paths") ?: emptyList()
+                        saveToDownloads(paths, result)
                     }
                     "startForeground" -> {
                         TransferService.start(
@@ -275,6 +282,90 @@ class MainActivity : FlutterActivity() {
             Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show()
             false
         }
+    }
+
+    /**
+     * Copy received files or folders into the public Downloads/SparkDrop tree.
+     *
+     * API 29+ goes through MediaStore so no storage permission is needed; older
+     * releases write the public Downloads directory directly and rely on the
+     * `maxSdkVersion="28"` storage permission. Returns the destination paths
+     * that were written, relative to the public storage root where possible.
+     */
+    private fun saveToDownloads(paths: List<String>, result: MethodChannel.Result) {
+        if (paths.isEmpty()) {
+            result.success(emptyList<String>())
+            return
+        }
+        Thread {
+            try {
+                val saved = paths.flatMap { saveToPublicDownloads(File(it), "") }
+                runOnUiThread { result.success(saved) }
+            } catch (error: Exception) {
+                runOnUiThread { result.error("save", error.message, null) }
+            }
+        }.start()
+    }
+
+    private fun saveToPublicDownloads(source: File, relativeDir: String): List<String> {
+        if (!source.exists()) return emptyList()
+        if (source.isDirectory) {
+            val name = source.name.takeIf { it.isNotBlank() } ?: "SparkDrop"
+            val childDir = if (relativeDir.isEmpty()) name else "$relativeDir/$name"
+            val saved = mutableListOf<String>()
+            source.listFiles()?.sortedBy { it.name }?.forEach { child ->
+                saved.addAll(saveToPublicDownloads(child, childDir))
+            }
+            return saved
+        }
+        val dir = relativeDir.ifEmpty { "SparkDrop" }
+        val written = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            copyToMediaStore(source, dir)
+        } else {
+            copyToLegacyDownloads(source, dir)
+        }
+        return listOfNotNull(written)
+    }
+
+    private fun copyToMediaStore(source: File, relativeDir: String): String? {
+        val name = source.name
+        val relative = "${Environment.DIRECTORY_DOWNLOADS}/$relativeDir"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeFor(source))
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("MediaStore rejected $name")
+        try {
+            contentResolver.openOutputStream(uri)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw IOException("cannot write $uri")
+            contentResolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                null,
+                null,
+            )
+        } catch (error: Exception) {
+            contentResolver.delete(uri, null, null)
+            throw error
+        }
+        return "$relative/$name"
+    }
+
+    private fun copyToLegacyDownloads(source: File, relativeDir: String): String? {
+        val root = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS,
+        )
+        val targetDir = File(root, relativeDir).apply { mkdirs() }
+        if (!targetDir.isDirectory) return null
+        val target = uniqueTarget(targetDir, source.name)
+        source.inputStream().use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        return target.path
     }
 
     private fun mimeFor(file: File): String = when (file.extension.lowercase()) {

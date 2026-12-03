@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
@@ -147,6 +148,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     entries: today,
                     l10n: l10n,
                     onResume: _resume,
+                    onSave: _save,
                   ),
                 if (yesterday.isNotEmpty) ...[
                   const SizedBox(height: SparkSpacing.xxl),
@@ -155,6 +157,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     entries: yesterday,
                     l10n: l10n,
                     onResume: _resume,
+                    onSave: _save,
                   ),
                 ],
                 if (earlier.isNotEmpty) ...[
@@ -164,6 +167,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     entries: earlier,
                     l10n: l10n,
                     onResume: _resume,
+                    onSave: _save,
                   ),
                 ],
               ],
@@ -218,6 +222,20 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       context,
     ).showSnackBar(SnackBar(content: Text(message), width: 460));
   }
+
+  /// Copies a completed receive folder into the public Downloads tree.
+  Future<void> _save(HistoryEntry entry) async {
+    final l10n = AppLocalizations.of(context);
+    final path = entry.savePath;
+    if (path == null || path.isEmpty) return;
+    final saved = await PlatformIntegration.saveToDownloads([path]);
+    if (!mounted) return;
+    _toast(
+      saved.isEmpty
+          ? l10n.saveToDownloadsFailed
+          : l10n.saveToDownloadsDone(saved.length),
+    );
+  }
 }
 
 class _Group extends StatelessWidget {
@@ -226,12 +244,14 @@ class _Group extends StatelessWidget {
     required this.entries,
     required this.l10n,
     required this.onResume,
+    required this.onSave,
   });
 
   final String title;
   final List<HistoryEntry> entries;
   final AppLocalizations l10n;
   final ValueChanged<HistoryEntry> onResume;
+  final ValueChanged<HistoryEntry> onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -254,7 +274,12 @@ class _Group extends StatelessWidget {
           child: Column(
             children: [
               for (var i = 0; i < entries.length; i++) ...[
-                _HistoryRow(entry: entries[i], l10n: l10n, onResume: onResume),
+                _HistoryRow(
+                  entry: entries[i],
+                  l10n: l10n,
+                  onResume: onResume,
+                  onSave: onSave,
+                ),
                 if (i != entries.length - 1)
                   Divider(color: palette.border, height: 1),
               ],
@@ -271,16 +296,23 @@ class _HistoryRow extends StatelessWidget {
     required this.entry,
     required this.l10n,
     required this.onResume,
+    required this.onSave,
   });
 
   final HistoryEntry entry;
   final AppLocalizations l10n;
   final ValueChanged<HistoryEntry> onResume;
+  final ValueChanged<HistoryEntry> onSave;
 
   @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
+    final canSave =
+        PlatformIntegration.isAndroid &&
+        !entry.sent &&
+        entry.state == 'completed' &&
+        (entry.savePath?.isNotEmpty ?? false);
     final tone = entry.failed
         ? palette.danger
         : entry.incomplete
@@ -358,6 +390,13 @@ class _HistoryRow extends StatelessWidget {
               onPressed: () => onResume(entry),
               child: Text(l10n.resumeTransfer),
             ),
+          if (canSave) ...[
+            const SizedBox(width: SparkSpacing.sm),
+            TextButton(
+              onPressed: () => onSave(entry),
+              child: Text(l10n.saveToDownloads),
+            ),
+          ],
           const SizedBox(width: SparkSpacing.sm),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,

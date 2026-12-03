@@ -1004,6 +1004,24 @@ abstract class AppLocalizations {
   /// **'The other device must be online to continue this transfer.'**
   String get resumeNeedsPeer;
 
+  /// No description provided for @saveToDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Downloads'**
+  String get saveToDownloads;
+
+  /// No description provided for @saveToDownloadsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {count} files to Downloads'**
+  String saveToDownloadsDone(int count);
+
+  /// No description provided for @saveToDownloadsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing could be saved to Downloads.'**
+  String get saveToDownloadsFailed;
+
   /// No description provided for @speedTestNoPeer.
   ///
   /// In en, this message translates to:

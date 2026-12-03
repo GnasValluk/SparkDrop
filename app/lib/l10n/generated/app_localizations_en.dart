@@ -484,6 +484,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'The other device must be online to continue this transfer.';
 
   @override
+  String get saveToDownloads => 'Save to Downloads';
+
+  @override
+  String saveToDownloadsDone(int count) {
+    return 'Saved $count files to Downloads';
+  }
+
+  @override
+  String get saveToDownloadsFailed => 'Nothing could be saved to Downloads.';
+
+  @override
   String get speedTestNoPeer =>
       'Pair a device and make sure it is online first.';
 

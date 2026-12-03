@@ -482,6 +482,17 @@ class AppLocalizationsVi extends AppLocalizations {
       'Thiết bị kia phải trực tuyến để tiếp tục phiên này.';
 
   @override
+  String get saveToDownloads => 'Lưu vào Downloads';
+
+  @override
+  String saveToDownloadsDone(int count) {
+    return 'Đã lưu $count tệp vào Downloads';
+  }
+
+  @override
+  String get saveToDownloadsFailed => 'Không lưu được tệp nào vào Downloads.';
+
+  @override
   String get speedTestNoPeer => 'Hãy ghép đôi và bật thiết bị kia trước.';
 
   @override

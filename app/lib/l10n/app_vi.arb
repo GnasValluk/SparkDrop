@@ -194,6 +194,14 @@
   "resumeTransfer": "Tiếp tục",
   "resumeStarted": "Đang tiếp tục truyền",
   "resumeNeedsPeer": "Thiết bị kia phải trực tuyến để tiếp tục phiên này.",
+  "saveToDownloads": "Lưu vào Downloads",
+  "saveToDownloadsDone": "Đã lưu {count} tệp vào Downloads",
+  "@saveToDownloadsDone": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "saveToDownloadsFailed": "Không lưu được tệp nào vào Downloads.",
   "speedTestNoPeer": "Hãy ghép đôi và bật thiết bị kia trước.",
   "speedTestRunning": "Đang đo…",
   "speedTestResult": "{speed} trong {elapsed} ms",

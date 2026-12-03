@@ -194,6 +194,14 @@
   "resumeTransfer": "Continue",
   "resumeStarted": "Continuing the transfer",
   "resumeNeedsPeer": "The other device must be online to continue this transfer.",
+  "saveToDownloads": "Save to Downloads",
+  "saveToDownloadsDone": "Saved {count} files to Downloads",
+  "@saveToDownloadsDone": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "saveToDownloadsFailed": "Nothing could be saved to Downloads.",
   "speedTestNoPeer": "Pair a device and make sure it is online first.",
   "speedTestRunning": "Measuring…",
   "speedTestResult": "{speed} over {elapsed} ms",

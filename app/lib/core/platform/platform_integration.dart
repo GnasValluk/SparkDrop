@@ -105,6 +105,27 @@ class PlatformIntegration {
     }
   }
 
+  /// Copies received files or folders into the public Downloads folder.
+  ///
+  /// Returns the destination paths that were written. An empty list means the
+  /// copy failed or the platform does not expose a public Downloads folder.
+  static Future<List<String>> saveToDownloads(List<String> paths) async {
+    if (!isAndroid || paths.isEmpty) return const [];
+    try {
+      final result = await _channel.invokeMethod<List<dynamic>>(
+        'saveToDownloads',
+        {'paths': paths},
+      );
+      return [
+        for (final item in result ?? const [])
+          if (item is String && item.isNotEmpty) item,
+      ];
+    } catch (error) {
+      debugPrint('sparkdrop: save to downloads failed: $error');
+      return const [];
+    }
+  }
+
   static Future<void> startForeground({
     required String title,
     required String text,
