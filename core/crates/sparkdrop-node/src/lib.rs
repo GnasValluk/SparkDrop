@@ -96,6 +96,10 @@ struct FileView {
     status: String,
 }
 
+/// The UI only renders a short tail of the per-file list, so the node keeps
+/// the newest entries instead of every file in a 100 000-file session.
+const MAX_TRANSFER_FILES: usize = 256;
+
 #[derive(Debug, Clone, Serialize)]
 struct TransferView {
     session_id: String,
@@ -823,6 +827,9 @@ impl NodeService {
                             existing.size = event.size;
                             existing.status = status.to_owned();
                         } else {
+                            if view.files.len() >= MAX_TRANSFER_FILES {
+                                view.files.remove(0);
+                            }
                             view.files.push(FileView {
                                 file_id,
                                 path: event.path,
@@ -1531,6 +1538,13 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                         existing.size = event.size;
                         existing.status = status.clone();
                     } else {
+                        // The UI only renders a short tail of the file list.
+                        // Keeping every entry would make this scan quadratic
+                        // and serialize hundreds of thousands of objects on
+                        // each state poll.
+                        if view.files.len() >= MAX_TRANSFER_FILES {
+                            view.files.remove(0);
+                        }
                         view.files.push(FileView {
                             file_id,
                             path: event.path,
