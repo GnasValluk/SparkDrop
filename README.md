@@ -1,11 +1,11 @@
-﻿<p align="center">
+<p align="center">
   <img src="app/assets/logo/logo_mark_256.png" width="96" alt="SparkDrop" />
 </p>
 
 <h1 align="center">SparkDrop</h1>
 
 <p align="center"><strong>Fast, private file transfer over your local network</strong><br/>
-Windows and Android Â· mutual TLS 1.3 Â· no account Â· no size limit.</p>
+Windows and Android · mutual TLS 1.3 · no account · no size limit.</p>
 
 <p align="center">
   <a href="https://github.com/GnasValluk/SparkDrop/releases"><img src="https://img.shields.io/github/v/release/GnasValluk/SparkDrop?label=release" alt="Release"></a>
@@ -25,7 +25,7 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 | Windows 11 ARM64 | `SparkDrop-0.1.1.exe` | Runs the x64 build under Windows 11 emulation |
 | Android 7.0+ | `SparkDrop-0.1.1-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
 
-- **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch â€” choose **More info â†’ Run anyway**.
+- **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
 - The APK targets `armeabi-v7a`, `arm64-v8a` and `x86_64`. Flutter does not provide an x86 32-bit engine.
 - `SHA256SUMS.txt` is attached to each release for integrity checks.
@@ -48,21 +48,21 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 | Windows 11 ARM64 | Runs the x64 build under emulation |
 | Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.1.1, tested on an emulator |
 | macOS / iOS | Deferred |
-| Protocol | v5 Â· TCP `47200` Â· UDP discovery `47201` |
+| Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 
 APIs and the wire protocol may change before 1.0.
 
 ## Architecture
 
 ```
-Flutter (UI)  â”€â”€flutter_rust_bridgeâ”€â”€  Rust core
-                                        â”œâ”€ proto    frame / manifest
-                                        â”œâ”€ net      discovery / TLS
-                                        â”œâ”€ engine   chunk / resume / hash
-                                        â”œâ”€ store    SQLite
-                                        â”œâ”€ node     runtime + JSON API
-                                        â”œâ”€ bridge   cdylib for FFI
-                                        â””â”€ cli      nettest / harness
+Flutter (UI)  ──flutter_rust_bridge──  Rust core
+                                        ├─ proto    frame / manifest
+                                        ├─ net      discovery / TLS
+                                        ├─ engine   chunk / resume / hash
+                                        ├─ store    SQLite
+                                        ├─ node     runtime + JSON API
+                                        ├─ bridge   cdylib for FFI
+                                        └─ cli      nettest / harness
 ```
 
 **Invariant:** Flutter never reads or writes file content. Only paths and file descriptors cross the FFI boundary.
@@ -71,18 +71,18 @@ Flutter (UI)  â”€â”€flutter_rust_bridgeâ”€â”€  Rust core
 
 ```
 SparkDrop/
-â”œâ”€ app/                  Flutter (Windows, Android; macOS/iOS on hold)
-â”‚  â”œâ”€ lib/core/          theme, tokens, state, bridge, widgets
-â”‚  â”œâ”€ lib/features/      onboarding, home, send, transfers, history, devices, settings
-â”‚  â”œâ”€ lib/l10n/          vi + en
-â”‚  â””â”€ assets/logo/       brand mark, platform icons, animation
-â”œâ”€ core/                 Cargo workspace
-â”‚  â””â”€ crates/            proto Â· net Â· engine Â· store Â· node Â· bridge Â· api Â· cli
-â”œâ”€ docs/                 protocol Â· architecture Â· android Â· windows Â· brand Â· benchmarks
-â”œâ”€ tools/                bench, fuzz
-â”œâ”€ scripts/              setup / check / run / package-windows
-â”‚  â””â”€ windows/           launcher source for the single-file .exe
-â””â”€ .github/workflows/    CI
+├─ app/                  Flutter (Windows, Android; macOS/iOS on hold)
+│  ├─ lib/core/          theme, tokens, state, bridge, widgets
+│  ├─ lib/features/      onboarding, home, send, transfers, history, devices, settings
+│  ├─ lib/l10n/          vi + en
+│  └─ assets/logo/       brand mark, platform icons, animation
+├─ core/                 Cargo workspace
+│  └─ crates/            proto · net · engine · store · node · bridge · api · cli
+├─ docs/                 protocol · architecture · android · windows · brand · benchmarks
+├─ tools/                bench, fuzz
+├─ scripts/              setup / check / run / package-windows
+│  └─ windows/           launcher source for the single-file .exe
+└─ .github/workflows/    CI
 ```
 
 ## Getting started
@@ -91,8 +91,8 @@ SparkDrop/
 
 | Tool | Version | Scope |
 |---|---|---|
-| Flutter | â‰¥ 3.41 (Dart â‰¥ 3.11) | All targets |
-| Rust | stable â‰¥ 1.85 | All targets |
+| Flutter | ≥ 3.41 (Dart ≥ 3.11) | All targets |
+| Rust | stable ≥ 1.85 | All targets |
 | Visual Studio Build Tools | 2022 + Desktop C++ | Windows desktop |
 | Android SDK | API 36 + Build Tools 36 | Android |
 | Android NDK | 28.2.13676358 | Android (pinned by Flutter) |
@@ -193,4 +193,3 @@ See [`SECURITY.md`](SECURITY.md). Report vulnerabilities through a private chann
 ## License
 
 Apache License 2.0. See [`LICENSE`](LICENSE).
-
