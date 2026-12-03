@@ -7,21 +7,21 @@
 
 | Trường | Giá trị |
 |---|---|
-| Ngày | — |
+| Ngày | 2026-12-03 |
 | SparkDrop | 0.1.0 |
-| Máy A | — |
-| Máy B | — |
-| Kết nối | — |
-| HĐH | — |
-| Ghi chú | — |
+| Máy A | HP Victus 16-e0xxx, Ryzen 5 5600H (6C/12T), 8 GB RAM |
+| Máy B | cùng máy — đo loopback, không phải LAN |
+| Kết nối | loopback (`127.0.0.1`) |
+| HĐH | Windows 11 Home 10.0.26300 |
+| Ghi chú | Số M9 là loopback: đo pipeline, không dùng để tính KPI LAN |
 
 ## Băng thông TCP thô (`nettest`)
 
 | Luồng | Thời gian | Tổng byte | Tốc độ | Ghi chú |
 |---|---|---|---|---|
-| 1 | 10 s | — | — | — |
+| 1 | 10 s | 19.075 MiB | 1.907,5 MiB/s | loopback, release, `--port 47310` |
 
-## Kiểm thử chức năng M1–M5 (loopback, không phải benchmark LAN)
+## Kiểm thử chức năng M1–M9 (loopback, không phải benchmark LAN)
 
 | Ngày | Build | Dữ liệu | Kết quả | Hash |
 |---|---|---|---|---|
@@ -39,6 +39,10 @@
 | 2026-12-02 | debug | 2 tiến trình, QR bị sửa `fp` (M5) | TLS `certificate fingerprint mismatch`, không ghi trust DB | Đúng |
 | 2026-12-02 | debug | `pair --listen` + `discover --seconds 6` (M5) | Thấy 1 peer qua mDNS/UDP, đúng tên/port/fp | Đúng |
 | 2026-12-02 | debug | Ghép lại thiết bị đã tin cậy (M5) | `trust: known device`, bỏ qua nhắc SAS | Đúng |
+| 2026-12-03 | release | 1 GiB một file, loopback, luồng thích ứng (M9) | 254,6 MB/s, 4,22 s, RAM đỉnh 12,0 MiB | Digest phiên khớp |
+| 2026-12-03 | release | 1 GiB một file, loopback, `--streams 4` (M9) | 244,3 MB/s, 4,39 s, RAM đỉnh 12,3 MiB | Digest phiên khớp |
+| 2026-12-03 | release | 1 GiB một file, loopback, `--streams 8` (M9) | 249,0 MB/s, 4,31 s, RAM đỉnh 12,3 MiB | Digest phiên khớp |
+| 2026-12-03 | release | Soak 20 s × 240 vòng × 16 MiB, loopback (M9) | 3,75 GiB, 201,0 MB/s, RSS đỉnh 15,3 MiB, tăng 5,4 MiB | Digest + kích thước khớp từng vòng |
 
 > Số trên chỉ xác nhận pipeline TLS + đa luồng + chunk/batch + ghi đĩa hoạt
 > động; chưa dùng để tính KPI. Benchmark LAN thật sẽ chạy bằng bản release
@@ -53,14 +57,51 @@
 
 | Chỉ số | Mục tiêu | Đo được | Đạt |
 |---|---|---|---|
-| 1 file lớn desktop ↔ desktop | ≥ 90% TCP thô | — | — |
-| 1 file lớn có mobile | ≥ 80% TCP thô | — | — |
-| RAM đỉnh desktop | < 150 MB | — | — |
+| 1 file lớn desktop ↔ desktop | ≥ 90% TCP thô | — (loopback 254,6 MB/s; chưa có LAN) | — |
+| 1 file lớn có mobile | ≥ 80% TCP thô | — (chưa có thiết bị thật) | — |
+| RAM đỉnh desktop | < 150 MB | 15,3 MiB cho tiến trình test core; chưa gồm UI Flutter | ⚠️ một phần |
 | RAM đỉnh mobile | < 100 MB | — | — |
-| 100k × 4 KB (SSD) | ≥ 3.000 file/s | — | — |
+| 100k × 4 KB (SSD) | ≥ 3.000 file/s | 2.400 file/s (20k × 4 KB, 8 luồng) | ❌ |
 | Resume | 0 byte thừa > 1 chunk/luồng | 0 byte thừa sau 3 lần cắt (loopback 6 MiB) | ✅ loopback |
-| Sai lệch dữ liệu | 0 | 0 (loopback M1–M4) | ✅ loopback |
+| Sai lệch dữ liệu | 0 | 0 (loopback M1–M9, gồm soak 240 vòng) | ✅ loopback |
 | Chọn file → byte đầu | < 2 s | — | — |
+
+## Soak và profiling (M9)
+
+Harness: `core/crates/sparkdrop-net/tests/soak.rs`
+
+```bash
+# Ngắn (CI, 4 vòng 4 MiB) — chạy trong `cargo test` bình thường
+cargo test -p sparkdrop-net --test soak
+
+# Dài, có đo RSS
+SPARKDROP_SOAK_SECONDS=60 SPARKDROP_SOAK_FILE_MIB=16 SPARKDROP_SOAK_STREAMS=4 \
+  cargo test -p sparkdrop-net --release --test soak -- --ignored --nocapture
+```
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SPARKDROP_SOAK_SECONDS` | 60 | Ngân sách thời gian (0 = chỉ chạy `ITERATIONS`) |
+| `SPARKDROP_SOAK_ITERATIONS` | 0 | Số vòng tối thiểu |
+| `SPARKDROP_SOAK_FILE_MIB` | 16 | Kích thước payload |
+| `SPARKDROP_SOAK_STREAMS` | thích ứng | Số luồng cố định |
+| `SPARKDROP_SOAK_MAX_GROWTH_MIB` | 64 | Ngưỡng RSS tăng cho phép |
+
+Kết quả 2026-12-03 (release, loopback, 4 luồng):
+
+- 240 vòng trong 20,03 s, tổng 4.026.531.840 byte (3,75 GiB), 201,0 MB/s.
+- RSS đỉnh 15,3 MiB; tăng 5,4 MiB so với lúc bắt đầu — nằm trong ngưỡng 64 MiB.
+- Mỗi vòng so digest phiên và kích thước file nhận; không vòng nào lệch.
+- 1 GiB một file: 4,22 s (254,6 MB/s) khi để thích ứng, chậm hơn khoảng 4 %
+  khi ép 4 hoặc 8 luồng. Trên loopback, đĩa là giới hạn, không phải mạng.
+
+Chưa chạy: soak 24 giờ liên tục (mới 20 s), `netem` mất gói/trễ, và mọi phép đo
+LAN thật. Vì vậy các ô KPI LAN ở trên vẫn để trống thay vì suy ra từ loopback.
+
+> Lưu ý khi đọc %: `nettest` loopback đạt 1.907,5 MiB/s vì chỉ đẩy byte qua
+> socket, không chạm đĩa. Chia tốc độ truyền file (có hash + ghi + fsync) cho
+> con số đó sẽ cho 13 %, không phản ánh KPI LAN. KPI chỉ tính khi đo giữa hai
+> máy thật, với `nettest` chạy ngay trước trên cùng kết nối.
 
 ## Kịch bản
 
@@ -88,6 +129,7 @@
 
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
+| 2026-12-03 | M9 | Fuzz/proptest parser, soak harness, timeout handshake, rà soát bảo mật | proptest 10 property × 512 case pass; phát hiện và sửa panic UTF-8 trong `parse_fingerprint`; soak 20 s tăng RSS 5,4 MiB, digest khớp |
 | 2026-12-01 | M4 | Journal resume + pause/cancel + reconnect | Loopback 6 MiB cắt 3 lần: 3 reconnect, 0 byte gửi lại, digest + nội dung khớp; 256 MiB kill + `--resume`: gửi lại 92,3 MB, SHA-256 khớp |
 | 2026-12-01 | M3 | Manifest theo trang + batch + thư mục | Loopback 20k × 4 KB: digest khớp, 2.400 file/s (release, 8 luồng) |
 | 2026-11-30 | M2 | N kết nối dữ liệu + adaptive streams | Loopback 1 GiB 4 luồng: hash khớp, 515 MB/s (debug) |

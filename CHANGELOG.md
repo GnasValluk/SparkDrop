@@ -87,6 +87,15 @@
   truyền vào lệnh `start`; node không còn phụ thuộc biến môi trường desktop.
 - M7: chọn file/thư mục qua SAF, sao vào cache rồi gửi; mở file nhận qua
   `FileProvider`; màn hình chọn đường dẫn tự chuyển sang picker Android.
+- M7: nút “Lưu vào Downloads” trong lịch sử; API 29+ ghi qua `MediaStore` với
+  `IS_PENDING`, API ≤ 28 dùng thư mục Downloads công khai.
+- M9: harness soak/công suất `tests/soak.rs` (thời gian, kích thước, số luồng,
+  ngưỡng RSS cấu hình qua biến môi trường) và bản chạy ngắn trong `cargo test`.
+- M9: property test cho `Frame`/`FrameHeader`, batch, control message,
+  announcement, pairing ticket, fingerprint và địa chỉ peer.
+- M9: fuzz target `frame`, `control`, `batch`, `discovery`, `pairing` cho
+  `cargo-fuzz` + workflow Linux hằng tuần.
+- M9: `docs/security-review.md` đối chiếu mục 8 của kế hoạch.
 - Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
   cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
   tên, sai fingerprint, vượt hạn mức.
@@ -103,6 +112,10 @@
 
 ### Fixed
 
+- `parse_fingerprint` panic khi chuỗi 64 byte chứa ký tự UTF-8 nhiều byte (QR
+  link hoặc tham số dòng lệnh bị sửa); giờ trả `InvalidFingerprint`.
+- Nhận file: TLS handshake và frame `HELLO` đầu tiên có timeout 10 s, kết nối
+  treo không còn chặn các thiết bị khác.
 - Identity rỗng (ghi lần đầu bị gián đoạn, ví dụ tiến trình bị hệ điều hành
   dừng) được tạo lại thay vì chặn khởi động; file hỏng khác vẫn bị từ chối để
   không âm thầm đổi fingerprint.

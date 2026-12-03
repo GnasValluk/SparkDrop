@@ -65,6 +65,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace -- --test-threads=1
 cargo build -p sparkdrop-bridge
 
+# Soak/công suất (release, loopback)
+$env:SPARKDROP_SOAK_SECONDS='60'; $env:SPARKDROP_SOAK_FILE_MIB='16'
+cargo test -p sparkdrop-net --release --test soak -- --ignored --nocapture
+
+# Fuzz parser (Linux/WSL; không chạy trên Windows)
+cargo +nightly fuzz run frame -- -max_total_time=60
+
 # Flutter (chạy trong app/)
 dart format lib test
 flutter analyze

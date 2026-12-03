@@ -68,6 +68,19 @@ lần trước khi gửi.
 File nhận được mở qua `FileProvider` (`${applicationId}.fileprovider`). Nếu
 không có ứng dụng phù hợp, app hiện toast thay vì crash.
 
+### Lưu vào Downloads
+
+File nhận nằm trong bộ nhớ riêng của ứng dụng. Màn hình lịch sử có nút “Lưu vào
+Downloads” cho mỗi phiên nhận đã xong:
+
+- API 29+: `MainActivity.saveToDownloads` ghi từng file qua
+  `MediaStore.Downloads` vào `Download/SparkDrop/<tên phiên>/…`, đặt
+  `IS_PENDING=1` trong lúc ghi rồi `0` khi xong. Không cần quyền bộ nhớ.
+- API ≤ 28: ghi trực tiếp vào `Environment.DIRECTORY_DOWNLOADS/SparkDrop` với
+  quyền `WRITE_EXTERNAL_STORAGE` khai `maxSdkVersion="28"`.
+- Thư mục được duyệt đệ quy; tên trùng do MediaStore tự đổi, bản cũ không bị ghi
+  đè.
+
 ### Nền và tiết kiệm pin
 
 - `MulticastLock` được giữ khi node chạy để mDNS/UDP multicast hoạt động.
@@ -79,8 +92,10 @@ không có ứng dụng phù hợp, app hiện toast thay vì crash.
 ## Giới hạn hiện tại
 
 - Chưa truyền file descriptor trực tiếp; SAF được xử lý bằng cách sao vào cache.
-- Chưa có màn hình chọn thư mục đích công khai (MediaStore) — file nhận nằm
-  trong bộ nhớ riêng của ứng dụng và mở qua FileProvider.
+- “Lưu vào Downloads” sao chép thêm một lần; file gốc vẫn nằm trong bộ nhớ riêng
+  của ứng dụng cho tới khi người dùng xóa.
+- Chưa tinh chỉnh tham số mobile theo số đo; `MAX_STREAMS_MOBILE = 4`,
+  `MOBILE_CHUNK = 2 MiB` mới là giá trị mặc định từ lý thuyết.
 - Chưa đo pin/khóa màn hình trên thiết bị thật; cần kiểm thử trên vài hãng máy.
 - iOS/M8 tạm hoãn vì chưa có Mac/iPhone; khi có phần cứng sẽ dùng xcframework
   và URL có phạm vi bảo mật.
