@@ -9,6 +9,7 @@ import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/path_input.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
@@ -93,6 +94,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                   paths: _paths,
                                   onAdd: _addFiles,
                                   onAddFolder: _addFolder,
+                                  onAddPaths: _addPaths,
                                   onRemove: (path) =>
                                       setState(() => _paths.remove(path)),
                                 );
@@ -168,6 +170,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       multiple: false,
     );
     if (!mounted) return;
+    setState(() => _paths.addAll(paths.where((p) => !_paths.contains(p))));
+  }
+
+  void _addPaths(List<String> paths) {
+    if (paths.isEmpty || !mounted) return;
     setState(() => _paths.addAll(paths.where((p) => !_paths.contains(p))));
   }
 
@@ -341,6 +348,7 @@ class _ItemsCard extends StatelessWidget {
     required this.paths,
     required this.onAdd,
     required this.onAddFolder,
+    required this.onAddPaths,
     required this.onRemove,
   });
 
@@ -348,6 +356,7 @@ class _ItemsCard extends StatelessWidget {
   final List<String> paths;
   final VoidCallback onAdd;
   final VoidCallback onAddFolder;
+  final ValueChanged<List<String>> onAddPaths;
   final ValueChanged<String> onRemove;
 
   @override
@@ -402,7 +411,9 @@ class _ItemsCard extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: SparkSpacing.sm),
+          const SizedBox(height: SparkSpacing.md),
+          PathInputField(onPaths: onAddPaths),
+          const SizedBox(height: SparkSpacing.md),
           if (paths.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: SparkSpacing.xl),

@@ -110,14 +110,35 @@ void main() {
 
   test('brand palette exposes the two anchor colours', () {
     expect(SparkColors.orange500, const Color(0xFFFF6A1A));
-    expect(SparkColors.orange700, const Color(0xFFC24707));
+    expect(SparkColors.orange700, const Color(0xFFD64000));
   });
 
   test('dark theme uses white for primary actions and the mark', () {
     expect(SparkPalette.dark.primary, SparkColors.inkDark);
     expect(SparkPalette.dark.onPrimary, SparkColors.canvasDark);
     expect(SparkPalette.dark.brand, SparkColors.inkDark);
-    expect(SparkPalette.light.primary, SparkColors.inkLight);
-    expect(SparkPalette.light.brand, SparkColors.orange500);
   });
+
+  test('light primary action keeps AA contrast with its label', () {
+    const light = SparkPalette.light;
+    expect(light.primary, SparkColors.orange500);
+    expect(light.brand, SparkColors.orange500);
+    expect(light.onPrimary, const Color(0xFF241200));
+    expect(
+      _contrast(light.onPrimary, light.primary),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      _contrast(light.accentText, light.surface),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+}
+
+double _contrast(Color foreground, Color background) {
+  final a = foreground.computeLuminance();
+  final b = background.computeLuminance();
+  final lighter = a > b ? a : b;
+  final darker = a > b ? b : a;
+  return (lighter + 0.05) / (darker + 0.05);
 }

@@ -44,13 +44,13 @@ ngoài repo; khi cần cập nhật, thay trực tiếp các tệp trên và ch�
 
 | Vai trò | Hex | Ghi chú |
 |---|---|---|
-| Cam chính | `#FF6A1A` | Màu mark và nhấn thương hiệu ở theme sáng |
-| Cam đậm | `#C24707` | Chữ/link trên nền sáng (WCAG AA) |
-| Cam nhạt | `#FFF3EB` | Nền nhấn rất nhẹ ở theme sáng |
+| Cam chính | `#FF6A1A` | Màu mark và nền nút hành động chính ở theme sáng |
+| Cam đậm | `#D64000` | Chữ, icon và link trên nền sáng (WCAG AA) |
+| Cam nhạt | `#FFF4EE` | Nền nhấn rất nhẹ ở theme sáng |
 | Trắng | `#F4F4F1` | Mark và hành động chính ở theme tối |
-| Đen | `#171716` | Chữ và hành động chính ở theme sáng |
+| Đen | `#1A1A19` | Chữ ở theme sáng |
 | Nền tối | `#0B0B0C` | App dark |
-| Nền sáng | `#F7F7F5` | App light |
+| Nền sáng | `#FCFBFA` | App light (gần trắng, ấm rất nhẹ) |
 
 Không dùng gradient trong UI. Trên nền ảnh phức tạp, đặt mark trong khối nền
 trắng hoặc `#0B0B0C` bo góc.

@@ -13,6 +13,7 @@ import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/drop_zone.dart';
 import 'package:sparkdrop/core/widgets/empty_state.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
+import 'package:sparkdrop/core/widgets/path_input.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
@@ -67,8 +68,10 @@ class HomeScreen extends ConsumerWidget {
             subtitle: l10n.dropSubtitle,
             chooseFilesLabel: l10n.chooseFiles,
             chooseFolderLabel: l10n.chooseFolder,
+            pasteLabel: l10n.pastePathTitle,
             onChooseFiles: () => _pickAndSend(context, folders: false),
             onChooseFolder: () => _pickAndSend(context, folders: true),
+            onPaste: () => _pasteAndSend(context),
           ),
           const SizedBox(height: SparkSpacing.xxxl),
           SectionHeader(
@@ -141,6 +144,16 @@ class HomeScreen extends ConsumerWidget {
       return;
     }
     if (paths.isEmpty || !context.mounted) return;
+    await _sendPaths(context, paths);
+  }
+
+  Future<void> _pasteAndSend(BuildContext context) async {
+    final paths = await PathPasteDialog.show(context);
+    if (paths.isEmpty || !context.mounted) return;
+    await _sendPaths(context, paths);
+  }
+
+  Future<void> _sendPaths(BuildContext context, List<String> paths) async {
     final peer = await showDialog<String>(
       context: context,
       builder: (context) => const _SelectPeerDialog(),

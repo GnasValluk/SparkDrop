@@ -2,19 +2,27 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/features/devices/presentation/devices_screen.dart';
 import 'package:sparkdrop/features/diagnostics/presentation/diagnostics_screen.dart';
 import 'package:sparkdrop/features/history/presentation/history_screen.dart';
 import 'package:sparkdrop/features/home/presentation/home_screen.dart';
+import 'package:sparkdrop/features/onboarding/presentation/welcome_screen.dart';
 import 'package:sparkdrop/features/send/presentation/send_screen.dart';
 import 'package:sparkdrop/features/settings/presentation/settings_screen.dart';
 import 'package:sparkdrop/features/shell/app_shell.dart';
 import 'package:sparkdrop/features/transfers/presentation/transfers_screen.dart';
 
 final appRouter = GoRouter(
-  initialLocation: '/',
+  initialLocation: AppPreferences.instance.onboarded ? '/' : '/welcome',
   routes: [
+    GoRoute(
+      path: '/welcome',
+      name: 'welcome',
+      pageBuilder: (context, state) =>
+          _fadePage(state: state, child: const WelcomeScreen()),
+    ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) =>
           AppShell(navigationShell: navigationShell),

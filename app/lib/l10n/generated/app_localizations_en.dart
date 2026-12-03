@@ -531,4 +531,92 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get portInvalid => 'Enter a port between 1024 and 65535';
+
+  @override
+  String get welcomeTitle => 'Welcome to SparkDrop';
+
+  @override
+  String get welcomeBody =>
+      'Send files directly between devices on your local network — no cloud, no account, no size limit.';
+
+  @override
+  String get welcomeSetup => 'First-time setup';
+
+  @override
+  String get welcomeSetupBody =>
+      'Pick a few options, then start sending files on your local network.';
+
+  @override
+  String get welcomeLanguage => 'Language';
+
+  @override
+  String get welcomeTheme => 'Theme';
+
+  @override
+  String get welcomeFolder => 'Install folder';
+
+  @override
+  String get welcomeFolderHint =>
+      'The app is copied here so the Desktop shortcut opens instantly.';
+
+  @override
+  String get welcomeChooseFolder => 'Choose folder';
+
+  @override
+  String get welcomeShortcut => 'Create a Desktop shortcut';
+
+  @override
+  String get welcomeShortcutHint => 'Open SparkDrop from your main screen';
+
+  @override
+  String get welcomeStart => 'Get started';
+
+  @override
+  String get welcomeSkip => 'Skip';
+
+  @override
+  String get welcomeInstalling => 'Installing…';
+
+  @override
+  String welcomeInstallFailed(String error) {
+    return 'Could not install: $error';
+  }
+
+  @override
+  String get welcomeShortcutFailed =>
+      'Settings saved, but the Desktop shortcut could not be created.';
+
+  @override
+  String get welcomeFeatureLocal => 'No cloud';
+
+  @override
+  String get welcomeFeatureEncrypted => 'TLS 1.3 encrypted';
+
+  @override
+  String get welcomeFeatureFast => 'LAN speed';
+
+  @override
+  String get pastePathTitle => 'Paste a path';
+
+  @override
+  String get pastePathHint => 'Paste a file or folder path';
+
+  @override
+  String get pastePathHelp =>
+      'One path per line. You can paste several quoted paths at once.';
+
+  @override
+  String get pasteFromClipboard => 'Paste';
+
+  @override
+  String get addPath => 'Add';
+
+  @override
+  String get createShortcut => 'Create Desktop shortcut';
+
+  @override
+  String get shortcutCreated => 'SparkDrop shortcut created on the Desktop.';
+
+  @override
+  String get shortcutFailed => 'Could not create the Desktop shortcut.';
 }

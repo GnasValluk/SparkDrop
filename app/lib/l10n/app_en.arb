@@ -223,5 +223,37 @@
   "port": "Port",
   "portHint": "Listening port for transfers (1024–65535)",
   "portRestart": "Port saved — restart SparkDrop to apply",
-  "portInvalid": "Enter a port between 1024 and 65535"
+  "portInvalid": "Enter a port between 1024 and 65535",
+  "welcomeTitle": "Welcome to SparkDrop",
+  "welcomeBody": "Send files directly between devices on your local network — no cloud, no account, no size limit.",
+  "welcomeSetup": "First-time setup",
+  "welcomeSetupBody": "Pick a few options, then start sending files on your local network.",
+  "welcomeLanguage": "Language",
+  "welcomeTheme": "Theme",
+  "welcomeFolder": "Install folder",
+  "welcomeFolderHint": "The app is copied here so the Desktop shortcut opens instantly.",
+  "welcomeChooseFolder": "Choose folder",
+  "welcomeShortcut": "Create a Desktop shortcut",
+  "welcomeShortcutHint": "Open SparkDrop from your main screen",
+  "welcomeStart": "Get started",
+  "welcomeSkip": "Skip",
+  "welcomeInstalling": "Installing…",
+  "welcomeInstallFailed": "Could not install: {error}",
+  "@welcomeInstallFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "welcomeShortcutFailed": "Settings saved, but the Desktop shortcut could not be created.",
+  "welcomeFeatureLocal": "No cloud",
+  "welcomeFeatureEncrypted": "TLS 1.3 encrypted",
+  "welcomeFeatureFast": "LAN speed",
+  "pastePathTitle": "Paste a path",
+  "pastePathHint": "Paste a file or folder path",
+  "pastePathHelp": "One path per line. You can paste several quoted paths at once.",
+  "pasteFromClipboard": "Paste",
+  "addPath": "Add",
+  "createShortcut": "Create Desktop shortcut",
+  "shortcutCreated": "SparkDrop shortcut created on the Desktop.",
+  "shortcutFailed": "Could not create the Desktop shortcut."
 }

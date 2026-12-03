@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
@@ -229,7 +230,7 @@ class _SideRail extends StatelessWidget {
               SparkSpacing.lg,
             ),
             child: Text(
-              'v0.1.0',
+              'v$appVersion',
               textAlign: expanded ? TextAlign.left : TextAlign.center,
               style: SparkType.mono(size: 10, color: palette.textTertiary),
             ),

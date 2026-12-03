@@ -4,40 +4,47 @@
 
 <h1 align="center">SparkDrop</h1>
 
-<p align="center"><strong>Nhanh · Riêng tư · Cục bộ</strong><br/>
-Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội bộ — không cloud, không tài khoản, không giới hạn dung lượng.</p>
+<p align="center"><strong>Truyền file trong LAN, không qua cloud</strong><br/>
+Windows và Android · TLS 1.3 mutual · không tài khoản · không giới hạn dung lượng.</p>
+
+<p align="center">
+  <a href="https://github.com/GnasValluk/SparkDrop/releases"><img src="https://img.shields.io/github/v/release/GnasValluk/SparkDrop?include_prereleases&label=release" alt="Release"></a>
+  <img src="https://img.shields.io/badge/protocol-v5-FF6A1A" alt="Protocol v5">
+</p>
 
 ---
 
-## Tình trạng
+## Tải về
 
-**Giai đoạn:** M7 — Android.
-Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel, backoff kết nối lại, discovery qua mDNS + UDP multicast, ghép đôi PIN/QR với SAS, app desktop đầy đủ (kéo thả, tiến trình từng file, khay hệ thống, thông báo, chẩn đoán), và app Android chạy foreground service, multicast lock, chọn file qua SAF và lưu vào bộ nhớ riêng của ứng dụng.
+Bản mới nhất nằm trong [GitHub Releases](https://github.com/GnasValluk/SparkDrop/releases).
+
+| Nền tảng | Tệp | Ghi chú |
+|---|---|---|
+| Windows 10/11 x64 | `SparkDrop-0.1.0-beta.2.exe` | Một tệp, chạy trực tiếp; lần đầu mở màn hình thiết lập |
+| Android 7.0+ | `SparkDrop-0.1.0-beta.2-android.apk` | ARM64 và x86_64; beta ký bằng debug key |
+
+- **Windows:** chạy `.exe`; chạy tệp của bản mới để cập nhật bản đã cài. Bản beta chưa ký số nên SmartScreen có thể cảnh báo — chọn **More info → Run anyway**.
+- **Android:** cho phép cài từ nguồn không xác định, mở APK và cấp quyền thông báo.
+
+## Tính năng
+
+- **Chỉ trong LAN:** discovery mDNS + UDP multicast, ghép đôi PIN/QR với SAS; không server trung gian.
+- **Bảo mật:** TLS 1.3 mutual, ghim fingerprint, chặn fingerprint thay đổi trước khi kiểm tra PIN.
+- **Truyền lớn:** manifest theo trang, batch file nhỏ, nhiều luồng thích ứng, resume sau rớt mạng, pause/resume/cancel.
+- **Windows:** khay hệ thống, thông báo, kéo thả, chẩn đoán, single-instance, welcome lần đầu (ngôn ngữ, theme, thư mục cài, lối tắt Desktop).
+- **Android:** foreground service, multicast lock, SAF, lưu vào thư mục riêng của ứng dụng.
+- **Gửi nhanh:** chọn tệp/thư mục hoặc dán một/nhiều đường dẫn từ clipboard.
+
+## Trạng thái
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Cargo workspace + 8 crate | ✅ |
-| Protocol frame + control message (postcard) | ✅ |
-| TLS 1.3 mutual + fingerprint pinning | ✅ |
-| `sparkdrop nettest` (TCP thô) | ✅ |
-| CLI `send` / `receive` một file + BLAKE3 | ✅ |
-| N kết nối dữ liệu + `session_token` + CHUNK_ACK | ✅ M2 |
-| Engine: chunk layout, in-flight, luồng thích ứng, path policy | ✅ M2 |
-| Manifest theo trang, batch, thư mục, mtime, chính sách trùng tên | ✅ M3 |
-| Resume bền vững, pause/cancel, tự kết nối lại | ✅ M4 |
-| Discovery mDNS/UDP, ghép đôi PIN/QR, trust store SQLite | ✅ M5 |
-| Flutter shell + theme + logo động | ✅ |
-| Cầu nối FFI Flutter + app desktop | ✅ M6 |
-| Android: cargo-ndk, foreground service, multicast lock, SAF | ✅ M7 |
-| iOS build | ⏸ Tạm hoãn (M8, chưa có Mac/iPhone) |
-| macOS build | ⏸ Tạm hoãn (chưa có máy Mac) |
+| Windows 10/11 x64 | ✅ Phát hành beta |
+| Android 7.0+ (ARM64, x86_64) | ✅ Phát hành beta, đã chạy trên emulator |
+| macOS / iOS | ⏸ Tạm hoãn (chưa có máy build) |
+| Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 
-## Vì sao SparkDrop
-
-- **Tốc độ LAN:** mục tiêu ≥ 90% băng thông TCP thô giữa hai máy desktop.
-- **File khổng lồ:** 100 GB, hàng triệu file nhỏ, resume sau khi rớt mạng.
-- **Riêng tư:** TLS 1.3 mutual, fingerprint pinning, không có server trung gian.
-- **Bốn nền tảng:** Windows, macOS, Android, iOS — cùng một lõi Rust.
+> Bản beta: API, giao thức và định dạng dữ liệu có thể còn thay đổi.
 
 ## Kiến trúc trong 30 giây
 
@@ -58,16 +65,17 @@ Quy tắc bất biến: **Flutter không bao giờ đọc/ghi byte nội dung fi
 
 ```
 SparkDrop/
-├─ app/                  Flutter (Windows, macOS, Android, iOS)
-│  ├─ lib/core/          theme, tokens, motion, widgets
-│  ├─ lib/features/      home, send, transfers, history, devices, settings
+├─ app/                  Flutter (Windows, Android; macOS/iOS tạm hoãn)
+│  ├─ lib/core/          theme, tokens, state, bridge, widgets
+│  ├─ lib/features/      onboarding, home, send, transfers, history, devices, settings
 │  ├─ lib/l10n/          vi + en
 │  └─ assets/logo/       brand mark, platform icons, animation
 ├─ core/                 Cargo workspace
 │  └─ crates/            proto · net · engine · store · node · bridge · api · cli
-├─ docs/                 ui-ux-plan · brand · protocol · architecture
+├─ docs/                 protocol · architecture · android · windows · brand · benchmarks
 ├─ tools/                bench, fuzz
-├─ scripts/              setup / check / run
+├─ scripts/              setup / check / run / package-windows
+│  └─ windows/           launcher nguồn cho bản .exe
 ├─ .github/workflows/    CI
 └─ plan.md               kế hoạch sản phẩm đầy đủ
 ```
@@ -107,7 +115,7 @@ make run
 ```bash
 # Rust
 cd core
-cargo test --workspace
+cargo test --workspace -- --test-threads=1
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 cargo run -p sparkdrop-cli -- nettest --server
@@ -124,6 +132,18 @@ rustup target add aarch64-linux-android x86_64-linux-android
 flutter build apk --debug
 flutter run -d <device-id>
 ```
+
+### Bản phát hành Windows (một tệp `.exe`)
+
+```powershell
+./scripts/package-windows.ps1
+```
+
+Script build Rust bridge + Flutter release, nhúng cả bundle vào một launcher
+`.exe` duy nhất tại `dist/SparkDrop-<version>.exe`. Lần chạy đầu giải nén vào
+`%LOCALAPPDATA%\SparkDrop\app`, mở màn hình chào mừng (logo động, ngôn ngữ, chủ
+đề, thư mục cài, lối tắt Desktop) rồi mới vào ứng dụng. Chi tiết và giới hạn:
+[`docs/windows.md`](docs/windows.md).
 
 ### Đo băng thông thô
 
@@ -217,6 +237,7 @@ cargo run -p sparkdrop-cli -- trusted remove <device-id>
 | [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v5 |
 | [`docs/architecture.md`](docs/architecture.md) | Lớp, luồng dữ liệu, FFI, ADR |
 | [`docs/android.md`](docs/android.md) | Build Android, foreground service, SAF, giới hạn M7 |
+| [`docs/windows.md`](docs/windows.md) | Đóng gói một tệp `.exe`, welcome lần đầu, single-instance |
 | [`docs/benchmarks.md`](docs/benchmarks.md) | Kết quả đo theo mốc |
 
 ## Bảo mật

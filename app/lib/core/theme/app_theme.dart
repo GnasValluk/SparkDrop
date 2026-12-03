@@ -17,7 +17,7 @@ abstract final class SparkTheme {
       primaryContainer: palette.brandSoft,
       onPrimaryContainer: palette.textPrimary,
       secondary: palette.accent,
-      onSecondary: isDark ? palette.onPrimary : Colors.white,
+      onSecondary: palette.onPrimary,
       secondaryContainer: palette.accentSoft,
       onSecondaryContainer: palette.textPrimary,
       tertiary: palette.accentText,
@@ -233,7 +233,9 @@ abstract final class SparkTheme {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
             size: 22,
-            color: selected ? palette.primary : palette.textTertiary,
+            color: selected
+                ? (palette.isDark ? palette.primary : palette.accentText)
+                : palette.textTertiary,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -247,7 +249,10 @@ abstract final class SparkTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: Colors.transparent,
         indicatorColor: palette.brandSoft,
-        selectedIconTheme: IconThemeData(color: palette.primary, size: 21),
+        selectedIconTheme: IconThemeData(
+          color: palette.isDark ? palette.primary : palette.accentText,
+          size: 21,
+        ),
         unselectedIconTheme: IconThemeData(
           color: palette.textTertiary,
           size: 21,
@@ -266,7 +271,7 @@ abstract final class SparkTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return palette.onPrimary;
+            return palette.isDark ? palette.onPrimary : Colors.white;
           }
           return palette.textTertiary;
         }),
@@ -288,13 +293,15 @@ abstract final class SparkTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: palette.surfaceSunken,
-        selectedColor: palette.surfaceRaised,
-        side: BorderSide(color: palette.border),
+        selectedColor: palette.brandSoft,
+        side: BorderSide(
+          color: palette.isDark ? palette.border : palette.borderStrong,
+        ),
         labelStyle: textTheme.labelMedium?.copyWith(
           color: palette.textSecondary,
         ),
         secondaryLabelStyle: textTheme.labelMedium?.copyWith(
-          color: palette.textPrimary,
+          color: palette.isDark ? palette.textPrimary : palette.accentText,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(SparkRadii.pill),

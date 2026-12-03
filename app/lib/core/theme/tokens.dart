@@ -3,32 +3,33 @@ import 'package:flutter/material.dart';
 /// Raw brand palette. Never use these directly in feature code — read
 /// [SparkPalette] from the theme instead.
 ///
-/// v2 direction: a quiet, warm-neutral product surface. The orange scale is
-/// reserved for the logo and a handful of light-theme highlights; the dark
-/// theme is deliberately monochrome with white as the primary action colour.
+/// v2 direction: a warm product surface. The light theme leans on brand orange
+/// for primary actions, selection and focus, with orange-tinted paper neutrals;
+/// the dark theme stays deliberately monochrome with white as the action colour.
 abstract final class SparkColors {
   // SparkDrop brand orange. 500 is the exact logo fill.
-  static const orange50 = Color(0xFFFFF3EB);
-  static const orange100 = Color(0xFFFFE2D1);
+  static const orange50 = Color(0xFFFFF4EE);
+  static const orange100 = Color(0xFFFFE6D8);
   static const orange200 = Color(0xFFFFC3A3);
   static const orange300 = Color(0xFFFF9A6A);
   static const orange400 = Color(0xFFFF7A3D);
   static const orange500 = Color(0xFFFF6A1A);
-  static const orange600 = Color(0xFFEA5A0B);
-  static const orange700 = Color(0xFFC24707);
-  static const orange800 = Color(0xFF9A3908);
-  static const orange900 = Color(0xFF7A2F0A);
-  static const orange950 = Color(0xFF421705);
+  static const orange600 = Color(0xFFF25504);
+  static const orange700 = Color(0xFFD64000);
+  static const orange800 = Color(0xFFA83300);
+  static const orange900 = Color(0xFF7A2A00);
+  static const orange950 = Color(0xFF431600);
 
-  // Light neutrals — warm paper, not blue-grey.
-  static const canvasLight = Color(0xFFF7F7F5);
+  // Light neutrals — crisp warm white. Deliberately low-chroma so the orange
+  // accents stay clean instead of turning the whole surface beige.
+  static const canvasLight = Color(0xFFFCFBFA);
   static const surfaceLight = Color(0xFFFFFFFF);
-  static const sunkenLight = Color(0xFFF0F0EC);
-  static const borderLight = Color(0xFFE5E5DF);
-  static const borderStrongLight = Color(0xFFD2D2CB);
-  static const inkLight = Color(0xFF171716);
-  static const inkSecondaryLight = Color(0xFF62625B);
-  static const inkTertiaryLight = Color(0xFF8E8E86);
+  static const sunkenLight = Color(0xFFF6F3F1);
+  static const borderLight = Color(0xFFEDE8E4);
+  static const borderStrongLight = Color(0xFFDCD3CC);
+  static const inkLight = Color(0xFF1A1A19);
+  static const inkSecondaryLight = Color(0xFF62625C);
+  static const inkTertiaryLight = Color(0xFF8C8C85);
 
   // Dark neutrals — true neutral, no navy cast.
   static const canvasDark = Color(0xFF0B0B0C);
@@ -88,7 +89,7 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
   final Color textSecondary;
   final Color textTertiary;
 
-  /// Main action colour: ink on light, white on dark.
+  /// Main action colour: vivid brand orange on light, white on dark.
   final Color primary;
 
   /// Foreground on [primary].
@@ -124,8 +125,8 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     textPrimary: SparkColors.inkLight,
     textSecondary: SparkColors.inkSecondaryLight,
     textTertiary: SparkColors.inkTertiaryLight,
-    primary: SparkColors.inkLight,
-    onPrimary: Colors.white,
+    primary: SparkColors.orange500,
+    onPrimary: Color(0xFF241200),
     brand: SparkColors.orange500,
     brandSoft: SparkColors.orange50,
     accent: SparkColors.orange600,
@@ -135,7 +136,7 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     success: SparkColors.successLight,
     warning: SparkColors.warningLight,
     danger: SparkColors.dangerLight,
-    shadow: Color(0x14171716),
+    shadow: Color(0x14000000),
     isDark: false,
   );
 

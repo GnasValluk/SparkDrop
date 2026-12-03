@@ -81,6 +81,31 @@ class DesktopIntegration {
     } catch (_) {}
   }
 
+  /// Creates (or replaces) a Desktop shortcut that launches [targetPath].
+  ///
+  /// Implemented in the Windows runner with `IShellLink`, so no extra Flutter
+  /// plugin or PowerShell process is required. Returns false on other
+  /// platforms or when Windows rejects the shortcut.
+  static Future<bool> createDesktopShortcut({
+    required String targetPath,
+    String name = 'SparkDrop',
+    String description = 'SparkDrop — local file transfer',
+  }) async {
+    if (kIsWeb || !Platform.isWindows || targetPath.trim().isEmpty) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('shortcut', {
+            'target': targetPath,
+            'name': name,
+            'description': description,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Shows a desktop notification. Silently does nothing when unavailable.
   static Future<void> notify({
     required String title,

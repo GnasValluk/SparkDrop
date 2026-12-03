@@ -223,5 +223,37 @@
   "port": "Cổng",
   "portHint": "Cổng lắng nghe khi truyền (1024–65535)",
   "portRestart": "Đã lưu cổng — khởi động lại SparkDrop để áp dụng",
-  "portInvalid": "Nhập cổng trong khoảng 1024 đến 65535"
+  "portInvalid": "Nhập cổng trong khoảng 1024 đến 65535",
+  "welcomeTitle": "Chào mừng đến với SparkDrop",
+  "welcomeBody": "Gửi tệp trực tiếp giữa các máy trong cùng mạng nội bộ — không cloud, không tài khoản, không giới hạn dung lượng.",
+  "welcomeSetup": "Thiết lập ban đầu",
+  "welcomeSetupBody": "Chọn vài tùy chọn, sau đó bắt đầu gửi tệp trong mạng nội bộ.",
+  "welcomeLanguage": "Ngôn ngữ",
+  "welcomeTheme": "Chủ đề",
+  "welcomeFolder": "Thư mục cài đặt",
+  "welcomeFolderHint": "Ứng dụng sẽ được sao chép vào đây để mở nhanh từ Desktop.",
+  "welcomeChooseFolder": "Chọn thư mục",
+  "welcomeShortcut": "Tạo lối tắt trên Desktop",
+  "welcomeShortcutHint": "Mở SparkDrop nhanh từ màn hình chính",
+  "welcomeStart": "Bắt đầu sử dụng",
+  "welcomeSkip": "Bỏ qua",
+  "welcomeInstalling": "Đang cài đặt…",
+  "welcomeInstallFailed": "Không thể cài đặt: {error}",
+  "@welcomeInstallFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "welcomeShortcutFailed": "Đã lưu thiết lập nhưng chưa tạo được lối tắt Desktop.",
+  "welcomeFeatureLocal": "Không cần cloud",
+  "welcomeFeatureEncrypted": "Mã hóa TLS 1.3",
+  "welcomeFeatureFast": "Tốc độ LAN",
+  "pastePathTitle": "Dán đường dẫn",
+  "pastePathHint": "Dán đường dẫn tệp hoặc thư mục",
+  "pastePathHelp": "Mỗi dòng một đường dẫn. Có thể dán nhiều đường dẫn trong dấu ngoặc kép.",
+  "pasteFromClipboard": "Dán",
+  "addPath": "Thêm",
+  "createShortcut": "Tạo lối tắt Desktop",
+  "shortcutCreated": "Đã tạo lối tắt SparkDrop trên Desktop.",
+  "shortcutFailed": "Không tạo được lối tắt Desktop."
 }

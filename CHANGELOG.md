@@ -4,6 +4,36 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-03
+
+### Added
+
+- Windows: first-run welcome screen with animated logo, greeting, language and
+  theme pickers, install-folder selection and an optional Desktop shortcut.
+- Windows: `scripts/package-windows.ps1` builds one downloadable `.exe` that
+  extracts the release bundle and launches SparkDrop; later runs prefer the
+  folder recorded during onboarding.
+- Send/Home: paste one or more file/folder paths directly from the clipboard,
+  including quoted paths copied from Explorer.
+- Shell preferences (`%APPDATA%\SparkDrop\preferences.json`) persist theme,
+  locale, first-run state, install folder and shortcut choice.
+- Settings: "Create Desktop shortcut" action.
+
+### Changed
+
+- Light theme now uses the vivid brand orange (`#FF6A1A`) for primary buttons
+  with dark ink labels, and `#D64000` for links/icons, on near-white neutrals
+  without the beige cast. The dark theme stays monochrome.
+
+### Fixed
+
+- Starting `sparkdrop.exe` while SparkDrop is already running now focuses the
+  existing window through a single-instance mutex instead of starting a second
+  engine that fights over the node port and tray icon.
+- The single-file launcher now upgrades the recorded install folder when the
+  bundled version differs, so running a newer `.exe` no longer starts the old
+  copy.
+
 ## [0.1.0-beta.1] - 2026-12-03
 
 ### Added

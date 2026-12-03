@@ -1087,6 +1087,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a port between 1024 and 65535'**
   String get portInvalid;
+
+  /// No description provided for @welcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to SparkDrop'**
+  String get welcomeTitle;
+
+  /// No description provided for @welcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Send files directly between devices on your local network — no cloud, no account, no size limit.'**
+  String get welcomeBody;
+
+  /// No description provided for @welcomeSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'First-time setup'**
+  String get welcomeSetup;
+
+  /// No description provided for @welcomeSetupBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a few options, then start sending files on your local network.'**
+  String get welcomeSetupBody;
+
+  /// No description provided for @welcomeLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get welcomeLanguage;
+
+  /// No description provided for @welcomeTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get welcomeTheme;
+
+  /// No description provided for @welcomeFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Install folder'**
+  String get welcomeFolder;
+
+  /// No description provided for @welcomeFolderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The app is copied here so the Desktop shortcut opens instantly.'**
+  String get welcomeFolderHint;
+
+  /// No description provided for @welcomeChooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get welcomeChooseFolder;
+
+  /// No description provided for @welcomeShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a Desktop shortcut'**
+  String get welcomeShortcut;
+
+  /// No description provided for @welcomeShortcutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open SparkDrop from your main screen'**
+  String get welcomeShortcutHint;
+
+  /// No description provided for @welcomeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get welcomeStart;
+
+  /// No description provided for @welcomeSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get welcomeSkip;
+
+  /// No description provided for @welcomeInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing…'**
+  String get welcomeInstalling;
+
+  /// No description provided for @welcomeInstallFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not install: {error}'**
+  String welcomeInstallFailed(String error);
+
+  /// No description provided for @welcomeShortcutFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings saved, but the Desktop shortcut could not be created.'**
+  String get welcomeShortcutFailed;
+
+  /// No description provided for @welcomeFeatureLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'No cloud'**
+  String get welcomeFeatureLocal;
+
+  /// No description provided for @welcomeFeatureEncrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS 1.3 encrypted'**
+  String get welcomeFeatureEncrypted;
+
+  /// No description provided for @welcomeFeatureFast.
+  ///
+  /// In en, this message translates to:
+  /// **'LAN speed'**
+  String get welcomeFeatureFast;
+
+  /// No description provided for @pastePathTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a path'**
+  String get pastePathTitle;
+
+  /// No description provided for @pastePathHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a file or folder path'**
+  String get pastePathHint;
+
+  /// No description provided for @pastePathHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'One path per line. You can paste several quoted paths at once.'**
+  String get pastePathHelp;
+
+  /// No description provided for @pasteFromClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get pasteFromClipboard;
+
+  /// No description provided for @addPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get addPath;
+
+  /// No description provided for @createShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Desktop shortcut'**
+  String get createShortcut;
+
+  /// No description provided for @shortcutCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'SparkDrop shortcut created on the Desktop.'**
+  String get shortcutCreated;
+
+  /// No description provided for @shortcutFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create the Desktop shortcut.'**
+  String get shortcutFailed;
 }
 
 class _AppLocalizationsDelegate

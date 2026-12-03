@@ -45,6 +45,9 @@ desktop.ini
 !.env.example
 *.local
 
+# Packaging output (single-file launcher, staging, payload zip)
+/dist/
+
 # Logs and local data
 *.log
 /tmp/

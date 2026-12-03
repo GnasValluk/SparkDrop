@@ -528,4 +528,92 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get portInvalid => 'Nhập cổng trong khoảng 1024 đến 65535';
+
+  @override
+  String get welcomeTitle => 'Chào mừng đến với SparkDrop';
+
+  @override
+  String get welcomeBody =>
+      'Gửi tệp trực tiếp giữa các máy trong cùng mạng nội bộ — không cloud, không tài khoản, không giới hạn dung lượng.';
+
+  @override
+  String get welcomeSetup => 'Thiết lập ban đầu';
+
+  @override
+  String get welcomeSetupBody =>
+      'Chọn vài tùy chọn, sau đó bắt đầu gửi tệp trong mạng nội bộ.';
+
+  @override
+  String get welcomeLanguage => 'Ngôn ngữ';
+
+  @override
+  String get welcomeTheme => 'Chủ đề';
+
+  @override
+  String get welcomeFolder => 'Thư mục cài đặt';
+
+  @override
+  String get welcomeFolderHint =>
+      'Ứng dụng sẽ được sao chép vào đây để mở nhanh từ Desktop.';
+
+  @override
+  String get welcomeChooseFolder => 'Chọn thư mục';
+
+  @override
+  String get welcomeShortcut => 'Tạo lối tắt trên Desktop';
+
+  @override
+  String get welcomeShortcutHint => 'Mở SparkDrop nhanh từ màn hình chính';
+
+  @override
+  String get welcomeStart => 'Bắt đầu sử dụng';
+
+  @override
+  String get welcomeSkip => 'Bỏ qua';
+
+  @override
+  String get welcomeInstalling => 'Đang cài đặt…';
+
+  @override
+  String welcomeInstallFailed(String error) {
+    return 'Không thể cài đặt: $error';
+  }
+
+  @override
+  String get welcomeShortcutFailed =>
+      'Đã lưu thiết lập nhưng chưa tạo được lối tắt Desktop.';
+
+  @override
+  String get welcomeFeatureLocal => 'Không cần cloud';
+
+  @override
+  String get welcomeFeatureEncrypted => 'Mã hóa TLS 1.3';
+
+  @override
+  String get welcomeFeatureFast => 'Tốc độ LAN';
+
+  @override
+  String get pastePathTitle => 'Dán đường dẫn';
+
+  @override
+  String get pastePathHint => 'Dán đường dẫn tệp hoặc thư mục';
+
+  @override
+  String get pastePathHelp =>
+      'Mỗi dòng một đường dẫn. Có thể dán nhiều đường dẫn trong dấu ngoặc kép.';
+
+  @override
+  String get pasteFromClipboard => 'Dán';
+
+  @override
+  String get addPath => 'Thêm';
+
+  @override
+  String get createShortcut => 'Tạo lối tắt Desktop';
+
+  @override
+  String get shortcutCreated => 'Đã tạo lối tắt SparkDrop trên Desktop.';
+
+  @override
+  String get shortcutFailed => 'Không tạo được lối tắt Desktop.';
 }

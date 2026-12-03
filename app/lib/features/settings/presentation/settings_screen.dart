@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/desktop/app_installer.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
@@ -105,6 +108,16 @@ class SettingsScreen extends ConsumerWidget {
                       .setMinimizeToTray(value),
                 ),
               ),
+              if (Platform.isWindows)
+                _SettingRow(
+                  title: l10n.createShortcut,
+                  trailing: Icon(
+                    Icons.shortcut_rounded,
+                    size: 18,
+                    color: palette.textTertiary,
+                  ),
+                  onTap: () => _createShortcut(context),
+                ),
             ],
           ),
           const SizedBox(height: SparkSpacing.xxl),
@@ -314,6 +327,14 @@ class SettingsScreen extends ConsumerWidget {
       if (context.mounted) _toast(context, l10n.portRestart);
     } catch (error) {
       if (context.mounted) _toast(context, '$error');
+    }
+  }
+
+  Future<void> _createShortcut(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final created = await AppInstaller.createShortcut();
+    if (context.mounted) {
+      _toast(context, created ? l10n.shortcutCreated : l10n.shortcutFailed);
     }
   }
 

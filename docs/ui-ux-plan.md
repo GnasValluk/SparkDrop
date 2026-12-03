@@ -33,26 +33,27 @@ thương hiệu duy nhất.
 
 ## 2. Màu
 
-Không dùng gradient ở bất kỳ đâu. Cam `#FF6A1A` chỉ là màu thương hiệu của logo
-ở theme sáng và màu chữ/nhấn đạt tương phản; theme tối dùng **trắng** làm màu
-hành động chính.
+Không dùng gradient ở bất kỳ đâu. Theme sáng dùng cam tươi `#FF6A1A` cho nền nút
+hành động chính với chữ nâu đen `#241200`; cam đậm `#D64000` dành cho chữ, icon
+và link cần tương phản. Nền sáng gần trắng, không ngả beige, để cam trông sạch.
+Theme tối vẫn dùng **trắng** làm màu hành động chính.
 
 ### Theme sáng
 
 | Token | Hex | Dùng cho |
 |---|---|---|
-| `canvas` | `#F7F7F5` | Nền ứng dụng |
+| `canvas` | `#FCFBFA` | Nền ứng dụng (gần trắng, ấm rất nhẹ) |
 | `surface` | `#FFFFFF` | Card, rail, top bar |
-| `surfaceSunken` | `#F0F0EC` | Input, segmented, nút phụ |
-| `border` | `#E5E5DF` | Viền 1 px |
-| `borderStrong` | `#D2D2CB` | Hover, viền nhấn |
-| `textPrimary` | `#171716` | Chữ chính, nút primary |
-| `textSecondary` | `#62625B` | Chữ phụ |
-| `textTertiary` | `#8E8E86` | Metadata |
-| `primary` | `#171716` | Hành động chính |
-| `onPrimary` | `#FFFFFF` | Chữ trên nút chính |
+| `surfaceSunken` | `#F6F3F1` | Input, segmented, nút phụ |
+| `border` | `#EDE8E4` | Viền 1 px |
+| `borderStrong` | `#DCD3CC` | Hover, viền nhấn |
+| `textPrimary` | `#1A1A19` | Chữ chính |
+| `textSecondary` | `#62625C` | Chữ phụ |
+| `textTertiary` | `#8C8C85` | Metadata |
+| `primary` | `#FF6A1A` | Nền nút chính, switch, focus ring |
+| `onPrimary` | `#241200` | Chữ/icon trên nền cam (AA) |
 | `brand` | `#FF6A1A` | Logo |
-| `accentText` | `#C24707` | Link/nhấn đạt WCAG AA |
+| `accentText` | `#D64000` | Link/nhấn đạt WCAG AA |
 
 ### Theme tối
 
@@ -201,7 +202,8 @@ Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarVie
 ## 11. Tiêu chí nghiệm thu
 
 - [x] Không còn gradient trong mã UI.
-- [x] Theme tối dùng primary trắng; cam không làm màu hành động chính.
+- [x] Theme tối dùng primary trắng; theme sáng dùng cam tươi `#FF6A1A` với chữ
+  nâu đen trên nền gần trắng.
 - [x] Logo vector sắc nét ở 16–48 px, có animation và tôn trọng reduced motion.
 - [x] Không còn lưới/hero cố định chiều cao gây tràn.
 - [x] `dart format`, `flutter analyze`, `flutter test` sạch.

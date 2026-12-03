@@ -10,16 +10,20 @@ class DropZone extends StatefulWidget {
     required this.subtitle,
     required this.chooseFilesLabel,
     required this.chooseFolderLabel,
+    required this.pasteLabel,
     this.onChooseFiles,
     this.onChooseFolder,
+    this.onPaste,
   });
 
   final String title;
   final String subtitle;
   final String chooseFilesLabel;
   final String chooseFolderLabel;
+  final String pasteLabel;
   final VoidCallback? onChooseFiles;
   final VoidCallback? onChooseFolder;
+  final VoidCallback? onPaste;
 
   @override
   State<DropZone> createState() => _DropZoneState();
@@ -55,6 +59,11 @@ class _DropZoneState extends State<DropZone> {
       onPressed: widget.onChooseFolder,
       icon: const Icon(Icons.folder_outlined, size: 18),
       label: Text(widget.chooseFolderLabel),
+    );
+    final pasteButton = TextButton.icon(
+      onPressed: widget.onPaste,
+      icon: const Icon(Icons.content_paste_rounded, size: 16),
+      label: Text(widget.pasteLabel),
     );
 
     return MouseRegion(
@@ -97,6 +106,8 @@ class _DropZoneState extends State<DropZone> {
                       filesButton,
                       const SizedBox(height: SparkSpacing.sm),
                       folderButton,
+                      const SizedBox(height: SparkSpacing.xs),
+                      pasteButton,
                     ],
                   ),
                 ],
@@ -111,7 +122,7 @@ class _DropZoneState extends State<DropZone> {
                 Wrap(
                   spacing: SparkSpacing.sm,
                   runSpacing: SparkSpacing.sm,
-                  children: [filesButton, folderButton],
+                  children: [filesButton, folderButton, pasteButton],
                 ),
               ],
             );

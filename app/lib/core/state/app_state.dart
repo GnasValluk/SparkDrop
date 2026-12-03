@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sparkdrop/core/state/app_preferences.dart';
 
-/// Theme preference. Defaults to dark to show the brand at its best; the
-/// system option is one tap away in Settings.
+/// Theme preference. First run defaults to the dark brand surface; the
+/// onboarding screen and Settings let the user switch to the warmer light
+/// theme, which now uses the brand orange for primary actions.
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
-  ThemeMode build() => ThemeMode.dark;
+  ThemeMode build() => AppPreferences.instance.themeMode;
 
-  void set(ThemeMode mode) => state = mode;
+  void set(ThemeMode mode) {
+    state = mode;
+    unawaited(AppPreferences.instance.saveThemeMode(mode));
+  }
 }
 
 final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
@@ -16,9 +23,12 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
 
 class LocaleNotifier extends Notifier<Locale> {
   @override
-  Locale build() => const Locale('vi');
+  Locale build() => AppPreferences.instance.locale;
 
-  void set(Locale locale) => state = locale;
+  void set(Locale locale) {
+    state = locale;
+    unawaited(AppPreferences.instance.saveLocale(locale));
+  }
 }
 
 final localeProvider = NotifierProvider<LocaleNotifier, Locale>(

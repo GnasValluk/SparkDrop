@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
@@ -406,7 +407,7 @@ class _TopBar extends StatelessWidget {
           ),
           if (showPill)
             StatusPill(
-              label: 'v0.1.0 · M6',
+              label: 'v$appVersion · $appStage',
               dense: true,
               color: palette.textSecondary,
             ),

@@ -2,6 +2,8 @@
 
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <optional>
@@ -42,6 +44,55 @@ bool BoolArgument(const flutter::EncodableMap* arguments, const char* key,
   }
   const auto* value = std::get_if<bool>(&iterator->second);
   return value == nullptr ? fallback : *value;
+}
+
+// Creates or replaces a .lnk file on the user's Desktop with IShellLink.
+bool CreateDesktopShortcut(const std::wstring& target_path,
+                           const std::wstring& name,
+                           const std::wstring& description) {
+  if (target_path.empty()) {
+    return false;
+  }
+
+  PWSTR desktop = nullptr;
+  if (FAILED(::SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &desktop))) {
+    return false;
+  }
+  std::wstring link_path(desktop);
+  ::CoTaskMemFree(desktop);
+  if (link_path.empty()) {
+    return false;
+  }
+  link_path += L"\\";
+  link_path += name.empty() ? L"SparkDrop" : name;
+  link_path += L".lnk";
+
+  IShellLinkW* shell_link = nullptr;
+  HRESULT result = ::CoCreateInstance(CLSID_ShellLink, nullptr,
+                                      CLSCTX_INPROC_SERVER,
+                                      IID_PPV_ARGS(&shell_link));
+  if (FAILED(result) || shell_link == nullptr) {
+    return false;
+  }
+
+  shell_link->SetPath(target_path.c_str());
+  if (!description.empty()) {
+    shell_link->SetDescription(description.c_str());
+  }
+  const size_t slash = target_path.find_last_of(L"\\/");
+  if (slash != std::wstring::npos) {
+    const std::wstring working_directory = target_path.substr(0, slash);
+    shell_link->SetWorkingDirectory(working_directory.c_str());
+  }
+
+  IPersistFile* persist = nullptr;
+  bool saved = SUCCEEDED(shell_link->QueryInterface(IID_PPV_ARGS(&persist)));
+  if (saved) {
+    saved = SUCCEEDED(persist->Save(link_path.c_str(), TRUE));
+    persist->Release();
+  }
+  shell_link->Release();
+  return saved;
 }
 
 }  // namespace
@@ -137,6 +188,12 @@ void FlutterWindow::RegisterDesktopChannel() {
         } else if (method == "quit") {
           QuitFromTray();
           result->Success();
+        } else if (method == "shortcut") {
+          const auto target = StringArgument(arguments, "target");
+          const auto name = StringArgument(arguments, "name");
+          const auto description = StringArgument(arguments, "description");
+          result->Success(flutter::EncodableValue(CreateDesktopShortcut(
+              target, name.empty() ? L"SparkDrop" : name, description)));
         } else {
           result->NotImplemented();
         }
