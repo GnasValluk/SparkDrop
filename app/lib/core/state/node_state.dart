@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/desktop/desktop_integration.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 
@@ -60,6 +61,8 @@ class NodeController extends Notifier<NodeState> {
   final Set<String> _notifiedOffers = <String>{};
   final Map<String, String> _transferStates = <String, String>{};
   bool _pairingWasSuccessful = false;
+  DateTime? _lastForegroundAt;
+  String? _lastForegroundText;
 
   @override
   NodeState build() {
@@ -77,7 +80,18 @@ class NodeController extends Notifier<NodeState> {
     try {
       final service = NodeService.instance;
       await service.ensureInitialized();
-      final snapshot = await service.start();
+      final config = <String, dynamic>{};
+      if (PlatformIntegration.isAndroid) {
+        await PlatformIntegration.requestNotificationPermission();
+        final paths = await PlatformIntegration.paths();
+        if (paths != null) {
+          config['receive_dir'] = paths.receiveDir;
+          config['identity'] = paths.identityPath;
+          config['store'] = paths.storePath;
+          config['name'] = paths.deviceName;
+        }
+      }
+      final snapshot = await service.start(config: config);
       final version = await service.bridgeVersion();
       final protocol = await service.protocolVersion();
       _prime(snapshot);
@@ -87,6 +101,14 @@ class NodeController extends Notifier<NodeState> {
         bridgeVersion: version,
         protocolVersion: protocol,
       );
+      if (PlatformIntegration.isAndroid) {
+        await PlatformIntegration.acquireMulticast();
+        _lastForegroundText = _foregroundText(snapshot);
+        await PlatformIntegration.startForeground(
+          title: 'SparkDrop',
+          text: _lastForegroundText!,
+        );
+      }
       _timer?.cancel();
       _timer = Timer.periodic(_pollInterval, (_) => _poll());
     } catch (error) {
@@ -106,11 +128,49 @@ class NodeController extends Notifier<NodeState> {
         loading: false,
         clearError: true,
       );
+      if (PlatformIntegration.isAndroid) _updateForeground(snapshot);
     } catch (error) {
       state = state.copyWith(error: error.toString());
     } finally {
       _polling = false;
     }
+  }
+
+  String _foregroundText(NodeSnapshot snapshot) {
+    final vi = ref.read(localeProvider).languageCode == 'vi';
+    final active = snapshot.transfers
+        .where(
+          (transfer) =>
+              !transfer.complete && !transfer.failed && !transfer.paused,
+        )
+        .toList(growable: false);
+    if (active.isEmpty) {
+      return vi ? 'Đang chạy nền · sẵn sàng nhận' : 'Running in the background';
+    }
+    final transfer = active.first;
+    final percent = transfer.bytesTotal > 0
+        ? ' · ${(transfer.bytesDone * 100 / transfer.bytesTotal).clamp(0, 100).toStringAsFixed(0)}%'
+        : '';
+    final verb = transfer.direction == 'send'
+        ? (vi ? 'Đang gửi' : 'Sending')
+        : (vi ? 'Đang nhận' : 'Receiving');
+    final extra = active.length > 1 ? ' (+${active.length - 1})' : '';
+    return '$verb ${transfer.peerName}$percent$extra';
+  }
+
+  void _updateForeground(NodeSnapshot snapshot) {
+    final text = _foregroundText(snapshot);
+    if (text == _lastForegroundText) return;
+    final now = DateTime.now();
+    if (_lastForegroundAt != null &&
+        now.difference(_lastForegroundAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastForegroundAt = now;
+    _lastForegroundText = text;
+    unawaited(
+      PlatformIntegration.updateForeground(title: 'SparkDrop', text: text),
+    );
   }
 
   void _prime(NodeSnapshot snapshot) {

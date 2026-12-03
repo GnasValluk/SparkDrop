@@ -1,4 +1,4 @@
-.PHONY: setup check test rust-test flutter-test run
+.PHONY: setup check test rust-test flutter-test run android rust-android
 
 setup:
 	cd app && flutter pub get && flutter gen-l10n
@@ -16,3 +16,9 @@ test: check
 
 run:
 	cd app && flutter run -d windows
+
+android:
+	cd app && flutter build apk --debug
+
+rust-android:
+	cd core && cargo ndk -t arm64-v8a -t x86_64 -o ../app/android/app/src/main/jniLibs build -p sparkdrop-bridge --release

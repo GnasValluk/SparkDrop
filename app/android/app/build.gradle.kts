@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -20,10 +22,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "app.sparkdrop.sparkdrop"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -41,4 +40,47 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+}
+
+// Build the Rust bridge for the ABIs the app ships. `cargo ndk` is used so the
+// same crates compile for Android and desktop; the output is a build artifact
+// and is not committed.
+val repoRoot = rootProject.projectDir.resolve("../..").canonicalFile
+val coreDir = File(repoRoot, "core")
+val jniLibsDir = File(projectDir, "src/main/jniLibs")
+
+val cargoNdk by tasks.registering(Exec::class) {
+    group = "rust"
+    description = "Build sparkdrop-bridge for Android with cargo ndk"
+    workingDir = coreDir
+    val ndk = runCatching { android.ndkDirectory.absolutePath }.getOrNull()
+    if (ndk != null) {
+        environment("ANDROID_NDK_HOME", ndk)
+        environment("ANDROID_NDK_ROOT", ndk)
+    }
+    inputs.dir(File(coreDir, "crates"))
+    inputs.file(File(coreDir, "Cargo.toml"))
+    outputs.dir(jniLibsDir)
+    commandLine(
+        "cargo",
+        "ndk",
+        "-t",
+        "arm64-v8a",
+        "-t",
+        "x86_64",
+        "-o",
+        jniLibsDir.absolutePath,
+        "build",
+        "-p",
+        "sparkdrop-bridge",
+        "--release",
+    )
+}
+
+tasks.matching { it.name.matches(Regex("merge.*JniLibFolders")) }.configureEach {
+    dependsOn(cargoNdk)
 }

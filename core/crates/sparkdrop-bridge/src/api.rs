@@ -36,6 +36,7 @@ pub fn sd_version() -> String {
 }
 
 /// Native file/folder chooser. Empty when the user cancels.
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 pub fn sd_pick_paths(folders: bool, multiple: bool) -> Vec<String> {
     if folders {
         return rfd::FileDialog::new()
@@ -57,7 +58,14 @@ pub fn sd_pick_paths(folders: bool, multiple: bool) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Mobile shells use their own document picker and pass filesystem paths.
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+pub fn sd_pick_paths(_folders: bool, _multiple: bool) -> Vec<String> {
+    Vec::new()
+}
+
 /// Open a received file or folder in the platform file manager.
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 pub fn sd_open_path(path: String) -> String {
     use std::path::Path;
 
@@ -86,6 +94,12 @@ pub fn sd_open_path(path: String) -> String {
         Ok(_) => String::new(),
         Err(error) => error.to_string(),
     }
+}
+
+/// Mobile shells open files through the platform channel instead.
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+pub fn sd_open_path(_path: String) -> String {
+    String::new()
 }
 
 /// Wire protocol version spoken by this build.

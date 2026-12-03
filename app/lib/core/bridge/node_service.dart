@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/src/rust/api.dart';
 import 'package:sparkdrop/src/rust/frb_generated.dart';
 
@@ -51,8 +52,8 @@ class NodeService {
     return decoded['data'];
   }
 
-  Future<NodeSnapshot> start() async {
-    final data = await call('start');
+  Future<NodeSnapshot> start({Map<String, dynamic> config = const {}}) async {
+    final data = await call('start', {'config': config});
     return NodeSnapshot.fromJson(_asMap(data));
   }
 
@@ -171,11 +172,21 @@ class NodeService {
     bool folders = false,
     bool multiple = true,
   }) async {
+    if (PlatformIntegration.isAndroid) {
+      return PlatformIntegration.pickFiles(
+        folders: folders,
+        multiple: multiple,
+      );
+    }
     await ensureInitialized();
     return sdPickPaths(folders: folders, multiple: multiple);
   }
 
   Future<void> openPath(String path) async {
+    if (PlatformIntegration.isAndroid) {
+      await PlatformIntegration.openPath(path);
+      return;
+    }
     await ensureInitialized();
     final error = await sdOpenPath(path: path);
     if (error.isNotEmpty) throw NodeException(error);
@@ -185,6 +196,10 @@ class NodeService {
       value is Map<String, dynamic> ? value : const {};
 
   static String _libraryPath() {
+    if (PlatformIntegration.isAndroid) {
+      // Android loads native libraries from the APK's lib directory by name.
+      return 'libsparkdrop_bridge.so';
+    }
     final extension = Platform.isWindows
         ? '.dll'
         : Platform.isMacOS

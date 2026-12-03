@@ -20,6 +20,7 @@ app/linux/flutter/ephemeral/
 app/android/.gradle/
 app/android/local.properties
 app/android/key.properties
+app/android/app/src/main/jniLibs/
 app/**/*.iml
 
 # Localization output is generated at build time by `flutter gen-l10n`

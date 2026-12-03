@@ -1,0 +1,162 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// Paths the Android shell provides to the Rust node.
+class PlatformPaths {
+  const PlatformPaths({
+    required this.dataDir,
+    required this.cacheDir,
+    required this.receiveDir,
+    required this.downloadsDir,
+    this.deviceName = 'Android',
+  });
+
+  final String dataDir;
+  final String cacheDir;
+  final String receiveDir;
+  final String downloadsDir;
+  final String deviceName;
+
+  String get identityPath => '$dataDir/identity.bin';
+  String get storePath => '$dataDir/sparkdrop.sqlite3';
+
+  static PlatformPaths fromMap(Map<dynamic, dynamic> map) => PlatformPaths(
+    dataDir: map['dataDir'] as String? ?? '',
+    cacheDir: map['cacheDir'] as String? ?? '',
+    receiveDir: map['receiveDir'] as String? ?? '',
+    downloadsDir: map['downloadsDir'] as String? ?? '',
+    deviceName: map['deviceName'] as String? ?? 'Android',
+  );
+}
+
+/// Small bridge to the Android shell.
+///
+/// Android needs a few things a pure Dart app cannot do by itself: SAF file
+/// picking, app-private storage paths, a multicast lock for discovery, and a
+/// foreground service that keeps transfers alive with the screen off. Desktop
+/// keeps using [DesktopIntegration] for tray and notifications.
+class PlatformIntegration {
+  PlatformIntegration._();
+
+  static const _channel = MethodChannel('sparkdrop/platform');
+
+  static bool get isAndroid => !kIsWeb && Platform.isAndroid;
+
+  static Future<PlatformPaths?> paths() async {
+    if (!isAndroid) return null;
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'paths',
+      );
+      if (result == null) return null;
+      return PlatformPaths.fromMap(result);
+    } catch (error) {
+      debugPrint('sparkdrop: platform paths unavailable: $error');
+      return null;
+    }
+  }
+
+  static Future<void> acquireMulticast() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('acquireMulticast');
+    } catch (error) {
+      debugPrint('sparkdrop: multicast lock failed: $error');
+    }
+  }
+
+  static Future<void> releaseMulticast() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('releaseMulticast');
+    } catch (_) {}
+  }
+
+  static Future<List<String>> pickFiles({
+    bool folders = false,
+    bool multiple = true,
+  }) async {
+    if (!isAndroid) return const [];
+    try {
+      final result = await _channel.invokeMethod<List<dynamic>>('pickFiles', {
+        'folders': folders,
+        'multiple': multiple,
+      });
+      return [
+        for (final item in result ?? const [])
+          if (item is String && item.isNotEmpty) item,
+      ];
+    } catch (error) {
+      debugPrint('sparkdrop: picker failed: $error');
+      return const [];
+    }
+  }
+
+  static Future<bool> openPath(String path) async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openPath', {'path': path}) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> startForeground({
+    required String title,
+    required String text,
+  }) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('startForeground', {
+        'title': title,
+        'text': text,
+      });
+    } catch (error) {
+      debugPrint('sparkdrop: foreground service failed: $error');
+    }
+  }
+
+  static Future<void> updateForeground({
+    required String title,
+    required String text,
+  }) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('updateForeground', {
+        'title': title,
+        'text': text,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> stopForeground() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('stopForeground');
+    } catch (_) {}
+  }
+
+  static Future<void> notify({
+    required String title,
+    required String body,
+  }) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('notify', {
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> requestNotificationPermission() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('requestNotificationPermission');
+    } catch (_) {}
+  }
+}

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 
 /// Native desktop integration that does not require a Flutter plugin.
 ///
@@ -105,6 +106,8 @@ class DesktopIntegration {
         ]);
       } else if (Platform.isLinux) {
         await Process.run('notify-send', ['--app-name=SparkDrop', title, body]);
+      } else if (Platform.isAndroid) {
+        await PlatformIntegration.notify(title: title, body: body);
       }
     } catch (_) {
       // Notifications are best-effort; never block a transfer on them.

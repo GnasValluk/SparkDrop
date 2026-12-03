@@ -11,8 +11,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 
 ## Tình trạng
 
-**Giai đoạn:** M6 — ứng dụng desktop Flutter với cầu nối Rust.
-Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel, backoff kết nối lại, discovery qua mDNS + UDP multicast, ghép đôi PIN/QR với SAS, và app desktop đầy đủ (kéo thả, tiến trình từng file, khay hệ thống, thông báo, chẩn đoán).
+**Giai đoạn:** M7 — Android.
+Đã có mutual TLS 1.3, ghim fingerprint, N kết nối dữ liệu với `session_token`, ACK gộp, giới hạn in-flight, số luồng thích ứng, manifest theo trang, batch file nhỏ, xử lý trùng tên, journal resume, pause/resume/cancel, backoff kết nối lại, discovery qua mDNS + UDP multicast, ghép đôi PIN/QR với SAS, app desktop đầy đủ (kéo thả, tiến trình từng file, khay hệ thống, thông báo, chẩn đoán), và app Android chạy foreground service, multicast lock, chọn file qua SAF và lưu vào bộ nhớ riêng của ứng dụng.
 
 | Hạng mục | Trạng thái |
 |---|---|
@@ -28,7 +28,8 @@ Truyền file trực tiếp giữa các thiết bị trong cùng mạng nội b�
 | Discovery mDNS/UDP, ghép đôi PIN/QR, trust store SQLite | ✅ M5 |
 | Flutter shell + theme + logo động | ✅ |
 | Cầu nối FFI Flutter + app desktop | ✅ M6 |
-| Android/iOS build | ⏳ M7–M8 |
+| Android: cargo-ndk, foreground service, multicast lock, SAF | ✅ M7 |
+| iOS build | ⏳ M8 |
 
 ## Vì sao SparkDrop
 
@@ -79,7 +80,9 @@ SparkDrop/
 | Flutter | ≥ 3.41 (Dart ≥ 3.11) | `flutter doctor` |
 | Rust | stable ≥ 1.85 | `rustup` |
 | Visual Studio Build Tools | 2022 + Desktop C++ | Windows desktop |
-| Android SDK | API 36 + Build Tools | Android |
+| Android SDK | API 36 + Build Tools 36 | Android |
+| Android NDK | 28.2.13676358 | Android (do Flutter quy định) |
+| `cargo-ndk` | 4.x | Android, cài bằng `cargo install cargo-ndk --locked` |
 | Xcode | 16+ | iOS/macOS (chỉ trên macOS) |
 
 ### Cài đặt
@@ -114,6 +117,11 @@ flutter analyze
 flutter test
 flutter run -d windows
 flutter gen-l10n
+
+# Android (Gradle tự gọi cargo ndk)
+rustup target add aarch64-linux-android x86_64-linux-android
+flutter build apk --debug
+flutter run -d <device-id>
 ```
 
 ### Đo băng thông thô
@@ -205,8 +213,9 @@ cargo run -p sparkdrop-cli -- trusted remove <device-id>
 | [`plan.md`](plan.md) | Kế hoạch sản phẩm, KPI, lộ trình M0–M10 |
 | [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, màn hình, accessibility |
 | [`docs/brand.md`](docs/brand.md) | Logo, màu, khoảng trống an toàn |
-| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v4 |
+| [`docs/protocol.md`](docs/protocol.md) | Đặc tả giao thức v5 |
 | [`docs/architecture.md`](docs/architecture.md) | Lớp, luồng dữ liệu, FFI, ADR |
+| [`docs/android.md`](docs/android.md) | Build Android, foreground service, SAF, giới hạn M7 |
 | [`docs/benchmarks.md`](docs/benchmarks.md) | Kết quả đo theo mốc |
 
 ## Bảo mật

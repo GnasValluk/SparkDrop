@@ -8,7 +8,15 @@ flutter gen-l10n        # after editing lib/l10n/*.arb
 flutter run -d windows
 flutter analyze
 flutter test
+
+# Android: Gradle builds the Rust bridge with cargo ndk first
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk --locked   # once
+flutter build apk --debug
 ```
+
+See [`../docs/android.md`](../docs/android.md) for the Android shell, SAF picker
+and foreground service.
 
 ## Layout
 
@@ -19,6 +27,7 @@ lib/
 ├─ core/
 │  ├─ bridge/               JSON command client + models for the Rust node
 │  ├─ desktop/              native tray, notifications, drag-and-drop
+│  ├─ platform/             Android shell channel (paths, SAF, foreground service)
 │  ├─ routing/              go_router: 5-tab shell + send/diagnostics
 │  ├─ state/                Riverpod theme, locale and node state
 │  ├─ theme/                tokens, palette extension, light/dark ThemeData

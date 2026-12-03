@@ -77,6 +77,16 @@
   thủ công sau khi khởi động lại (một path; cần thiết bị kia trực tuyến).
 - M6: chẩn đoán đo thông lượng thật qua kết nối mutual TLS (`PROBE`/`PROBE_ACK`,
   mặc định 32 MiB), hiển thị interface/port/warning và xuất snapshot chẩn đoán.
+- M7: Android shell gồm `MainActivity` + `TransferService`: foreground service
+  `dataSync` giữ tiến trình khi tắt màn hình (kèm partial wake lock), notification
+  tiến trình gửi/nhận, `MulticastLock` cho discovery và xin quyền thông báo
+  Android 13+.
+- M7: Gradle task `cargoNdk` build `sparkdrop-bridge` cho `arm64-v8a`/`x86_64`
+  bằng `cargo ndk`; bridge chỉ phụ thuộc `rfd` trên desktop.
+- M7: đường dẫn dữ liệu Android (`filesDir`, external files Downloads) được
+  truyền vào lệnh `start`; node không còn phụ thuộc biến môi trường desktop.
+- M7: chọn file/thư mục qua SAF, sao vào cache rồi gửi; mở file nhận qua
+  `FileProvider`; màn hình chọn đường dẫn tự chuyển sang picker Android.
 - Integration test loopback: truyền file nhiều chunk trên 4 luồng, file rỗng,
   cây thư mục có mtime, 300 file nhỏ nhiều trang manifest, ba chính sách trùng
   tên, sai fingerprint, vượt hạn mức.
@@ -90,6 +100,12 @@
 - Tài liệu: UI/UX plan, brand, protocol draft, architecture, benchmarks.
 - CI: Rust (fmt/clippy/test trên 3 HĐH), Flutter (analyze/test/build Windows).
 - Script thiết lập môi trường Windows/macOS.
+
+### Fixed
+
+- Identity rỗng (ghi lần đầu bị gián đoạn, ví dụ tiến trình bị hệ điều hành
+  dừng) được tạo lại thay vì chặn khởi động; file hỏng khác vẫn bị từ chối để
+  không âm thầm đổi fingerprint.
 
 ### Notes
 

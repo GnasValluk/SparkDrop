@@ -1,0 +1,103 @@
+# Android
+
+M7 đưa lõi Rust và ứng dụng Flutter lên Android. Tài liệu này ghi lại cách
+build, các thành phần chỉ có trên Android và những giới hạn còn lại.
+
+## Build
+
+Yêu cầu:
+
+- Android SDK: platform 36, build-tools 36, NDK `28.2.13676358`.
+- Rust targets: `aarch64-linux-android`, `x86_64-linux-android`.
+- `cargo-ndk` 4.x (`cargo install cargo-ndk --locked`).
+
+```bash
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk --locked
+
+cd app
+flutter build apk --debug
+```
+
+Gradle chạy task `cargoNdk` trước `merge*JniLibFolders`, biên dịch
+`sparkdrop-bridge` cho `arm64-v8a` và `x86_64`, rồi đặt
+`libsparkdrop_bridge.so` vào `app/src/main/jniLibs/`. Thư mục `jniLibs` là đầu ra
+build và không được commit.
+
+Có thể gọi riêng:
+
+```bash
+cd core
+cargo ndk -t arm64-v8a -t x86_64 \
+  -o ../app/android/app/src/main/jniLibs \
+  build -p sparkdrop-bridge --release
+```
+
+Nếu `cargo ndk` báo thiếu NDK, đặt `ANDROID_NDK_HOME` trỏ tới
+`$ANDROID_HOME/ndk/28.2.13676358`.
+
+## Thành phần Android
+
+| Thành phần | Vai trò |
+|---|---|
+| `MainActivity.kt` | Kênh `sparkdrop/platform`: đường dẫn ứng dụng, multicast lock, SAF picker, mở file, điều khiển foreground service |
+| `TransferService.kt` | Foreground service `dataSync` giữ tiến trình sống khi tắt màn hình; notification tiến trình |
+| `jniLibs/libsparkdrop_bridge.so` | Cầu nối FRB do Gradle build |
+| Rust `sparkdrop-node` | Runtime, discovery, pairing, truyền file (không đổi so với desktop) |
+
+### Đường dẫn dữ liệu
+
+Rust không dựa vào biến môi trường trên Android. Dart lấy từ `MainActivity`:
+
+- `dataDir`: `filesDir` — identity, SQLite, log.
+- `receiveDir`: `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop` — nơi nhận
+  file, không cần quyền bộ nhớ.
+- `cacheDir`: bản sao tạm của file chọn qua SAF trước khi gửi.
+
+Các đường dẫn này được truyền trong lệnh `start` (`identity`, `store`,
+`receive_dir`, `name`).
+
+### Chọn và mở file
+
+Android không trả đường dẫn filesystem từ SAF. `MainActivity` mở
+`ACTION_OPEN_DOCUMENT` (hoặc `ACTION_OPEN_DOCUMENT_TREE` cho thư mục), sao nội
+dung vào `cacheDir/picked/`, rồi trả đường dẫn cho Rust. Cách này giữ API gửi
+theo path hiện tại và không cần quyền bộ nhớ; đổi lại file lớn bị sao chép một
+lần trước khi gửi.
+
+File nhận được mở qua `FileProvider` (`${applicationId}.fileprovider`). Nếu
+không có ứng dụng phù hợp, app hiện toast thay vì crash.
+
+### Nền và tiết kiệm pin
+
+- `MulticastLock` được giữ khi node chạy để mDNS/UDP multicast hoạt động.
+- Foreground service được bật ngay sau khi node khởi động; service giữ
+  `PARTIAL_WAKE_LOCK` và notification cập nhật tiến trình đang gửi/nhận (tối đa
+  2 giây một lần).
+- Android 13+ xin `POST_NOTIFICATIONS` khi khởi động lần đầu.
+
+## Giới hạn hiện tại
+
+- Chưa truyền file descriptor trực tiếp; SAF được xử lý bằng cách sao vào cache.
+- Chưa có màn hình chọn thư mục đích công khai (MediaStore) — file nhận nằm
+  trong bộ nhớ riêng của ứng dụng và mở qua FileProvider.
+- Chưa đo pin/khóa màn hình trên thiết bị thật; cần kiểm thử trên vài hãng máy.
+- Chưa build iOS; M8 sẽ dùng xcframework và URL có phạm vi bảo mật.
+
+## Kiểm thử
+
+```bash
+cd app
+flutter build apk --debug
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+adb shell am start -n app.sparkdrop.sparkdrop/.MainActivity
+adb logcat -s flutter:* AndroidRuntime:E
+```
+
+Kịch bản tối thiểu:
+
+1. Mở app, cấp quyền thông báo, xác nhận notification foreground xuất hiện.
+2. Ghép đôi với máy Windows trong cùng mạng.
+3. Gửi một file từ Windows sang Android; mở file từ màn hình lịch sử.
+4. Gửi một file từ Android sang Windows qua SAF picker.
+5. Tắt màn hình khi đang nhận file lớn; phiên phải tiếp tục.
