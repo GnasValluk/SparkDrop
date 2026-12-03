@@ -34,7 +34,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String homeSubtitle(String network) {
-    return 'Máy của bạn đang ở trên $network';
+    return 'Đang kết nối qua $network';
   }
 
   @override
@@ -145,7 +145,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get addMore => 'Thêm mục';
 
   @override
-  String get encryptedNote => 'Mã hóa đầu cuối · TLS 1.3';
+  String get encryptedNote => 'TLS 1.3 · Xác thực hai phía';
 
   @override
   String get transfersTitle => 'Truyền';
@@ -239,7 +239,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get settingsTitle => 'Cài đặt';
 
   @override
-  String get settingsSubtitle => 'Tinh chỉnh SparkDrop theo mạng của bạn';
+  String get settingsSubtitle => 'Tùy chỉnh SparkDrop cho mạng của bạn';
 
   @override
   String get general => 'Chung';
@@ -299,10 +299,50 @@ class AppLocalizationsVi extends AppLocalizations {
   String get version => 'Phiên bản';
 
   @override
+  String get maintenance => 'Bảo trì';
+
+  @override
+  String get resetApp => 'Đặt lại ứng dụng';
+
+  @override
+  String get resetAppHint =>
+      'Xóa danh tính, thiết bị tin cậy, lịch sử và tùy chọn. SparkDrop mở lại màn hình chào mừng.';
+
+  @override
+  String get resetConfirmTitle => 'Đặt lại SparkDrop?';
+
+  @override
+  String get resetConfirmBody =>
+      'Danh tính thiết bị, thiết bị tin cậy, lịch sử truyền và tùy chọn sẽ bị xóa. Tệp bạn đã lưu vào thư mục Downloads được giữ nguyên. Không thể hoàn tác.';
+
+  @override
+  String get resetConfirmAction => 'Đặt lại';
+
+  @override
+  String get uninstallApp => 'Gỡ cài đặt ứng dụng';
+
+  @override
+  String get uninstallAppHint =>
+      'Xóa bản cài đặt, lối tắt và dữ liệu ứng dụng khỏi máy này.';
+
+  @override
+  String get uninstallConfirmTitle => 'Gỡ cài đặt SparkDrop?';
+
+  @override
+  String get uninstallConfirmBody =>
+      'SparkDrop sẽ đóng, sau đó bản cài đặt, lối tắt và dữ liệu ứng dụng sẽ bị xóa. Tệp bạn đã lưu vào thư mục Downloads được giữ nguyên.';
+
+  @override
+  String get uninstallConfirmAction => 'Gỡ cài đặt';
+
+  @override
+  String get working => 'Đang xử lý…';
+
+  @override
   String get diagnosticsTitle => 'Chẩn đoán';
 
   @override
-  String get diagnosticsSubtitle => 'Đo đường truyền trước khi đổ lỗi cho app';
+  String get diagnosticsSubtitle => 'Kiểm tra kết nối mạng và nhật ký ứng dụng';
 
   @override
   String get rawThroughput => 'Băng thông TCP thô';
@@ -317,7 +357,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get logs => 'Nhật ký';
 
   @override
-  String get logsHint => 'Không bao giờ ghi nội dung tệp vào log';
+  String get logsHint => 'Không ghi nội dung tệp vào nhật ký';
 
   @override
   String get commonDone => 'Xong';
@@ -438,6 +478,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get desktopSection => 'Máy tính';
 
   @override
+  String get systemSection => 'Hệ thống';
+
+  @override
   String get notifications => 'Thông báo';
 
   @override
@@ -534,27 +577,27 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get welcomeBody =>
-      'Gửi tệp trực tiếp giữa các máy trong cùng mạng nội bộ — không cloud, không tài khoản, không giới hạn dung lượng.';
+      'Truyền tệp trực tiếp giữa các thiết bị trong mạng nội bộ. Không máy chủ, không tài khoản, không giới hạn dung lượng.';
 
   @override
-  String get welcomeSetup => 'Thiết lập ban đầu';
+  String get welcomeSetup => 'Thiết lập nhanh';
 
   @override
   String get welcomeSetupBody =>
-      'Chọn vài tùy chọn, sau đó bắt đầu gửi tệp trong mạng nội bộ.';
+      'Chọn ngôn ngữ và giao diện bạn muốn dùng. Có thể thay đổi bất cứ lúc nào trong Cài đặt.';
 
   @override
   String get welcomeLanguage => 'Ngôn ngữ';
 
   @override
-  String get welcomeTheme => 'Chủ đề';
+  String get welcomeTheme => 'Giao diện';
 
   @override
   String get welcomeFolder => 'Thư mục cài đặt';
 
   @override
   String get welcomeFolderHint =>
-      'Ứng dụng sẽ được sao chép vào đây để mở nhanh từ Desktop.';
+      'SparkDrop được cài tại thư mục này và mở từ lối tắt trên Desktop.';
 
   @override
   String get welcomeChooseFolder => 'Chọn thư mục';
@@ -563,13 +606,13 @@ class AppLocalizationsVi extends AppLocalizations {
   String get welcomeShortcut => 'Tạo lối tắt trên Desktop';
 
   @override
-  String get welcomeShortcutHint => 'Mở SparkDrop nhanh từ màn hình chính';
+  String get welcomeShortcutHint => 'Thêm lối tắt SparkDrop trên Desktop.';
 
   @override
-  String get welcomeStart => 'Bắt đầu sử dụng';
+  String get welcomeStart => 'Bắt đầu';
 
   @override
-  String get welcomeSkip => 'Bỏ qua';
+  String get welcomeSkip => 'Để sau';
 
   @override
   String get welcomeInstalling => 'Đang cài đặt…';
@@ -584,13 +627,13 @@ class AppLocalizationsVi extends AppLocalizations {
       'Đã lưu thiết lập nhưng chưa tạo được lối tắt Desktop.';
 
   @override
-  String get welcomeFeatureLocal => 'Không cần cloud';
+  String get welcomeFeatureLocal => 'Không qua cloud';
 
   @override
   String get welcomeFeatureEncrypted => 'Mã hóa TLS 1.3';
 
   @override
-  String get welcomeFeatureFast => 'Tốc độ LAN';
+  String get welcomeFeatureFast => 'Tốc độ mạng LAN';
 
   @override
   String get pastePathTitle => 'Dán đường dẫn';

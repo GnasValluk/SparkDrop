@@ -8,11 +8,12 @@ build, các thành phần chỉ có trên Android và những giới hạn còn 
 Yêu cầu:
 
 - Android SDK: platform 36, build-tools 36, NDK `28.2.13676358`.
-- Rust targets: `aarch64-linux-android`, `x86_64-linux-android`.
+- Rust targets: `armv7-linux-androideabi`, `aarch64-linux-android`,
+  `x86_64-linux-android`.
 - `cargo-ndk` 4.x (`cargo install cargo-ndk --locked`).
 
 ```bash
-rustup target add aarch64-linux-android x86_64-linux-android
+rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk --locked
 
 cd app
@@ -20,7 +21,7 @@ flutter build apk --debug
 ```
 
 Gradle chạy task `cargoNdk` trước `merge*JniLibFolders`, biên dịch
-`sparkdrop-bridge` cho `arm64-v8a` và `x86_64`, rồi đặt
+`sparkdrop-bridge` cho `armeabi-v7a`, `arm64-v8a` và `x86_64`, rồi đặt
 `libsparkdrop_bridge.so` vào `app/src/main/jniLibs/`. Thư mục `jniLibs` là đầu ra
 build và không được commit.
 
@@ -28,7 +29,7 @@ Có thể gọi riêng:
 
 ```bash
 cd core
-cargo ndk -t arm64-v8a -t x86_64 \
+cargo ndk -t armeabi-v7a -t arm64-v8a -t x86_64 \
   -o ../app/android/app/src/main/jniLibs \
   build -p sparkdrop-bridge --release
 ```
@@ -56,6 +57,16 @@ Rust không dựa vào biến môi trường trên Android. Dart lấy từ `Mai
 
 Các đường dẫn này được truyền trong lệnh `start` (`identity`, `store`,
 `receive_dir`, `name`).
+
+### Lần chạy đầu, đặt lại và gỡ cài đặt
+
+- `SharedPreferences("sparkdrop")` giữ trạng thái onboarding, ngôn ngữ và chủ đề;
+  reset xoá cả tệp này.
+- **Đặt lại ứng dụng:** dừng node và foreground service, xoá `filesDir`,
+  `cacheDir`, `noBackupFilesDir`, `shared_prefs` cùng thư mục ngoài của ứng dụng,
+  rồi khởi động lại activity. Ứng dụng mở ở `/welcome`.
+- **Gỡ cài đặt ứng dụng:** mở hộp thoại gỡ cài đặt hệ thống qua `ACTION_DELETE`.
+  Tệp người dùng đã lưu vào Downloads công khai không bị xoá.
 
 ### Chọn và mở file
 

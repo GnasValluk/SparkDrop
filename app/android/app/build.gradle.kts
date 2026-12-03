@@ -27,6 +27,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        ndk {
+            // Flutter ships engine artifacts for these three ABIs. 32-bit x86 is
+            // not supported by the Flutter engine; x86_64 covers emulators.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -68,6 +73,8 @@ val cargoNdk by tasks.registering(Exec::class) {
     commandLine(
         "cargo",
         "ndk",
+        "-t",
+        "armeabi-v7a",
         "-t",
         "arm64-v8a",
         "-t",

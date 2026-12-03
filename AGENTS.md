@@ -79,7 +79,7 @@ flutter test
 flutter build windows --debug
 
 # Android
-rustup target add aarch64-linux-android x86_64-linux-android
+rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk --locked
 flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk

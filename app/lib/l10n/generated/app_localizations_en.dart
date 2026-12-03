@@ -145,7 +145,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addMore => 'Add more';
 
   @override
-  String get encryptedNote => 'End-to-end encrypted · TLS 1.3';
+  String get encryptedNote => 'TLS 1.3 · Mutual authentication';
 
   @override
   String get transfersTitle => 'Transfers';
@@ -300,10 +300,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get version => 'Version';
 
   @override
+  String get maintenance => 'Maintenance';
+
+  @override
+  String get resetApp => 'Reset app';
+
+  @override
+  String get resetAppHint =>
+      'Erase identity, trusted devices, history and preferences. SparkDrop reopens on the welcome screen.';
+
+  @override
+  String get resetConfirmTitle => 'Reset SparkDrop?';
+
+  @override
+  String get resetConfirmBody =>
+      'Device identity, trusted devices, transfer history and preferences will be erased. Files you saved to Downloads are kept. This cannot be undone.';
+
+  @override
+  String get resetConfirmAction => 'Reset';
+
+  @override
+  String get uninstallApp => 'Uninstall app';
+
+  @override
+  String get uninstallAppHint =>
+      'Remove the installed copy, shortcuts and app data from this device.';
+
+  @override
+  String get uninstallConfirmTitle => 'Uninstall SparkDrop?';
+
+  @override
+  String get uninstallConfirmBody =>
+      'SparkDrop will close, then the installed copy, shortcuts and app data will be removed. Files you saved to Downloads are kept.';
+
+  @override
+  String get uninstallConfirmAction => 'Uninstall';
+
+  @override
+  String get working => 'Working…';
+
+  @override
   String get diagnosticsTitle => 'Diagnostics';
 
   @override
-  String get diagnosticsSubtitle => 'Measure the link before you blame the app';
+  String get diagnosticsSubtitle =>
+      'Check the network link and application logs';
 
   @override
   String get rawThroughput => 'Raw TCP throughput';
@@ -439,6 +480,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopSection => 'Desktop';
 
   @override
+  String get systemSection => 'System';
+
+  @override
   String get notifications => 'Notifications';
 
   @override
@@ -537,27 +581,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get welcomeBody =>
-      'Send files directly between devices on your local network — no cloud, no account, no size limit.';
+      'Transfer files directly between devices on your local network. No server, no account, no size limit.';
 
   @override
-  String get welcomeSetup => 'First-time setup';
+  String get welcomeSetup => 'Quick setup';
 
   @override
   String get welcomeSetupBody =>
-      'Pick a few options, then start sending files on your local network.';
+      'Choose your language and appearance. You can change these anytime in Settings.';
 
   @override
   String get welcomeLanguage => 'Language';
 
   @override
-  String get welcomeTheme => 'Theme';
+  String get welcomeTheme => 'Appearance';
 
   @override
   String get welcomeFolder => 'Install folder';
 
   @override
   String get welcomeFolderHint =>
-      'The app is copied here so the Desktop shortcut opens instantly.';
+      'SparkDrop installs here and opens from the Desktop shortcut.';
 
   @override
   String get welcomeChooseFolder => 'Choose folder';
@@ -566,13 +610,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeShortcut => 'Create a Desktop shortcut';
 
   @override
-  String get welcomeShortcutHint => 'Open SparkDrop from your main screen';
+  String get welcomeShortcutHint => 'Add a SparkDrop shortcut to the Desktop.';
 
   @override
   String get welcomeStart => 'Get started';
 
   @override
-  String get welcomeSkip => 'Skip';
+  String get welcomeSkip => 'Skip for now';
 
   @override
   String get welcomeInstalling => 'Installing…';

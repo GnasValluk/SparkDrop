@@ -353,7 +353,7 @@ abstract class AppLocalizations {
   /// No description provided for @encryptedNote.
   ///
   /// In en, this message translates to:
-  /// **'End-to-end encrypted · TLS 1.3'**
+  /// **'TLS 1.3 · Mutual authentication'**
   String get encryptedNote;
 
   /// No description provided for @transfersTitle.
@@ -656,6 +656,78 @@ abstract class AppLocalizations {
   /// **'Version'**
   String get version;
 
+  /// No description provided for @maintenance.
+  ///
+  /// In en, this message translates to:
+  /// **'Maintenance'**
+  String get maintenance;
+
+  /// No description provided for @resetApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset app'**
+  String get resetApp;
+
+  /// No description provided for @resetAppHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase identity, trusted devices, history and preferences. SparkDrop reopens on the welcome screen.'**
+  String get resetAppHint;
+
+  /// No description provided for @resetConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset SparkDrop?'**
+  String get resetConfirmTitle;
+
+  /// No description provided for @resetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Device identity, trusted devices, transfer history and preferences will be erased. Files you saved to Downloads are kept. This cannot be undone.'**
+  String get resetConfirmBody;
+
+  /// No description provided for @resetConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get resetConfirmAction;
+
+  /// No description provided for @uninstallApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall app'**
+  String get uninstallApp;
+
+  /// No description provided for @uninstallAppHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the installed copy, shortcuts and app data from this device.'**
+  String get uninstallAppHint;
+
+  /// No description provided for @uninstallConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall SparkDrop?'**
+  String get uninstallConfirmTitle;
+
+  /// No description provided for @uninstallConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'SparkDrop will close, then the installed copy, shortcuts and app data will be removed. Files you saved to Downloads are kept.'**
+  String get uninstallConfirmBody;
+
+  /// No description provided for @uninstallConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall'**
+  String get uninstallConfirmAction;
+
+  /// No description provided for @working.
+  ///
+  /// In en, this message translates to:
+  /// **'Working…'**
+  String get working;
+
   /// No description provided for @diagnosticsTitle.
   ///
   /// In en, this message translates to:
@@ -665,7 +737,7 @@ abstract class AppLocalizations {
   /// No description provided for @diagnosticsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Measure the link before you blame the app'**
+  /// **'Check the network link and application logs'**
   String get diagnosticsSubtitle;
 
   /// No description provided for @rawThroughput.
@@ -920,6 +992,12 @@ abstract class AppLocalizations {
   /// **'Desktop'**
   String get desktopSection;
 
+  /// No description provided for @systemSection.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get systemSection;
+
   /// No description provided for @notifications.
   ///
   /// In en, this message translates to:
@@ -1097,19 +1175,19 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeBody.
   ///
   /// In en, this message translates to:
-  /// **'Send files directly between devices on your local network — no cloud, no account, no size limit.'**
+  /// **'Transfer files directly between devices on your local network. No server, no account, no size limit.'**
   String get welcomeBody;
 
   /// No description provided for @welcomeSetup.
   ///
   /// In en, this message translates to:
-  /// **'First-time setup'**
+  /// **'Quick setup'**
   String get welcomeSetup;
 
   /// No description provided for @welcomeSetupBody.
   ///
   /// In en, this message translates to:
-  /// **'Pick a few options, then start sending files on your local network.'**
+  /// **'Choose your language and appearance. You can change these anytime in Settings.'**
   String get welcomeSetupBody;
 
   /// No description provided for @welcomeLanguage.
@@ -1121,7 +1199,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeTheme.
   ///
   /// In en, this message translates to:
-  /// **'Theme'**
+  /// **'Appearance'**
   String get welcomeTheme;
 
   /// No description provided for @welcomeFolder.
@@ -1133,7 +1211,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeFolderHint.
   ///
   /// In en, this message translates to:
-  /// **'The app is copied here so the Desktop shortcut opens instantly.'**
+  /// **'SparkDrop installs here and opens from the Desktop shortcut.'**
   String get welcomeFolderHint;
 
   /// No description provided for @welcomeChooseFolder.
@@ -1151,7 +1229,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeShortcutHint.
   ///
   /// In en, this message translates to:
-  /// **'Open SparkDrop from your main screen'**
+  /// **'Add a SparkDrop shortcut to the Desktop.'**
   String get welcomeShortcutHint;
 
   /// No description provided for @welcomeStart.
@@ -1163,7 +1241,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeSkip.
   ///
   /// In en, this message translates to:
-  /// **'Skip'**
+  /// **'Skip for now'**
   String get welcomeSkip;
 
   /// No description provided for @welcomeInstalling.

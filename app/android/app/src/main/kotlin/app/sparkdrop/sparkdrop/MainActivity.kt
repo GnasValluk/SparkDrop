@@ -1,6 +1,9 @@
 package app.sparkdrop.sparkdrop
 
 import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
@@ -9,6 +12,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -101,6 +107,31 @@ class MainActivity : FlutterActivity() {
                         requestNotificationPermission()
                         result.success(true)
                     }
+                    "onboardingState" -> result.success(onboardingState())
+                    "setOnboardingState" -> {
+                        setOnboardingState(call.argument<Int>("state") ?: 1)
+                        result.success(true)
+                    }
+                    "resetApp" -> {
+                        resetApp()
+                        result.success(true)
+                    }
+                    "uninstallApp" -> {
+                        result.success(uninstallApp())
+                    }
+                    "readPreference" -> result.success(
+                        call.argument<String>("key")?.let {
+                            onboardingPrefs().getString(it, null)
+                        },
+                    )
+                    "writePreference" -> {
+                        val key = call.argument<String>("key")
+                        val value = call.argument<String>("value")
+                        if (key != null && value != null) {
+                            onboardingPrefs().edit().putString(key, value).apply()
+                        }
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -119,6 +150,78 @@ class MainActivity : FlutterActivity() {
             "downloadsDir" to downloads.absolutePath,
             "deviceName" to (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"),
         )
+    }
+
+    private fun onboardingPrefs() =
+        getSharedPreferences("sparkdrop", MODE_PRIVATE)
+
+    private fun onboardingState(): Int =
+        onboardingPrefs().getInt("onboarding", 0)
+
+    private fun setOnboardingState(state: Int) {
+        onboardingPrefs().edit().putInt("onboarding", state).apply()
+    }
+
+    /**
+     * Wipe app-private storage and restart into the welcome screen.
+     *
+     * The Dart side stops the Rust node first, so no database handle is held.
+     * The process is killed after scheduling a fresh launch, which releases
+     * every native handle and Flutter isolate.
+     */
+    private fun resetApp() {
+        TransferService.stop(this)
+        (getSystemService(NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
+        Thread {
+            deleteContents(filesDir)
+            deleteContents(cacheDir)
+            deleteContents(noBackupFilesDir)
+            deleteContents(File(applicationInfo.dataDir, "shared_prefs"))
+            deleteContents(File(applicationInfo.dataDir, "databases"))
+            deleteContents(File(applicationInfo.dataDir, "code_cache"))
+            getExternalFilesDirs(null).filterNotNull().forEach { deleteContents(it) }
+            getExternalCacheDirs().filterNotNull().forEach { deleteContents(it) }
+            scheduleRestart()
+            Handler(Looper.getMainLooper()).postDelayed({
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }, 350)
+        }.start()
+    }
+
+    private fun scheduleRestart() {
+        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val pending = PendingIntent.getActivity(
+            this,
+            RESET_REQUEST,
+            launch,
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val alarm = getSystemService(ALARM_SERVICE) as? AlarmManager ?: return
+        alarm.set(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + 900,
+            pending,
+        )
+    }
+
+    private fun deleteContents(dir: File) {
+        if (!dir.exists()) return
+        dir.listFiles()?.forEach { child -> child.deleteRecursively() }
+    }
+
+    private fun uninstallApp(): Boolean {
+        TransferService.stop(this)
+        return try {
+            startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        } catch (error: ActivityNotFoundException) {
+            Toast.makeText(this, error.message, Toast.LENGTH_SHORT).show()
+            false
+        }
     }
 
     private fun requestNotificationPermission() {
@@ -382,5 +485,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val REQUEST_PICK = 0x5D01
+        const val RESET_REQUEST = 0x5D03
     }
 }

@@ -60,10 +60,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('Chào mừng đến với SparkDrop'), findsOneWidget);
-    expect(find.text('Thiết lập ban đầu'), findsOneWidget);
-    expect(find.text('Bắt đầu sử dụng'), findsOneWidget);
+    expect(find.text('Thiết lập nhanh'), findsOneWidget);
+    expect(find.text('Bắt đầu'), findsOneWidget);
     expect(find.text('Ngôn ngữ'), findsOneWidget);
-    expect(find.text('Chủ đề'), findsOneWidget);
+    expect(find.text('Giao diện'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -79,7 +79,7 @@ void main() {
     await tester.pumpWidget(_wrap(const WelcomeScreen()));
     await tester.pump();
 
-    expect(find.text('Bắt đầu sử dụng'), findsOneWidget);
+    expect(find.text('Bắt đầu'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -101,7 +101,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Welcome to SparkDrop'), findsOneWidget);
-    expect(find.text('First-time setup'), findsOneWidget);
+    expect(find.text('Quick setup'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

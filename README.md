@@ -20,11 +20,15 @@ Bản mới nhất nằm trong [GitHub Releases](https://github.com/GnasValluk/S
 
 | Nền tảng | Tệp | Ghi chú |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.1.0-beta.2.exe` | Một tệp, chạy trực tiếp; lần đầu mở màn hình thiết lập |
-| Android 7.0+ | `SparkDrop-0.1.0-beta.2-android.apk` | ARM64 và x86_64; beta ký bằng debug key |
+| Windows 10/11 x64 | `SparkDrop-0.1.0.exe` | Một tệp, chạy trực tiếp; lần đầu mở màn hình thiết lập |
+| Windows 11 ARM64 | `SparkDrop-0.1.0.exe` | Dùng bản x64 qua chế độ tương thích của Windows 11 |
+| Android 7.0+ | `SparkDrop-0.1.0-android.apk` | ARMv7, ARM64 và x86_64; APK ký bằng debug key |
 
-- **Windows:** chạy `.exe`; chạy tệp của bản mới để cập nhật bản đã cài. Bản beta chưa ký số nên SmartScreen có thể cảnh báo — chọn **More info → Run anyway**.
+- **Windows:** chạy `.exe`; chạy tệp của bản mới để cập nhật bản đã cài. Ứng dụng chưa ký số nên SmartScreen có thể cảnh báo — chọn **More info → Run anyway**.
 - **Android:** cho phép cài từ nguồn không xác định, mở APK và cấp quyền thông báo.
+
+APK là bản phổ thông cho `armeabi-v7a`, `arm64-v8a` và `x86_64`. Flutter không
+phát hành engine cho Android x86 32-bit, nên không có ABI đó.
 
 ## Tính năng
 
@@ -32,19 +36,21 @@ Bản mới nhất nằm trong [GitHub Releases](https://github.com/GnasValluk/S
 - **Bảo mật:** TLS 1.3 mutual, ghim fingerprint, chặn fingerprint thay đổi trước khi kiểm tra PIN.
 - **Truyền lớn:** manifest theo trang, batch file nhỏ, nhiều luồng thích ứng, resume sau rớt mạng, pause/resume/cancel.
 - **Windows:** khay hệ thống, thông báo, kéo thả, chẩn đoán, single-instance, welcome lần đầu (ngôn ngữ, theme, thư mục cài, lối tắt Desktop).
-- **Android:** foreground service, multicast lock, SAF, lưu vào thư mục riêng của ứng dụng.
+- **Android:** foreground service, multicast lock, SAF, lưu vào thư mục riêng của ứng dụng. APK hỗ trợ ARMv7, ARM64 và x86_64.
 - **Gửi nhanh:** chọn tệp/thư mục hoặc dán một/nhiều đường dẫn từ clipboard.
+- **Bảo trì:** đặt lại ứng dụng hoặc gỡ cài đặt ngay trong Cài đặt.
 
 ## Trạng thái
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Windows 10/11 x64 | ✅ Phát hành beta |
-| Android 7.0+ (ARM64, x86_64) | ✅ Phát hành beta, đã chạy trên emulator |
+| Windows 10/11 x64 | ✅ Phát hành 0.1.0 |
+| Windows 11 ARM64 | ✅ Chạy bản x64 qua emulation |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | ✅ Phát hành 0.1.0, đã chạy trên emulator |
 | macOS / iOS | ⏸ Tạm hoãn (chưa có máy build) |
 | Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 
-> Bản beta: API, giao thức và định dạng dữ liệu có thể còn thay đổi.
+> API và giao thức có thể còn thay đổi trước phiên bản 1.0.
 
 ## Kiến trúc trong 30 giây
 

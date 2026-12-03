@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/desktop/app_installer.dart';
+import 'package:sparkdrop/core/desktop/app_maintenance.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
@@ -86,7 +88,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: SparkSpacing.xxl),
           _SettingsSection(
-            title: l10n.desktopSection,
+            title: l10n.systemSection,
             children: [
               _SettingRow(
                 title: l10n.notifications,
@@ -98,17 +100,23 @@ class SettingsScreen extends ConsumerWidget {
                       .setNotifications(value),
                 ),
               ),
-              _SettingRow(
-                title: l10n.minimizeToTray,
-                subtitle: l10n.minimizeToTrayHint,
-                trailing: Switch.adaptive(
-                  value: settings.minimizeToTray,
-                  onChanged: (value) => ref
-                      .read(appSettingsProvider.notifier)
-                      .setMinimizeToTray(value),
+            ],
+          ),
+          if (Platform.isWindows) ...[
+            const SizedBox(height: SparkSpacing.xxl),
+            _SettingsSection(
+              title: l10n.desktopSection,
+              children: [
+                _SettingRow(
+                  title: l10n.minimizeToTray,
+                  subtitle: l10n.minimizeToTrayHint,
+                  trailing: Switch.adaptive(
+                    value: settings.minimizeToTray,
+                    onChanged: (value) => ref
+                        .read(appSettingsProvider.notifier)
+                        .setMinimizeToTray(value),
+                  ),
                 ),
-              ),
-              if (Platform.isWindows)
                 _SettingRow(
                   title: l10n.createShortcut,
                   trailing: Icon(
@@ -118,8 +126,9 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   onTap: () => _createShortcut(context),
                 ),
-            ],
-          ),
+              ],
+            ),
+          ],
           const SizedBox(height: SparkSpacing.xxl),
           _SettingsSection(
             title: l10n.transferSettings,
@@ -250,7 +259,7 @@ class SettingsScreen extends ConsumerWidget {
               _SettingRow(
                 title: 'SparkDrop',
                 subtitle: l10n.tagline,
-                trailing: _ValueText('0.1.0 · M6'),
+                trailing: _ValueText('$appVersion · $appStage'),
               ),
               _SettingRow(
                 title: l10n.version,
@@ -269,6 +278,36 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ],
           ),
+          if (AppMaintenance.supported) ...[
+            const SizedBox(height: SparkSpacing.xxl),
+            _SettingsSection(
+              title: l10n.maintenance,
+              children: [
+                _SettingRow(
+                  title: l10n.resetApp,
+                  subtitle: l10n.resetAppHint,
+                  destructive: true,
+                  trailing: Icon(
+                    Icons.restart_alt_rounded,
+                    size: 18,
+                    color: palette.danger,
+                  ),
+                  onTap: () => _confirmReset(context),
+                ),
+                _SettingRow(
+                  title: l10n.uninstallApp,
+                  subtitle: l10n.uninstallAppHint,
+                  destructive: true,
+                  trailing: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 18,
+                    color: palette.danger,
+                  ),
+                  onTap: () => _confirmUninstall(context),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -348,6 +387,74 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _confirmReset(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await _confirmDestructive(
+      context,
+      title: l10n.resetConfirmTitle,
+      body: l10n.resetConfirmBody,
+      action: l10n.resetConfirmAction,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await AppMaintenance.resetApp();
+    } catch (error) {
+      if (context.mounted) _toast(context, '$error');
+    }
+  }
+
+  Future<void> _confirmUninstall(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await _confirmDestructive(
+      context,
+      title: l10n.uninstallConfirmTitle,
+      body: l10n.uninstallConfirmBody,
+      action: l10n.uninstallConfirmAction,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await AppMaintenance.uninstallApp();
+    } catch (error) {
+      if (context.mounted) _toast(context, '$error');
+    }
+  }
+
+  Future<bool> _confirmDestructive(
+    BuildContext context, {
+    required String title,
+    required String body,
+    required String action,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(Icons.warning_amber_rounded, color: palette.danger),
+        title: Text(title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Text(body),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.danger,
+              foregroundColor: palette.isDark ? palette.canvas : Colors.white,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
   void _toast(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -400,12 +507,14 @@ class _SettingRow extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.destructive = false,
   });
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -416,7 +525,12 @@ class _SettingRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title, style: text.bodyMedium),
+        Text(
+          title,
+          style: text.bodyMedium?.copyWith(
+            color: destructive ? palette.danger : null,
+          ),
+        ),
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           Text(

@@ -60,12 +60,12 @@ Script thực hiện:
 
 Lần chạy đầu tiên trên máy chưa có `identity.bin` sẽ mở `/welcome`:
 
-- logo động, lời chào theo giờ và ngôn ngữ đang chọn;
+- logo động, ngôn ngữ đang chọn;
 - chọn **ngôn ngữ** (vi/en) và **chủ đề** (system/light/dark);
 - chọn **thư mục cài đặt** — ứng dụng đang chạy sẽ sao chép bundle sang đó;
 - bật/tắt **lối tắt Desktop** (dùng `IShellLink` trong Windows runner, không cần
   plugin Flutter hay PowerShell);
-- nút **Bỏ qua** chỉ lưu lựa chọn, không sao chép.
+- nút **Để sau** chỉ lưu lựa chọn, không sao chép.
 
 Thiết lập được lưu ở:
 
@@ -76,6 +76,22 @@ Thiết lập được lưu ở:
 
 Máy đã có `identity.bin` hoặc `sparkdrop.sqlite3` (bản beta trước đây) sẽ bỏ qua
 màn hình chào mừng để không làm gián đoạn người dùng cũ.
+
+## Đặt lại và gỡ cài đặt
+
+Cài đặt → **Bảo trì** có hai thao tác phá huỷ, đều hỏi xác nhận:
+
+- **Đặt lại ứng dụng:** dừng node, xoá `%APPDATA%\SparkDrop` (identity, SQLite,
+  `preferences.json`, `install.txt`) rồi mở lại ứng dụng ở `/welcome`. Bản cài và
+  tệp đã nhận không bị xoá.
+- **Gỡ cài đặt ứng dụng:** dừng node, xoá dữ liệu ứng dụng, lối tắt Desktop và
+  bản cài (`%LOCALAPPDATA%\SparkDrop` hoặc thư mục người dùng đã chọn nếu đó là
+  thư mục SparkDrop riêng). Tệp đã nhận không bị xoá.
+
+Windows không cho xoá tệp đang chạy, nên SparkDrop giao việc cho một script
+PowerShell tách rời: script chờ tiến trình hiện tại thoát rồi mới xoá. Thư mục
+dùng chung (Desktop, Documents, ổ đĩa) không bị xoá toàn bộ; chỉ thư mục cài
+riêng chứa đúng bộ tệp SparkDrop mới được xoá.
 
 ## Một tiến trình duy nhất
 
@@ -91,11 +107,14 @@ người dùng bấm biểu tượng lần nữa.
 ## Giới hạn đã biết
 
 - Chưa ký số: Windows SmartScreen có thể cảnh báo ở lần chạy đầu.
+- Windows ARM64: bản phát hành là x64 và chạy qua chế độ tương thích của
+  Windows 11 ARM64. Flutter 3.41 stable không phát hành engine `windows-arm64`
+  nên chưa thể tạo bản native trên máy build hiện tại.
 - `.exe` chỉ chứa kiến trúc đã build (mặc định x64) và lớn hơn bản zip bundle vì
   phải mang theo payload.
 - Chưa có tự động cập nhật: phát hành bản mới bằng cách chạy lại script và thay
   tệp; người dùng chạy `.exe` mới sẽ ghi đè bản cài cũ.
-- Gỡ cài đặt thủ công: xoá lối tắt Desktop, thư mục cài đặt đã chọn và
-  `%LOCALAPPDATA%\SparkDrop`. Dữ liệu nhận/lịch sử nằm ở thư mục người dùng chọn
-  trong ứng dụng, không bị xoá theo.
+- Gỡ cài đặt thủ công nếu cần: dùng **Cài đặt → Gỡ cài đặt ứng dụng**, hoặc xoá
+  lối tắt Desktop, thư mục cài đặt đã chọn và `%LOCALAPPDATA%\SparkDrop`. Dữ liệu
+  nhận/lịch sử nằm ở thư mục người dùng chọn trong ứng dụng, không bị xoá theo.
 - macOS/iOS vẫn tạm hoãn; tài liệu này chỉ áp dụng cho Windows.

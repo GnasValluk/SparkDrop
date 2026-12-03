@@ -180,4 +180,59 @@ class PlatformIntegration {
       await _channel.invokeMethod<void>('requestNotificationPermission');
     } catch (_) {}
   }
+
+  /// 1 = onboarding complete, -1 = welcome pending, 0 = no marker yet.
+  static Future<int> onboardingState() async {
+    if (!isAndroid) return 1;
+    try {
+      return await _channel.invokeMethod<int>('onboardingState') ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<void> setOnboardingState(int state) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('setOnboardingState', {'state': state});
+    } catch (_) {}
+  }
+
+  /// Clears app-private data and restarts the Android activity.
+  static Future<void> resetApp() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('resetApp');
+    } catch (_) {}
+  }
+
+  /// Opens the system uninstall confirmation for SparkDrop.
+  static Future<void> uninstallApp() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('uninstallApp');
+    } catch (_) {}
+  }
+
+  /// Shell preferences that must survive an app restart on Android.
+  static Future<String?> readPreference(String key) async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('readPreference', {
+        'key': key,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writePreference(String key, String value) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('writePreference', {
+        'key': key,
+        'value': value,
+      });
+    } catch (_) {}
+  }
 }

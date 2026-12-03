@@ -4,6 +4,32 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
+### Added
+
+- Settings: reset the app (identity, trusted devices, history and preferences)
+  and uninstall it, each behind a confirmation dialog. Received files in
+  Downloads are kept.
+- Android: first-run state now lives in SharedPreferences, so a reset returns
+  to the welcome screen and a fresh install never skips setup.
+- Android: system uninstall sheet and a clean restart after resetting.
+- Android: the APK now ships `armeabi-v7a` (32-bit ARM) in addition to
+  `arm64-v8a` and `x86_64`.
+
+### Changed
+
+- Welcome screen is now a plain setup panel: the time-of-day greeting is gone
+  and the copy is shorter and more direct.
+- Refined Vietnamese and English copy across the welcome, settings and
+  diagnostics screens.
+
+### Fixed
+
+- Windows maintenance helper now waits for the app process before deleting
+  app data, and only removes a custom install folder when it is a dedicated
+  SparkDrop directory containing nothing but the app bundle.
+
 ## [0.1.0-beta.2] - 2026-12-03
 
 ### Added

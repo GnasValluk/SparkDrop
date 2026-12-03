@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 
 /// Small, dependency-free preference store for shell-level choices.
 ///
@@ -39,8 +40,39 @@ class AppPreferences {
   Future<void> load() async {
     if (_loaded) return;
     _loaded = true;
-    if (Platform.isAndroid || Platform.isIOS) {
-      // Mobile installs do not use the desktop onboarding or install folder.
+    if (Platform.isAndroid) {
+      // Android keeps its first-run marker and shell choices in
+      // SharedPreferences so a reset can wipe both cleanly.
+      try {
+        final theme = await PlatformIntegration.readPreference('theme');
+        themeMode = switch (theme) {
+          'light' => ThemeMode.light,
+          'system' => ThemeMode.system,
+          _ => ThemeMode.dark,
+        };
+        final code = await PlatformIntegration.readPreference('locale');
+        if (code != null && (code == 'vi' || code == 'en')) {
+          locale = Locale(code);
+        }
+      } catch (_) {}
+      try {
+        var state = await PlatformIntegration.onboardingState();
+        if (state == 0) {
+          final paths = await PlatformIntegration.paths();
+          final hasIdentity =
+              paths != null &&
+              (await File(paths.identityPath).exists() ||
+                  await File(paths.storePath).exists());
+          state = hasIdentity ? 1 : -1;
+          await PlatformIntegration.setOnboardingState(state);
+        }
+        onboarded = state == 1;
+      } catch (_) {
+        onboarded = true;
+      }
+      return;
+    }
+    if (Platform.isIOS) {
       onboarded = true;
       return;
     }
@@ -64,7 +96,7 @@ class AppPreferences {
         await File('${dir.path}/identity.bin').exists() ||
         await File('${dir.path}/sparkdrop.sqlite3').exists();
     if (!onboarded) {
-      installDir = defaultInstallDir;
+      installDir = _suggestedInstallDir;
       await _write();
     }
   }
@@ -117,12 +149,21 @@ class AppPreferences {
     if (data['createShortcut'] is bool) {
       createShortcut = data['createShortcut'] as bool;
     }
-    if (installDir.isEmpty) installDir = defaultInstallDir;
+    if (installDir.isEmpty) installDir = _suggestedInstallDir;
   }
 
   Future<void> _write() async {
     if (!persist) return;
-    if (Platform.isAndroid || Platform.isIOS) return;
+    if (Platform.isAndroid) {
+      await PlatformIntegration.writePreference('theme', switch (themeMode) {
+        ThemeMode.light => 'light',
+        ThemeMode.system => 'system',
+        ThemeMode.dark => 'dark',
+      });
+      await PlatformIntegration.writePreference('locale', locale.languageCode);
+      return;
+    }
+    if (Platform.isIOS) return;
     try {
       await Directory(configDir).create(recursive: true);
       final payload = const JsonEncoder.withIndent('  ').convert({
@@ -141,6 +182,17 @@ class AppPreferences {
     } on FileSystemException {
       // Preferences are best-effort; a read-only profile must not crash the UI.
     }
+  }
+
+  static String get _suggestedInstallDir {
+    if (Platform.isWindows) {
+      final executable = Platform.resolvedExecutable;
+      if (executable.isNotEmpty) {
+        final dir = File(executable).parent.path;
+        if (dir.isNotEmpty) return dir;
+      }
+    }
+    return defaultInstallDir;
   }
 
   static String get defaultInstallDir {

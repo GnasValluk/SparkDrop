@@ -5,10 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/desktop/app_installer.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
-import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -38,15 +38,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     final palette = SparkPalette.of(context);
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeModeProvider);
-    final vietnamese = locale.languageCode == 'vi';
     final wide = MediaQuery.sizeOf(context).width >= 980;
 
-    final hero = _Hero(
-      greeting: greetingFor(DateTime.now(), vietnamese: vietnamese),
-      l10n: l10n,
-      palette: palette,
-      compact: !wide,
-    );
+    final hero = _Hero(l10n: l10n, palette: palette, compact: !wide);
     final setup = SparkCard(
       padding: const EdgeInsets.all(SparkSpacing.xxl),
       liftOnHover: false,
@@ -85,16 +79,16 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
             ],
             onChanged: (mode) => ref.read(themeModeProvider.notifier).set(mode),
           ),
-          const SizedBox(height: SparkSpacing.lg),
-          _Label(l10n.welcomeFolder),
-          const SizedBox(height: SparkSpacing.sm),
-          _FolderPicker(
-            path: _installDir,
-            hint: l10n.welcomeFolderHint,
-            buttonLabel: l10n.welcomeChooseFolder,
-            onPick: _chooseFolder,
-          ),
           if (Platform.isWindows) ...[
+            const SizedBox(height: SparkSpacing.lg),
+            _Label(l10n.welcomeFolder),
+            const SizedBox(height: SparkSpacing.sm),
+            _FolderPicker(
+              path: _installDir,
+              hint: l10n.welcomeFolderHint,
+              buttonLabel: l10n.welcomeChooseFolder,
+              onPick: _chooseFolder,
+            ),
             const SizedBox(height: SparkSpacing.md),
             _ToggleRow(
               title: l10n.welcomeShortcut,
@@ -224,6 +218,12 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       _progress = 0;
     });
     try {
+      if (Platform.isAndroid) {
+        await PlatformIntegration.setOnboardingState(1);
+        AppPreferences.instance.onboarded = true;
+        if (mounted) context.go('/');
+        return;
+      }
       await AppInstaller.install(
         destination: _installDir,
         onProgress: (copied, total) {
@@ -255,10 +255,15 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   }
 
   Future<void> _skip() async {
-    await AppPreferences.instance.completeOnboarding(
-      installDir: _installDir,
-      createShortcut: false,
-    );
+    if (Platform.isAndroid) {
+      await PlatformIntegration.setOnboardingState(1);
+      AppPreferences.instance.onboarded = true;
+    } else {
+      await AppPreferences.instance.completeOnboarding(
+        installDir: _installDir,
+        createShortcut: false,
+      );
+    }
     if (mounted) context.go('/');
   }
 
@@ -271,13 +276,11 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
 class _Hero extends StatelessWidget {
   const _Hero({
-    required this.greeting,
     required this.l10n,
     required this.palette,
     required this.compact,
   });
 
-  final String greeting;
   final AppLocalizations l10n;
   final SparkPalette palette;
   final bool compact;
@@ -292,12 +295,6 @@ class _Hero extends StatelessWidget {
       children: [
         SparkLogo(size: compact ? 92 : 128, animated: true, showGlow: true),
         const SizedBox(height: SparkSpacing.xl),
-        Text(
-          greeting,
-          textAlign: compact ? TextAlign.center : TextAlign.start,
-          style: text.headlineSmall?.copyWith(color: palette.accentText),
-        ),
-        const SizedBox(height: SparkSpacing.xs),
         Text(
           l10n.welcomeTitle,
           textAlign: compact ? TextAlign.center : TextAlign.start,
