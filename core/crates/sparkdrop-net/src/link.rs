@@ -999,6 +999,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "127.0.0.2 is not assigned to the loopback interface on macOS"
+    )]
     async fn connect_via_binds_the_requested_local_address() {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("listen");
         let port = listener.local_addr().expect("addr").port();

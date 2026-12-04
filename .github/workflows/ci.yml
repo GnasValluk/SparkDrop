@@ -36,6 +36,10 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Install Wayland headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev
+
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
