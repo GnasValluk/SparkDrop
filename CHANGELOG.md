@@ -2,6 +2,24 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.2.1] - 2026-12-05
+
+### Changed
+
+- **Luồng gửi một màn hình:** chọn tệp ngay trên trang chủ rồi chạm thiết bị
+  trong sheet "Gửi tới thiết bị" là phiên bắt đầu luôn; trang Gửi riêng chỉ còn
+  cho nhiều đích. Bỏ các công tắc trang trí và nút phụ trên header.
+- **Chẩn đoán một chạm:** bỏ bộ chọn 8/32/128 MiB; mỗi thiết bị có nút Đo với
+  payload cố định 32 MiB và kết quả hiện ngay trong hàng, kèm link đã dùng. Ghi
+  rõ bài đo chỉ gửi byte thử qua TLS trong RAM, không tạo tệp và không vào lịch
+  sử; chi tiết link/interface/logs chuyển vào mục thu gọn.
+
+### Fixed
+
+- Thông báo hoàn tất/thất bại không còn bị bỏ khi phiên ngắn kết thúc giữa hai
+  lần poll; thêm notice trong app cho hoàn tất và lỗi, và hộp nhận tệp dùng
+  root navigator nên luôn hiện khi cửa sổ đang mở.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
