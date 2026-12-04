@@ -24,6 +24,8 @@ Không có chữ trong mark. Mark phải đọc được ở 16 px (favicon/tray
 | `app/assets/logo/logo_mark_256.png` | Mark cho README và tài liệu |
 | `app/assets/logo/logo_mark_512.png` / `_1024.png` | Mark cho tài liệu, splash |
 | `app/assets/logo/logo_mark_black_512.png` / `_white_512.png` | Bản một màu |
+| `docs/screenshots/logo-start.webp` / `_loop.webp` / `_end.webp` | Ảnh động 3 pha cho README/tài liệu |
+| `app/tool/logo/export_logo_test.dart` + `scripts/render-logo.ps1` | Render lại ảnh động từ widget thật |
 | `app/assets/logo/app_icon.png` | App icon nền cam, bo góc |
 | `app/assets/logo/app_icon_foreground.png` / `_monochrome.png` | Adaptive icon Android 13 |
 | `app/windows/runner/resources/app_icon.ico` | Icon Windows + tray |
@@ -87,6 +89,29 @@ trắng hoặc `#0B0B0C` bo góc.
 - **Favicon/web:** mark 32/16 px, bỏ chi tiết nhỏ nếu < 24 px.
 - **UI:** `SparkLogo` vẽ vector, màu lấy từ `SparkPalette.brand`; animation loop
   2,6 s (pulse + ring) và tắt khi giảm chuyển động.
+
+### 6.1. Ba pha animation
+
+<p align="center">
+  <img src="screenshots/logo-start.webp" width="150" alt="Pha start" />
+  <img src="screenshots/logo-loop.webp" width="150" alt="Pha loop" />
+  <img src="screenshots/logo-end.webp" width="150" alt="Pha end" />
+</p>
+
+| Pha | Thời lượng | Nội dung | Dùng ở |
+|---|---|---|---|
+| `start` | 1100 ms | Quả cầu, ba dải và sao lắp vào; dải sáng chạy một lượt | Welcome, splash, lần đầu mở |
+| `loop` | 2400 ms | Sao pulse nhẹ, highlight chạy trong dải, một vòng ring lan ra | About, drop zone hover |
+| `end` | 800 ms | Sao co về tâm, mark thu nhỏ và mờ dần | Kết thúc truyền, rời welcome |
+
+- `start` kết thúc đúng ở trạng thái `loop` tại `t = 0`, không nhảy hình.
+- Ở chế độ **Nhẹ** `start`/`end` rút còn 140 ms và loop dừng ở mark tĩnh;
+  **Tắt** (hoặc cờ giảm chuyển động của hệ thống) chỉ vẽ mark tĩnh, không tạo
+  ticker.
+- Không xoay, lật hay méo hình học mark trong bất kỳ pha nào.
+- Ảnh WebP ở trên được render trực tiếp từ `SparkLogo` bằng
+  `app/tool/logo/export_logo_test.dart`, sau đó ghép khung hình bằng
+  `scripts/render-logo.ps1` (cần ImageMagick 7 hoặc ffmpeg).
 
 ## 7. Giọng điệu
 

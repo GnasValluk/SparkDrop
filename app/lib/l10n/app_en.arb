@@ -26,6 +26,39 @@
   "refresh": "Refresh",
   "trusted": "Trusted",
   "newDevice": "New",
+  "online": "Online",
+  "offline": "Offline",
+  "onlineDevices": "Online now",
+  "knownDevices": "Known devices",
+  "devicesOnlineCount": "{online} online · {offline} offline",
+  "@devicesOnlineCount": {
+    "placeholders": {
+      "online": { "type": "int" },
+      "offline": { "type": "int" }
+    }
+  },
+  "lastSeenJustNow": "Seen just now",
+  "lastSeenMinutes": "Seen {count} min ago",
+  "@lastSeenMinutes": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "lastSeenHours": "Seen {count} h ago",
+  "@lastSeenHours": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "lastSeenDays": "Seen {count} d ago",
+  "@lastSeenDays": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "offlineSendHint": "This device is offline",
+  "noOnlineDevicesTitle": "No devices online",
+  "noOnlineDevicesBody": "Turn the other device on, then refresh to scan again.",
   "send": "Send",
   "cancel": "Cancel",
   "pause": "Pause",
@@ -57,6 +90,33 @@
   },
   "sendSubtitle": "Review what you are about to send",
   "destination": "Destination",
+  "sendToDevices": "{count} devices",
+  "@sendToDevices": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "sendingToCount": "To {count} devices",
+  "@sendingToCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "addRecipient": "Add device",
+  "recipientLimit": "Up to {count} devices at once",
+  "@recipientLimit": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "recipientLimitReached": "Limit reached",
+  "startedSessions": "Started {started} of {total} sessions",
+  "@startedSessions": {
+    "placeholders": {
+      "started": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
   "transferOptions": "Transfer options",
   "totalSize": "Total size",
   "itemsCount": "{count} items",
@@ -106,8 +166,14 @@
   "themeSystem": "System",
   "themeLight": "Light",
   "themeDark": "Dark",
-  "reduceMotion": "Reduce motion",
+  "reduceMotion": "Motion",
   "reduceMotionHint": "Use short fades instead of large animations",
+  "motionHint": "Animations and transitions. Turn off on very weak machines.",
+  "motionFull": "Full",
+  "motionReduced": "Light",
+  "motionOff": "Off",
+  "replayLogo": "Replay the logo animation",
+  "logoAnimationHint": "Start · loop · end — the three brand phases",
   "transferSettings": "Transfer",
   "downloadFolder": "Download folder",
   "autoAccept": "Auto-accept from trusted devices",
@@ -222,6 +288,12 @@
   "systemSection": "System",
   "notifications": "Notifications",
   "notificationsHint": "Show a system notification when transfers start or finish",
+  "notifyOffers": "Incoming offers",
+  "notifyOffersHint": "Notify when another device wants to send files",
+  "notifyResults": "Completed and failed",
+  "notifyResultsHint": "Notify when a transfer finishes or fails",
+  "notifyOnlyBackground": "Only when in background",
+  "notifyOnlyBackgroundHint": "Stay quiet while the SparkDrop window is focused",
   "minimizeToTray": "Keep running in the tray",
   "minimizeToTrayHint": "Closing the window keeps SparkDrop in the system tray",
   "trayOpen": "Open SparkDrop",
@@ -252,6 +324,32 @@
     }
   },
   "speedTestFailed": "Speed test failed",
+  "currentSpeed": "Current speed",
+  "peakSpeed": "Peak",
+  "sendingSpeed": "Sending",
+  "receivingSpeed": "Receiving",
+  "activeSessions": "{count} active",
+  "@activeSessions": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noActiveTransfer": "Waiting for data",
+  "measureLink": "Test connection",
+  "probeTitle": "Connection test",
+  "probeBody": "Measures raw TLS throughput between this device and the peer. It never appears in history.",
+  "probeStart": "Start test",
+  "probeAgain": "Test again",
+  "probeBusy": "Another test is running",
+  "probeSize": "Payload",
+  "probeSending": "Sending {size} over TLS 1.3…",
+  "@probeSending": {
+    "placeholders": {
+      "size": { "type": "String" }
+    }
+  },
+  "probeNotRun": "No test for this device yet",
+  "probeFailed": "Connection test failed",
   "logsExported": "Diagnostics saved to {path}",
   "@logsExported": {
     "placeholders": {
@@ -288,6 +386,10 @@
   "welcomeFeatureLocal": "No cloud",
   "welcomeFeatureEncrypted": "TLS 1.3 encrypted",
   "welcomeFeatureFast": "LAN speed",
+  "textPath": "Text",
+  "pastePath": "Paste",
+  "textPathTitle": "Enter paths",
+  "pasteEmpty": "The clipboard has no file paths.",
   "pastePathTitle": "Paste a path",
   "pastePathHint": "Paste a file or folder path",
   "pastePathHelp": "One path per line. You can paste several quoted paths at once.",

@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,13 +12,18 @@ import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/path_input.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class SendScreen extends ConsumerStatefulWidget {
-  const SendScreen({super.key, this.deviceId, this.initialPaths = const []});
+  const SendScreen({
+    super.key,
+    this.deviceIds = const [],
+    this.initialPaths = const [],
+  });
 
-  final String? deviceId;
+  final List<String> deviceIds;
   final List<String> initialPaths;
 
   @override
@@ -27,18 +32,25 @@ class SendScreen extends ConsumerStatefulWidget {
 
 class _SendScreenState extends ConsumerState<SendScreen> {
   late final List<String> _paths = [...widget.initialPaths];
+  late final List<String> _targetIds = [...widget.deviceIds];
   bool _compress = true;
   bool _verify = true;
   bool _keepMetadata = true;
   bool _busy = false;
 
-  PeerDevice? _peer(List<PeerDevice> peers) {
-    final id = widget.deviceId;
-    if (id == null) return null;
+  /// Concurrent send targets allowed by the 0.1.3 scope: three on desktop,
+  /// two on mobile. Each target is an independent Rust session.
+  int get _maxTargets => Platform.isAndroid ? 2 : 3;
+
+  PeerDevice? _resolvePeer(List<PeerDevice> peers, String id) {
     for (final peer in peers) {
       if (peer.id == id || peer.id.startsWith(id)) return peer;
     }
     return null;
+  }
+
+  List<PeerDevice> _targets(List<PeerDevice> peers) {
+    return [for (final id in _targetIds) ?_resolvePeer(peers, id)];
   }
 
   @override
@@ -46,7 +58,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final snapshot = ref.watch(nodeProvider).snapshot;
-    final device = _peer(snapshot.peers);
+    final targets = _targets(snapshot.peers);
     final stats = _measure(_paths);
 
     return Scaffold(
@@ -76,7 +88,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                           children: [
                             PageHeader(
                               title: l10n.sendTitle(
-                                device?.name ?? l10n.destination,
+                                targets.isEmpty
+                                    ? l10n.destination
+                                    : targets.length == 1
+                                    ? targets.first.name
+                                    : l10n.sendToDevices(targets.length),
                               ),
                               subtitle: l10n.sendSubtitle,
                               trailing: StatusPill(
@@ -100,7 +116,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                 );
                                 final summary = _SummaryCard(
                                   l10n: l10n,
-                                  device: device,
+                                  devices: targets,
+                                  maxTargets: _maxTargets,
                                   paths: _paths,
                                   stats: stats,
                                   compress: _compress,
@@ -113,8 +130,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                       setState(() => _verify = value),
                                   onKeepMetadata: (value) =>
                                       setState(() => _keepMetadata = value),
-                                  onPickDevice: _pickDevice,
-                                  onStart: () => _start(device),
+                                  onPickDevices: _pickTargets,
+                                  onRemoveTarget: (id) =>
+                                      setState(() => _targetIds.remove(id)),
+                                  onStart: _start,
                                 );
                                 if (!wide) {
                                   return Column(
@@ -178,7 +197,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     setState(() => _paths.addAll(paths.where((p) => !_paths.contains(p))));
   }
 
-  Future<void> _pickDevice() async {
+  Future<void> _pickTargets() async {
     final l10n = AppLocalizations.of(context);
     final peers = ref
         .read(nodeProvider)
@@ -186,74 +205,195 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         .peers
         .where((peer) => peer.online)
         .toList();
-    final id = await showDialog<String>(
+    if (peers.isEmpty) {
+      showSparkNotice(
+        context,
+        message: l10n.noOnlineDevicesBody,
+        kind: SparkNoticeKind.warning,
+      );
+      return;
+    }
+    final picked = await showDialog<List<String>>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.destination),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: peers.isEmpty
-              ? Text(l10n.noDevicesBody)
-              : SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final peer in peers)
-                        ListTile(
-                          leading: Icon(peer.icon),
-                          title: Text(peer.name),
-                          subtitle: Text(peer.ip),
-                          onTap: () => Navigator.of(context).pop(peer.id),
-                        ),
-                    ],
-                  ),
-                ),
-        ),
+      builder: (context) => _TargetPickerDialog(
+        peers: peers,
+        initial: _targetIds,
+        maxTargets: _maxTargets,
       ),
     );
-    if (id == null || !mounted) return;
-    context.pushReplacement(
-      '/send?device=${Uri.encodeComponent(id)}'
-      '&paths=${Uri.encodeComponent(_jsonPaths())}',
-    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _targetIds
+        ..clear()
+        ..addAll(picked);
+    });
   }
 
-  String _jsonPaths() => jsonEncode(_paths);
+  /// Splits the configured connection budget across independent sessions so
+  /// two or three simultaneous sends do not multiply the thread count.
+  static int? _streamsFor(int targets, int maxThreads) {
+    if (maxThreads <= 0) return null;
+    if (targets <= 1) return maxThreads;
+    return math.max(1, math.min(8, maxThreads ~/ targets));
+  }
 
-  Future<void> _start(PeerDevice? device) async {
+  Future<void> _start() async {
     final l10n = AppLocalizations.of(context);
-    if (device == null) {
-      await _pickDevice();
-      return;
-    }
     if (_paths.isEmpty) {
-      ScaffoldMessenger.of(
+      showSparkNotice(
         context,
-      ).showSnackBar(SnackBar(content: Text(l10n.chooseFiles), width: 320));
+        message: l10n.chooseFiles,
+        kind: SparkNoticeKind.warning,
+      );
       return;
     }
-    setState(() => _busy = true);
-    try {
-      final settings = ref.read(nodeProvider).snapshot.status;
-      await ref
-          .read(nodeProvider.notifier)
-          .send(
-            peer: device.id,
-            paths: _paths,
-            streams: settings == null || settings.maxThreads <= 0
-                ? null
-                : settings.maxThreads,
-          );
-      if (mounted) context.go('/transfers');
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error'), width: 520));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (_targetIds.isEmpty) {
+      await _pickTargets();
+      if (_targetIds.isEmpty || !mounted) return;
     }
+    final peers = ref.read(nodeProvider).snapshot.peers;
+    final targets = _targets(peers).where((peer) => peer.online).toList();
+    if (targets.isEmpty) {
+      showSparkNotice(
+        context,
+        message: l10n.noOnlineDevicesBody,
+        kind: SparkNoticeKind.warning,
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+    final maxThreads = ref.read(nodeProvider).snapshot.status?.maxThreads ?? 0;
+    final streams = _streamsFor(targets.length, maxThreads);
+    var started = 0;
+    String? failure;
+    await Future.wait(
+      targets.map((target) async {
+        try {
+          await ref
+              .read(nodeProvider.notifier)
+              .send(peer: target.id, paths: _paths, streams: streams);
+          started++;
+        } catch (error) {
+          failure ??= error.toString();
+        }
+      }),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (started == 0) {
+      showSparkNotice(
+        context,
+        message: failure ?? l10n.speedTestFailed,
+        kind: SparkNoticeKind.error,
+      );
+      return;
+    }
+    if (started < targets.length) {
+      showSparkNotice(
+        context,
+        message: l10n.startedSessions(started, targets.length),
+        kind: SparkNoticeKind.warning,
+      );
+    }
+    context.go('/transfers');
+  }
+}
+
+class _TargetPickerDialog extends StatefulWidget {
+  const _TargetPickerDialog({
+    required this.peers,
+    required this.initial,
+    required this.maxTargets,
+  });
+
+  final List<PeerDevice> peers;
+  final List<String> initial;
+  final int maxTargets;
+
+  @override
+  State<_TargetPickerDialog> createState() => _TargetPickerDialogState();
+}
+
+class _TargetPickerDialogState extends State<_TargetPickerDialog> {
+  late final Set<String> _selected = {
+    for (final peer in widget.peers)
+      if (widget.initial.any((id) => peer.id == id || peer.id.startsWith(id)))
+        peer.id,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final full = _selected.length >= widget.maxTargets;
+    return AlertDialog(
+      title: Text(l10n.destination),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.recipientLimit(widget.maxTargets),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: palette.textTertiary),
+            ),
+            const SizedBox(height: SparkSpacing.sm),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final peer in widget.peers)
+                      CheckboxListTile(
+                        dense: true,
+                        value: _selected.contains(peer.id),
+                        onChanged: (value) {
+                          setState(() {
+                            if (value ?? false) {
+                              if (_selected.length < widget.maxTargets) {
+                                _selected.add(peer.id);
+                              }
+                            } else {
+                              _selected.remove(peer.id);
+                            }
+                          });
+                        },
+                        secondary: Icon(peer.icon, size: 20),
+                        title: Text(peer.name),
+                        subtitle: Text(peer.ip),
+                        controlAffinity: ListTileControlAffinity.trailing,
+                      ),
+                    if (full)
+                      Padding(
+                        padding: const EdgeInsets.only(top: SparkSpacing.xs),
+                        child: Text(
+                          l10n.recipientLimitReached,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: palette.textTertiary),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_selected.toList()),
+          child: Text(l10n.commonDone),
+        ),
+      ],
+    );
   }
 }
 
@@ -540,7 +680,8 @@ class _ItemRowState extends State<_ItemRow> {
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.l10n,
-    required this.device,
+    required this.devices,
+    required this.maxTargets,
     required this.paths,
     required this.stats,
     required this.compress,
@@ -550,12 +691,14 @@ class _SummaryCard extends StatelessWidget {
     required this.onCompress,
     required this.onVerify,
     required this.onKeepMetadata,
-    required this.onPickDevice,
+    required this.onPickDevices,
+    required this.onRemoveTarget,
     required this.onStart,
   });
 
   final AppLocalizations l10n;
-  final PeerDevice? device;
+  final List<PeerDevice> devices;
+  final int maxTargets;
   final List<String> paths;
   final ({int bytes, int files}) stats;
   final bool compress;
@@ -565,7 +708,8 @@ class _SummaryCard extends StatelessWidget {
   final ValueChanged<bool> onCompress;
   final ValueChanged<bool> onVerify;
   final ValueChanged<bool> onKeepMetadata;
-  final VoidCallback onPickDevice;
+  final VoidCallback onPickDevices;
+  final ValueChanged<String> onRemoveTarget;
   final VoidCallback onStart;
 
   @override
@@ -594,73 +738,48 @@ class _SummaryCard extends StatelessWidget {
             style: text.bodySmall?.copyWith(color: palette.textTertiary),
           ),
           const SizedBox(height: SparkSpacing.xl),
-          Text(
-            l10n.destination,
-            style: text.labelMedium?.copyWith(color: palette.textTertiary),
+          Row(
+            children: [
+              Text(
+                l10n.destination,
+                style: text.labelMedium?.copyWith(color: palette.textTertiary),
+              ),
+              const Spacer(),
+              if (devices.isNotEmpty)
+                Text(
+                  l10n.sendingToCount(devices.length),
+                  style: text.labelSmall?.copyWith(color: palette.textTertiary),
+                ),
+            ],
           ),
           const SizedBox(height: SparkSpacing.sm),
-          InkWell(
-            borderRadius: BorderRadius.circular(SparkRadii.md),
-            onTap: onPickDevice,
-            child: Container(
-              padding: const EdgeInsets.all(SparkSpacing.md),
-              decoration: BoxDecoration(
-                color: palette.surfaceSunken,
-                borderRadius: BorderRadius.circular(SparkRadii.md),
-                border: Border.all(color: palette.border),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(SparkRadii.sm),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Icon(
-                      device?.icon ?? Icons.devices_other_rounded,
-                      color: palette.textSecondary,
-                      size: 20,
-                    ),
+          if (devices.isEmpty)
+            OutlinedButton.icon(
+              onPressed: onPickDevices,
+              icon: const Icon(Icons.devices_other_rounded, size: 18),
+              label: Text(l10n.addRecipient),
+            )
+          else
+            Wrap(
+              spacing: SparkSpacing.sm,
+              runSpacing: SparkSpacing.sm,
+              children: [
+                for (final device in devices)
+                  InputChip(
+                    avatar: Icon(device.icon, size: 16),
+                    label: Text(device.name),
+                    deleteButtonTooltipMessage: l10n.cancel,
+                    onDeleted: () => onRemoveTarget(device.id),
                   ),
-                  const SizedBox(width: SparkSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          device?.name ?? l10n.destination,
-                          style: text.titleSmall,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          device?.ip ?? l10n.noDevicesBody,
-                          style: SparkType.mono(
-                            size: 11,
-                            color: palette.textTertiary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
+                if (devices.length < maxTargets)
+                  ActionChip(
+                    avatar: const Icon(Icons.add_rounded, size: 16),
+                    label: Text(l10n.addRecipient),
+                    onPressed: onPickDevices,
                   ),
-                  Icon(
-                    device?.trusted ?? false
-                        ? Icons.verified_user_rounded
-                        : Icons.edit_outlined,
-                    size: 17,
-                    color: device?.trusted ?? false
-                        ? palette.success
-                        : palette.textTertiary,
-                  ),
-                ],
-              ),
+              ],
             ),
-          ),
-          if (device?.trusted == false) ...[
+          if (devices.length == 1 && !devices.first.trusted) ...[
             const SizedBox(height: SparkSpacing.sm),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,

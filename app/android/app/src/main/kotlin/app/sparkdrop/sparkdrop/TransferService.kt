@@ -16,11 +16,13 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 
 /**
- * Keeps the SparkDrop process in the foreground while transfers run.
+ * Keeps the SparkDrop process in the foreground while transfers run and owns
+ * the three notification channels used by the app.
  *
- * The Rust node and the Flutter engine live in the same process, so a
- * foreground service is enough to stop Android from freezing or reclaiming the
- * process when the screen turns off. The notification text is driven from Dart.
+ * - `sparkdrop_offers`: high importance, sound/vibration for incoming offers.
+ * - `sparkdrop_results`: default importance for completed/failed transfers.
+ * - `sparkdrop_transfers`: low importance progress notification owned by this
+ *   service.
  */
 class TransferService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
@@ -54,11 +56,20 @@ class TransferService : Service() {
             else -> {
                 val title = intent?.getStringExtra(EXTRA_TITLE) ?: "SparkDrop"
                 val text = intent?.getStringExtra(EXTRA_TEXT) ?: ""
-                ensureChannel(this)
+                ensureChannels(this)
                 ServiceCompat.startForeground(
                     this,
                     NOTIFICATION_ID,
-                    build(this, title, text),
+                    build(
+                        context = this,
+                        channel = TRANSFERS_CHANNEL_ID,
+                        title = title,
+                        text = text,
+                        ongoing = true,
+                        type = "progress",
+                        route = "/transfers",
+                        requestCode = NOTIFICATION_ID,
+                    ),
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                     } else {
@@ -71,30 +82,61 @@ class TransferService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "sparkdrop_transfers"
+        const val TRANSFERS_CHANNEL_ID = "sparkdrop_transfers"
+        const val OFFERS_CHANNEL_ID = "sparkdrop_offers"
+        const val RESULTS_CHANNEL_ID = "sparkdrop_results"
         const val NOTIFICATION_ID = 0x5D01
+        const val GROUP_EVENTS = "app.sparkdrop.sparkdrop.events"
         private const val ACTION_START = "app.sparkdrop.sparkdrop.action.START"
         private const val ACTION_STOP = "app.sparkdrop.sparkdrop.action.STOP"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"
 
-        fun ensureChannel(context: Context) {
+        fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "SparkDrop transfers",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Keeps transfers running in the background"
-                setShowBadge(false)
+            if (manager.getNotificationChannel(TRANSFERS_CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        TRANSFERS_CHANNEL_ID,
+                        "Transfer progress",
+                        NotificationManager.IMPORTANCE_LOW,
+                    ).apply {
+                        description = "Keeps transfers running in the background"
+                        setShowBadge(false)
+                    },
+                )
             }
-            manager.createNotificationChannel(channel)
+            if (manager.getNotificationChannel(OFFERS_CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        OFFERS_CHANNEL_ID,
+                        "Incoming offers",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        description = "A nearby device wants to send files"
+                        enableVibration(true)
+                    },
+                )
+            }
+            if (manager.getNotificationChannel(RESULTS_CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        RESULTS_CHANNEL_ID,
+                        "Transfer results",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ).apply {
+                        description = "Completed, failed and paired events"
+                    },
+                )
+            }
         }
 
+        /** Backwards-compatible alias used by older call sites. */
+        fun ensureChannel(context: Context) = ensureChannels(context)
+
         fun start(context: Context, title: String, text: String) {
-            ensureChannel(context)
+            ensureChannels(context)
             val intent = Intent(context, TransferService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TITLE, title)
@@ -108,26 +150,65 @@ class TransferService : Service() {
         }
 
         fun update(context: Context, title: String, text: String) {
-            ensureChannel(context)
+            ensureChannels(context)
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
             try {
-                manager.notify(NOTIFICATION_ID, build(context, title, text))
+                manager.notify(
+                    NOTIFICATION_ID,
+                    build(
+                        context = context,
+                        channel = TRANSFERS_CHANNEL_ID,
+                        title = title,
+                        text = text,
+                        ongoing = true,
+                        type = "progress",
+                        route = "/transfers",
+                        requestCode = NOTIFICATION_ID,
+                    ),
+                )
             } catch (_: SecurityException) {
                 // Missing POST_NOTIFICATIONS on Android 13+; the service still runs.
             }
         }
 
-        fun notify(context: Context, title: String, body: String) {
-            ensureChannel(context)
+        fun notify(
+            context: Context,
+            title: String,
+            body: String,
+            type: String = "info",
+            route: String? = null,
+        ) {
+            ensureChannels(context)
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
-            val notification = build(context, title, body, ongoing = false)
+            val channel = when (type) {
+                "offer" -> OFFERS_CHANNEL_ID
+                "completed", "failed", "paired" -> RESULTS_CHANNEL_ID
+                else -> RESULTS_CHANNEL_ID
+            }
+            val id = ("$type:$title").hashCode()
+            val notification = build(
+                context = context,
+                channel = channel,
+                title = title,
+                text = body,
+                ongoing = false,
+                type = type,
+                route = route,
+                requestCode = id,
+            )
             try {
-                manager.notify(title.hashCode(), notification)
+                manager.notify(id, notification)
             } catch (_: SecurityException) {
                 // Best effort only.
             }
+        }
+
+        /** Cancels every event notification, leaving the foreground one alone. */
+        fun clearEvents(context: Context) {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancelAll()
         }
 
         fun stop(context: Context) {
@@ -136,29 +217,57 @@ class TransferService : Service() {
 
         private fun build(
             context: Context,
+            channel: String,
             title: String,
             text: String,
-            ongoing: Boolean = true,
+            ongoing: Boolean,
+            type: String,
+            route: String?,
+            requestCode: Int,
         ): Notification {
             val launch = context.packageManager
                 .getLaunchIntentForPackage(context.packageName)
-                ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                ?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    if (!route.isNullOrEmpty()) putExtra("route", route)
+                    putExtra("notification_type", type)
+                }
             val pending = launch?.let {
                 PendingIntent.getActivity(
                     context,
-                    0,
+                    requestCode,
                     it,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
             }
-            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+
+            val priority = when (type) {
+                "offer" -> NotificationCompat.PRIORITY_HIGH
+                "failed" -> NotificationCompat.PRIORITY_DEFAULT
+                "progress" -> NotificationCompat.PRIORITY_LOW
+                else -> NotificationCompat.PRIORITY_DEFAULT
+            }
+            val category = when (type) {
+                "offer" -> NotificationCompat.CATEGORY_MESSAGE
+                "progress" -> NotificationCompat.CATEGORY_PROGRESS
+                else -> NotificationCompat.CATEGORY_STATUS
+            }
+
+            val builder = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_sparkdrop)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setOnlyAlertOnce(true)
+                .setOnlyAlertOnce(ongoing)
                 .setOngoing(ongoing)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setAutoCancel(!ongoing)
+                .setPriority(priority)
+                .setCategory(category)
+            if (!ongoing) {
+                builder.setGroup(GROUP_EVENTS)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    builder.setShortcutId(type)
+                }
+            }
             if (pending != null) builder.setContentIntent(pending)
             return builder.build()
         }

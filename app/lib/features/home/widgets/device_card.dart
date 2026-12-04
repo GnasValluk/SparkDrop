@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/bridge/models.dart';
 import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/device_status.dart';
 import '../../../core/widgets/spark_card.dart';
 
 class DeviceCard extends StatelessWidget {
@@ -9,39 +10,68 @@ class DeviceCard extends StatelessWidget {
     super.key,
     required this.device,
     this.onSend,
+    this.onProbe,
     this.trustedLabel = 'Trusted',
     this.newLabel = 'New',
     this.sendLabel = 'Send',
+    this.probeLabel = 'Test connection',
+    this.onlineLabel = 'Online',
+    this.offlineLabel = 'Offline',
+    this.lastSeenLabel,
   });
 
   final PeerDevice device;
   final VoidCallback? onSend;
+  final VoidCallback? onProbe;
   final String trustedLabel;
   final String newLabel;
   final String sendLabel;
+  final String probeLabel;
+  final String onlineLabel;
+  final String offlineLabel;
+  final String? lastSeenLabel;
 
   @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
+    final online = device.online;
 
     return SparkCard(
-      onTap: onSend,
+      onTap: online ? onSend : null,
+      color: online ? null : palette.surfaceSunken,
       padding: const EdgeInsets.all(SparkSpacing.lg),
       child: Row(
         children: [
-          _DeviceAvatar(device: device),
+          Opacity(
+            opacity: online ? 1 : 0.55,
+            child: _DeviceAvatar(device: device),
+          ),
           const SizedBox(width: SparkSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  device.name,
-                  style: text.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        device.name,
+                        style: text.titleSmall?.copyWith(
+                          color: online ? null : palette.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: SparkSpacing.xs),
+                    DeviceStatusPill(
+                      online: online,
+                      onlineLabel: onlineLabel,
+                      offlineLabel: offlineLabel,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -62,14 +92,16 @@ class DeviceCard extends StatelessWidget {
                           ? palette.success
                           : palette.accentText,
                     ),
-                    if (!device.online) ...[
+                    if (!online && (lastSeenLabel?.isNotEmpty ?? false)) ...[
                       const SizedBox(width: SparkSpacing.sm),
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: palette.textTertiary,
-                          shape: BoxShape.circle,
+                      Flexible(
+                        child: Text(
+                          lastSeenLabel!,
+                          style: text.labelSmall?.copyWith(
+                            color: palette.textTertiary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -78,10 +110,16 @@ class DeviceCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: SparkSpacing.sm),
+          const SizedBox(width: SparkSpacing.xs),
+          if (onProbe != null)
+            IconButton(
+              tooltip: probeLabel,
+              onPressed: online ? onProbe : null,
+              icon: const Icon(Icons.speed_rounded, size: 19),
+            ),
           IconButton(
-            tooltip: sendLabel,
-            onPressed: onSend,
+            tooltip: online ? sendLabel : offlineLabel,
+            onPressed: online ? onSend : null,
             icon: const Icon(Icons.arrow_outward_rounded, size: 19),
           ),
         ],

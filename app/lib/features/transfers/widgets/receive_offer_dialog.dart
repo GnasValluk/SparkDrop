@@ -5,6 +5,7 @@ import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 /// Prompts the user before accepting an incoming offer.
@@ -37,9 +38,7 @@ class _ReceiveOfferDialogState extends ConsumerState<ReceiveOfferDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('$error'), width: 520));
+      showSparkNotice(context, message: '$error', kind: SparkNoticeKind.error);
     }
   }
 

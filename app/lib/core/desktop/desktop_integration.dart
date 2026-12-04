@@ -110,6 +110,8 @@ class DesktopIntegration {
   static Future<void> notify({
     required String title,
     required String body,
+    String type = 'info',
+    String? route,
   }) async {
     if (kIsWeb || title.trim().isEmpty && body.trim().isEmpty) return;
     try {
@@ -117,6 +119,7 @@ class DesktopIntegration {
         await _channel.invokeMethod<void>('notify', {
           'title': title,
           'body': body,
+          'type': type,
         });
       } else if (Platform.isMacOS) {
         await Process.run('osascript', [
@@ -132,7 +135,12 @@ class DesktopIntegration {
       } else if (Platform.isLinux) {
         await Process.run('notify-send', ['--app-name=SparkDrop', title, body]);
       } else if (Platform.isAndroid) {
-        await PlatformIntegration.notify(title: title, body: body);
+        await PlatformIntegration.notify(
+          title: title,
+          body: body,
+          type: type,
+          route: route,
+        );
       }
     } catch (_) {
       // Notifications are best-effort; never block a transfer on them.

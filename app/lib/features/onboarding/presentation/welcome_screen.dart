@@ -11,6 +11,7 @@ import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 /// First-run welcome used by the single-file Windows launcher.
@@ -31,6 +32,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   late bool _shortcut = AppPreferences.instance.createShortcut;
   bool _busy = false;
   double _progress = 0;
+  SparkLogoPhase _logoPhase = SparkLogoPhase.start;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,12 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     final themeMode = ref.watch(themeModeProvider);
     final wide = MediaQuery.sizeOf(context).width >= 980;
 
-    final hero = _Hero(l10n: l10n, palette: palette, compact: !wide);
+    final hero = _Hero(
+      l10n: l10n,
+      palette: palette,
+      compact: !wide,
+      phase: _logoPhase,
+    );
     final setup = SparkCard(
       padding: const EdgeInsets.all(SparkSpacing.xxl),
       liftOnHover: false,
@@ -221,6 +228,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       if (Platform.isAndroid) {
         await PlatformIntegration.setOnboardingState(1);
         AppPreferences.instance.onboarded = true;
+        await _settleLogo();
         if (mounted) context.go('/');
         return;
       }
@@ -245,7 +253,8 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       if (_shortcut && !shortcutCreated) {
         _toast(l10n.welcomeShortcutFailed);
       }
-      context.go('/');
+      await _settleLogo();
+      if (mounted) context.go('/');
     } catch (error) {
       if (!mounted) return;
       _toast(l10n.welcomeInstallFailed('$error'));
@@ -264,13 +273,21 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
         createShortcut: false,
       );
     }
+    await _settleLogo();
     if (mounted) context.go('/');
   }
 
+  /// Plays the short end phase before leaving the welcome route.
+  Future<void> _settleLogo() async {
+    if (!mounted) return;
+    final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    setState(() => _logoPhase = SparkLogoPhase.end);
+    if (reduced) return;
+    await Future<void>.delayed(const Duration(milliseconds: 520));
+  }
+
   void _toast(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message), width: 520));
+    showSparkNotice(context, message: message);
   }
 }
 
@@ -279,11 +296,13 @@ class _Hero extends StatelessWidget {
     required this.l10n,
     required this.palette,
     required this.compact,
+    required this.phase,
   });
 
   final AppLocalizations l10n;
   final SparkPalette palette;
   final bool compact;
+  final SparkLogoPhase phase;
 
   @override
   Widget build(BuildContext context) {
@@ -293,7 +312,7 @@ class _Hero extends StatelessWidget {
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
-        SparkLogo(size: compact ? 92 : 128, animated: true, showGlow: true),
+        SparkLogo(size: compact ? 92 : 128, phase: phase, showGlow: true),
         const SizedBox(height: SparkSpacing.xl),
         Text(
           l10n.welcomeTitle,

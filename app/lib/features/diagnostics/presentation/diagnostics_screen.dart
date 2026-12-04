@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/app_info.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
+import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class DiagnosticsScreen extends ConsumerStatefulWidget {
@@ -19,43 +23,34 @@ class DiagnosticsScreen extends ConsumerStatefulWidget {
 }
 
 class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
-  static const _maxMBps = 1200.0;
   bool _exporting = false;
 
-  Future<void> _runTest() async {
-    final l10n = AppLocalizations.of(context);
-    final snapshot = ref.read(nodeProvider).snapshot;
-    final peers = snapshot.peers
-        .where((peer) => peer.online && peer.trusted)
-        .toList();
-    if (peers.isEmpty) {
-      _toast(l10n.speedTestNoPeer);
-      return;
-    }
-    try {
-      await ref.read(nodeProvider.notifier).netTest(peer: peers.first.id);
-    } catch (error) {
-      if (mounted) _toast(error.toString());
-    }
-  }
+  /// Peak throughput observed while this screen stayed mounted, in bytes/s.
+  double _peakBps = 0;
 
   Future<void> _export() async {
     final l10n = AppLocalizations.of(context);
     setState(() => _exporting = true);
     try {
       final path = await ref.read(nodeProvider.notifier).exportLogs();
-      if (mounted) _toast(l10n.logsExported(path));
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: l10n.logsExported(path),
+          kind: SparkNoticeKind.success,
+        );
+      }
     } catch (error) {
-      if (mounted) _toast(error.toString());
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: error.toString(),
+          kind: SparkNoticeKind.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
-  }
-
-  void _toast(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message), width: 520));
   }
 
   @override
@@ -66,10 +61,21 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     final status = node.snapshot.status;
     final snapshot = node.snapshot;
     final warnings = snapshot.warnings;
-    final probe = snapshot.probe;
-    final testing = probe?.running ?? false;
-    final result = (probe?.bytesPerSecond ?? 0) / 1000000;
     final interfaces = status?.interfaces ?? const <String>[];
+    final active = snapshot.transfers.where((item) => item.active).toList();
+    final totalBps = active.fold<int>(0, (sum, item) => sum + item.speedBps);
+    final sentBps = active
+        .where((item) => item.direction == 'send')
+        .fold<int>(0, (sum, item) => sum + item.speedBps);
+    final receivedBps = active
+        .where((item) => item.direction != 'send')
+        .fold<int>(0, (sum, item) => sum + item.speedBps);
+    final onlinePeers = snapshot.peers.where((peer) => peer.online).toList();
+    if (totalBps > _peakBps) _peakBps = totalBps.toDouble();
+    final totalMbps = totalBps / 1000000;
+    // Scale to what this machine actually does; a fixed 1200 MB/s ceiling made
+    // every real link look empty.
+    final gaugeMax = math.max(100.0, (_peakBps / 1000000) * 1.2);
 
     return Scaffold(
       backgroundColor: palette.canvas,
@@ -123,9 +129,9 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                                     190,
                                                   ),
                                                   painter: _GaugePainter(
-                                                    value: result / _maxMBps,
+                                                    value: totalMbps / gaugeMax,
                                                     palette: palette,
-                                                    testing: testing,
+                                                    testing: false,
                                                   ),
                                                 ),
                                                 Padding(
@@ -138,12 +144,12 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                                         MainAxisSize.min,
                                                     children: [
                                                       Text(
-                                                        testing
-                                                            ? '…'
-                                                            : result
-                                                                  .toStringAsFixed(
-                                                                    0,
-                                                                  ),
+                                                        totalMbps
+                                                            .toStringAsFixed(
+                                                              totalMbps >= 10
+                                                                  ? 0
+                                                                  : 1,
+                                                            ),
                                                         style: SparkType.mono(
                                                           size: 38,
                                                           weight: 600,
@@ -172,29 +178,22 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                       ),
                                       const SizedBox(height: SparkSpacing.md),
                                       Text(
-                                        l10n.rawThroughput,
+                                        l10n.currentSpeed,
                                         style: Theme.of(
                                           context,
                                         ).textTheme.titleSmall,
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        probe == null
-                                            ? 'TCP · mutual TLS'
-                                            : testing
-                                            ? l10n.speedTestRunning
-                                            : probe.failed
-                                            ? '${l10n.speedTestFailed}: ${probe.error ?? ''}'
-                                            : l10n.speedTestResult(
-                                                '${result.toStringAsFixed(0)} MB/s',
-                                                probe.elapsedMs,
+                                        active.isEmpty
+                                            ? l10n.noActiveTransfer
+                                            : l10n.activeSessions(
+                                                active.length,
                                               ),
                                         textAlign: TextAlign.center,
                                         style: SparkType.mono(
                                           size: 10,
-                                          color: probe?.failed ?? false
-                                              ? palette.danger
-                                              : palette.textTertiary,
+                                          color: palette.textTertiary,
                                         ),
                                       ),
                                     ],
@@ -204,36 +203,32 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                 final stats = Column(
                                   children: [
                                     _StatRow(
-                                      icon: Icons.lock_outline_rounded,
-                                      label: 'Cipher',
-                                      value: 'AES-256-GCM',
+                                      icon: Icons.upload_rounded,
+                                      label: l10n.sendingSpeed,
+                                      value: formatSpeed(sentBps),
                                       color: palette.success,
                                     ),
                                     const SizedBox(height: SparkSpacing.md),
                                     _StatRow(
-                                      icon: Icons.router_outlined,
-                                      label: 'Device',
-                                      value: status?.name ?? '—',
+                                      icon: Icons.download_rounded,
+                                      label: l10n.receivingSpeed,
+                                      value: formatSpeed(receivedBps),
                                       color: palette.textSecondary,
                                     ),
                                     const SizedBox(height: SparkSpacing.md),
                                     _StatRow(
-                                      icon: Icons.numbers_rounded,
-                                      label: 'Port',
-                                      value: '${status?.port ?? '—'}',
+                                      icon: Icons.speed_rounded,
+                                      label: l10n.peakSpeed,
+                                      value: formatSpeed(_peakBps),
                                       color: palette.textSecondary,
                                     ),
-                                    const SizedBox(height: SparkSpacing.xl),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: FilledButton.icon(
-                                        onPressed: testing ? null : _runTest,
-                                        icon: const Icon(
-                                          Icons.speed_rounded,
-                                          size: 18,
-                                        ),
-                                        label: Text(l10n.runTest),
-                                      ),
+                                    const SizedBox(height: SparkSpacing.md),
+                                    _StatRow(
+                                      icon: Icons.devices_other_rounded,
+                                      label: l10n.onlineDevices,
+                                      value:
+                                          '${onlinePeers.length} / ${snapshot.peers.length}',
+                                      color: palette.textSecondary,
                                     ),
                                   ],
                                 );
@@ -256,6 +251,46 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                   ],
                                 );
                               },
+                            ),
+                            const SizedBox(height: SparkSpacing.xxxl),
+                            SectionHeader(
+                              title: l10n.onlineDevices,
+                              subtitle: l10n.itemsCount(onlinePeers.length),
+                            ),
+                            const SizedBox(height: SparkSpacing.md),
+                            SparkCard(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: SparkSpacing.lg,
+                              ),
+                              liftOnHover: false,
+                              child: onlinePeers.isEmpty
+                                  ? Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: SparkSpacing.md,
+                                      ),
+                                      child: Text(
+                                        l10n.noOnlineDevicesBody,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: palette.textTertiary,
+                                            ),
+                                      ),
+                                    )
+                                  : Column(
+                                      children: [
+                                        for (
+                                          var i = 0;
+                                          i < onlinePeers.length;
+                                          i++
+                                        ) ...[
+                                          _PeerProbeRow(peer: onlinePeers[i]),
+                                          if (i != onlinePeers.length - 1)
+                                            const Divider(height: 1),
+                                        ],
+                                      ],
+                                    ),
                             ),
                             const SizedBox(height: SparkSpacing.xxxl),
                             SectionHeader(
@@ -535,6 +570,68 @@ class _InterfaceRow extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _PeerProbeRow extends StatelessWidget {
+  const _PeerProbeRow({required this.peer});
+
+  final PeerDevice peer;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 520;
+        final action = wide
+            ? TextButton.icon(
+                onPressed: () => PeerProbeSheet.show(context, peer),
+                icon: const Icon(Icons.speed_rounded, size: 17),
+                label: Text(l10n.measureLink),
+              )
+            : IconButton(
+                tooltip: l10n.measureLink,
+                onPressed: () => PeerProbeSheet.show(context, peer),
+                icon: const Icon(Icons.speed_rounded, size: 19),
+              );
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: SparkSpacing.sm),
+          child: Row(
+            children: [
+              Icon(peer.icon, size: 18, color: palette.textSecondary),
+              const SizedBox(width: SparkSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      peer.name,
+                      style: text.titleSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '${platformLabel(peer.platform)} · ${peer.ip}',
+                      style: text.bodySmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: SparkSpacing.sm),
+              action,
+            ],
+          ),
+        );
+      },
     );
   }
 }

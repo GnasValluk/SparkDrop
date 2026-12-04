@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
+import 'package:sparkdrop/core/theme/motion_scope.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/features/devices/presentation/devices_screen.dart';
 import 'package:sparkdrop/features/diagnostics/presentation/diagnostics_screen.dart';
@@ -14,7 +15,12 @@ import 'package:sparkdrop/features/settings/presentation/settings_screen.dart';
 import 'package:sparkdrop/features/shell/app_shell.dart';
 import 'package:sparkdrop/features/transfers/presentation/transfers_screen.dart';
 
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
+  debugLabel: 'sparkdrop-root',
+);
+
 final appRouter = GoRouter(
+  navigatorKey: rootNavigatorKey,
   initialLocation: AppPreferences.instance.onboarded ? '/' : '/welcome',
   routes: [
     GoRoute(
@@ -80,7 +86,13 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) => _fadePage(
         state: state,
         child: SendScreen(
-          deviceId: state.uri.queryParameters['device'],
+          key: ValueKey(state.uri.toString()),
+          deviceIds: [
+            for (final id in (state.uri.queryParameters['device'] ?? '').split(
+              ',',
+            ))
+              if (id.trim().isNotEmpty) id.trim(),
+          ],
           initialPaths: _paths(state.uri.queryParameters['paths']),
         ),
       ),
@@ -114,10 +126,23 @@ CustomTransitionPage<void> _fadePage({
   required GoRouterState state,
   required Widget child,
 }) {
+  final motion = AppPreferences.instance.motion;
+  final systemStill = WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+  final duration = systemStill
+      ? Duration.zero
+      : switch (motion) {
+          MotionPreference.full => SparkMotion.page,
+          MotionPreference.reduced => SparkMotion.fast,
+          MotionPreference.off => Duration.zero,
+        };
   return CustomTransitionPage<void>(
     key: state.pageKey,
-    transitionDuration: SparkMotion.page,
-    reverseTransitionDuration: SparkMotion.base,
+    transitionDuration: duration,
+    reverseTransitionDuration: duration,
     child: child,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(

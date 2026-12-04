@@ -21,9 +21,9 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.1.2.exe` | Single file, runs directly; shows setup on first launch |
-| Windows 11 ARM64 | `SparkDrop-0.1.2.exe` | Runs the x64 build under Windows 11 emulation |
-| Android 7.0+ | `SparkDrop-0.1.2-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| Windows 10/11 x64 | `SparkDrop-0.1.3.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.1.3.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.1.3-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
@@ -38,16 +38,60 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 - **Built for large transfers:** paged manifests, small-file batching, adaptive streams, resume after network loss, pause, resume and cancel.
 - **Windows:** system tray, notifications, drag and drop, diagnostics, single instance, first-run setup for language, theme, install folder and desktop shortcut.
 - **Android:** foreground service, multicast lock, SAF picker, app-private receive folder.
-- **Quick send:** pick files or folders, or paste one or more paths.
+- **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
+- **Clear device state:** online and offline devices are separated, with an explicit status pill and last-seen time; sending and link tests are disabled while a device is offline.
+- **Send to several devices:** independent sessions to up to three peers on desktop (two on mobile), each with its own progress and cancel controls.
+- **Diagnostics that make sense:** a live combined throughput gauge for the whole node, plus a per-device TLS link test with 8, 32 or 128 MiB payloads.
 - **Maintenance:** reset the app or uninstall it from Settings.
+
+## Screenshots
+
+| Desktop | Mobile |
+|---|---|
+| ![Nearby devices, dark](docs/screenshots/desktop-home.png)<br/><sub>Home — online and known devices, dark</sub> | ![Nearby devices, mobile](docs/screenshots/mobile-home.png)<br/><sub>Home — compact layout</sub> |
+| ![Multi-recipient send](docs/screenshots/desktop-send-multi.png)<br/><sub>Send to two devices at once</sub> | ![Diagnostics](docs/screenshots/mobile-diagnostics.png)<br/><sub>Network diagnostics</sub> |
+| ![Network diagnostics](docs/screenshots/desktop-diagnostics.png)<br/><sub>Combined throughput and per-device probes</sub> | ![Transfer list](docs/screenshots/mobile-transfers.png)<br/><sub>Active and finished transfers</sub> |
+
+The logo animation is rendered from the same vector painter used in the app:
+
+<p align="center">
+  <img src="docs/screenshots/logo-loop.webp" width="180" alt="SparkDrop logo loop" />
+</p>
+
+Three designed phases: [start](docs/screenshots/logo-start.webp) ·
+[loop](docs/screenshots/logo-loop.webp) ·
+[end](docs/screenshots/logo-end.webp).
+
+## UI/UX
+
+SparkDrop keeps one visual language across Windows and Android:
+
+- **Device state:** online devices use a green status pill and a solid card;
+  offline devices use a grey pill, dimmed avatar and a "last seen" line. The
+  state is never carried by colour alone.
+- **Navigation:** a rail on wide windows, a bottom bar on compact windows and
+  mobile; the same screens and keyboard focus order on both.
+- **Diagnostics:** the network screen reports total active throughput, peak,
+  send/receive split and the online device list. Per-device tests live in a
+  focused sheet so a long measurement does not block the rest of the screen.
+- **Motion:** three levels — Full, Light and Off — persisted in preferences.
+  Full runs list staggers and page fades; Light shortens them; Off creates no
+  tickers at all and also honours the system reduced-motion flag.
+- **Notices:** success, warning and error messages share one branded component
+  with an icon, title, optional action and a close button. Errors remain until
+  dismissed instead of disappearing after a few seconds.
+- **Brand:** the mark is drawn as vectors at runtime, so it stays sharp from
+  16 px to 1024 px, and the logo animation uses the three designed phases.
+
+See [docs/ui-ux-plan.md](docs/ui-ux-plan.md) and [docs/brand.md](docs/brand.md).
 
 ## Platform support
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.1.2 |
+| Windows 10/11 x64 | Released 0.1.3 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.1.2, tested on an emulator |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.1.3, tested on an emulator |
 | macOS / iOS | Deferred |
 | Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 

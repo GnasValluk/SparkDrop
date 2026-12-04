@@ -36,20 +36,41 @@ import java.io.IOException
  */
 class MainActivity : FlutterActivity() {
     private val channelName = "sparkdrop/platform"
+    private var platformChannel: MethodChannel? = null
     private var pendingPick: MethodChannel.Result? = null
     private var pendingFolders = false
+    private var pendingRoute: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        TransferService.ensureChannel(this)
+        pendingRoute = intent?.getStringExtra("route")
+        TransferService.ensureChannels(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = intent.getStringExtra("route") ?: return
+        if (route.isEmpty()) return
+        val channel = platformChannel
+        if (channel == null) {
+            pendingRoute = route
+        } else {
+            channel.invokeMethod("notificationRoute", route)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        platformChannel = channel
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "paths" -> result.success(paths())
+                    "initialNotificationRoute" -> {
+                        result.success(pendingRoute)
+                        pendingRoute = null
+                    }
                     "acquireMulticast" -> {
                         MulticastLockHolder.acquire(this)
                         result.success(true)
@@ -100,6 +121,8 @@ class MainActivity : FlutterActivity() {
                             this,
                             call.argument<String>("title") ?: "SparkDrop",
                             call.argument<String>("body") ?: "",
+                            call.argument<String>("type") ?: "info",
+                            call.argument<String>("route"),
                         )
                         result.success(true)
                     }

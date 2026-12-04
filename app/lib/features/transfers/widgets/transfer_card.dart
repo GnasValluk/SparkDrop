@@ -5,6 +5,7 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/progress_ring.dart';
 import '../../../core/widgets/spark_card.dart';
+import '../../../core/widgets/spark_logo.dart';
 import '../../../l10n/generated/app_localizations.dart';
 
 class TransferCard extends StatefulWidget {
@@ -66,9 +67,8 @@ class _TransferCardState extends State<TransferCard> {
                 paused: transfer.paused,
                 color: transfer.failed ? palette.danger : null,
                 child: _complete
-                    ? Icon(
-                        Icons.check_rounded,
-                        size: 18,
+                    ? _CompletionMark(
+                        size: widget.expanded ? 26 : 22,
                         color: palette.success,
                       )
                     : Text(
@@ -244,6 +244,35 @@ class _TransferCardState extends State<TransferCard> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Plays the short `end` logo phase once, then settles on a check mark.
+class _CompletionMark extends StatefulWidget {
+  const _CompletionMark({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  State<_CompletionMark> createState() => _CompletionMarkState();
+}
+
+class _CompletionMarkState extends State<_CompletionMark> {
+  bool _done = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_done) {
+      return Icon(Icons.check_rounded, size: 18, color: widget.color);
+    }
+    return SparkLogo(
+      size: widget.size,
+      phase: SparkLogoPhase.end,
+      onCompleted: () {
+        if (mounted) setState(() => _done = true);
+      },
     );
   }
 }

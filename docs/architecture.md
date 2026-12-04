@@ -77,6 +77,26 @@ TLS read → proto::parse (giới hạn trước khi cấp phát)
 - Event ra UI đi qua một channel có giới hạn; bỏ mẫu cũ thay vì chặn engine.
 - Hủy: `CancellationToken` lan xuống mọi task; mọi task phải dọn file tạm theo chính sách.
 
+### Gửi nhiều đích
+
+Mỗi đích là một **phiên độc lập** trong `sparkdrop-node` (`runtime.spawn` + session
+id riêng). UI gọi `send` N lần và theo dõi N mục trong `snapshot.transfers`; không
+có kết nối broadcast hay chia sẻ chunk giữa các đích trong 0.1.3.
+
+```
+UI chọn 1..3 đích (desktop) / 1..2 (mobile)
+  → chia ngân sách: targets ≤ 1 ? maxThreads
+                    : max(1, min(8, maxThreads ~/ targets))
+  → Future.wait(send(peer_i, items, options{max_threads: share_i}))
+  → mỗi phiên có pause/resume/cancel riêng
+  → lỗi một đích không hủy các phiên còn lại
+```
+
+- File được scan/hash riêng cho từng phiên ở phía gửi; có thể tối ưu chia sẻ
+  manifest sau này nhưng không thay đổi giao thức.
+- `sparkdrop-node` đã hỗ trợ nhiều phiên đồng thời từ trước; 0.1.3 chỉ mở UI và
+  đặt giới hạn theo nền tảng.
+
 ### Discovery và ghép đôi
 
 ```
@@ -132,9 +152,15 @@ M6 desktop dùng tích hợp native thay cho plugin để tránh yêu cầu bậ
 
 | Nền tảng | Tray / menu bar | Thông báo | Kéo-thả |
 |---|---|---|---|
-| Windows | `Shell_NotifyIconW` trong runner C++ | balloon qua tray icon | `WM_DROPFILES` → `sparkdrop/desktop` → `/send` |
+| Windows | `Shell_NotifyIconW` trong runner C++ | balloon qua tray icon, `NIIF_USER`/`NIIF_WARNING`, tôn trọng quiet time | `WM_DROPFILES` → `sparkdrop/desktop` → `/send` |
+| Android | foreground service | 3 kênh: offers (HIGH), results (DEFAULT), transfers (LOW); bấm mở đúng route | SAF picker |
 | macOS | chưa có (mở rộng runner Swift ở M8) | `osascript display notification` | chưa có |
 | Linux | chưa có | `notify-send` | chưa có |
+
+`NotificationService` (Dart) là nơi duy nhất quyết định có gửi thông báo ngoài
+app hay không: bật tổng, lời mời nhận, hoàn tất/lỗi, chỉ khi chạy nền, và chống
+trùng theo `session_id`/sự kiện. Nó không thay thế `SparkNotice` trong app; hai
+lớp độc lập để UI vẫn báo trạng thái khi thông báo hệ thống bị tắt.
 
 Hộp thoại chọn file/thư mục và "mở đường dẫn" nằm trong Rust (`rfd`), nên không phụ thuộc plugin ở mọi nền tảng desktop.
 

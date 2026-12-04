@@ -9,10 +9,13 @@ import 'package:sparkdrop/core/desktop/app_installer.dart';
 import 'package:sparkdrop/core/desktop/app_maintenance.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/motion_scope.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_logo.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -76,12 +79,16 @@ class SettingsScreen extends ConsumerWidget {
               ),
               _SettingRow(
                 title: l10n.reduceMotion,
-                subtitle: l10n.reduceMotionHint,
-                trailing: Switch.adaptive(
-                  value: settings.reduceMotion,
-                  onChanged: (value) => ref
-                      .read(appSettingsProvider.notifier)
-                      .setReduceMotion(value),
+                subtitle: l10n.motionHint,
+                trailing: _PillSelector<MotionPreference>(
+                  selected: settings.motion,
+                  options: [
+                    (MotionPreference.full, l10n.motionFull),
+                    (MotionPreference.reduced, l10n.motionReduced),
+                    (MotionPreference.off, l10n.motionOff),
+                  ],
+                  onChanged: (value) =>
+                      ref.read(appSettingsProvider.notifier).setMotion(value),
                 ),
               ),
             ],
@@ -100,6 +107,38 @@ class SettingsScreen extends ConsumerWidget {
                       .setNotifications(value),
                 ),
               ),
+              if (settings.notifications) ...[
+                _SettingRow(
+                  title: l10n.notifyOffers,
+                  subtitle: l10n.notifyOffersHint,
+                  trailing: Switch.adaptive(
+                    value: settings.notifyOffers,
+                    onChanged: (value) => ref
+                        .read(appSettingsProvider.notifier)
+                        .setNotifyOffers(value),
+                  ),
+                ),
+                _SettingRow(
+                  title: l10n.notifyResults,
+                  subtitle: l10n.notifyResultsHint,
+                  trailing: Switch.adaptive(
+                    value: settings.notifyResults,
+                    onChanged: (value) => ref
+                        .read(appSettingsProvider.notifier)
+                        .setNotifyResults(value),
+                  ),
+                ),
+                _SettingRow(
+                  title: l10n.notifyOnlyBackground,
+                  subtitle: l10n.notifyOnlyBackgroundHint,
+                  trailing: Switch.adaptive(
+                    value: settings.notifyOnlyBackground,
+                    onChanged: (value) => ref
+                        .read(appSettingsProvider.notifier)
+                        .setNotifyOnlyBackground(value),
+                  ),
+                ),
+              ],
             ],
           ),
           if (Platform.isWindows) ...[
@@ -256,6 +295,7 @@ class SettingsScreen extends ConsumerWidget {
           _SettingsSection(
             title: l10n.about,
             children: [
+              const _AboutLogo(),
               _SettingRow(
                 title: 'SparkDrop',
                 subtitle: l10n.tagline,
@@ -456,9 +496,66 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _toast(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message), width: 420));
+    showSparkNotice(context, message: message);
+  }
+}
+
+class _AboutLogo extends StatefulWidget {
+  const _AboutLogo();
+
+  @override
+  State<_AboutLogo> createState() => _AboutLogoState();
+}
+
+class _AboutLogoState extends State<_AboutLogo> {
+  SparkLogoPhase _phase = SparkLogoPhase.loop;
+
+  void _replay() {
+    // Pass through idle for one frame so SparkLogo sees a new request and
+    // restarts the start phase from t=0.
+    setState(() => _phase = SparkLogoPhase.idle);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _phase = SparkLogoPhase.start);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: SparkSpacing.md),
+      child: Row(
+        children: [
+          SparkLogo(size: 56, phase: _phase, showGlow: true),
+          const SizedBox(width: SparkSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('SparkDrop', style: text.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.logoAnimationHint,
+                  style: text.labelSmall?.copyWith(color: palette.textTertiary),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: l10n.replayLogo,
+            onPressed: _replay,
+            icon: Icon(
+              Icons.replay_rounded,
+              size: 18,
+              color: palette.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

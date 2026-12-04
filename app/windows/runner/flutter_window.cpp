@@ -177,7 +177,8 @@ void FlutterWindow::RegisterDesktopChannel() {
           result->Success(flutter::EncodableValue(tray_added_));
         } else if (method == "notify") {
           ShowNotification(StringArgument(arguments, "title"),
-                           StringArgument(arguments, "body"));
+                           StringArgument(arguments, "body"),
+                           StringArgument(arguments, "type"));
           result->Success();
         } else if (method == "show") {
           ShowFromTray();
@@ -255,15 +256,26 @@ void FlutterWindow::RemoveTray() {
 }
 
 void FlutterWindow::ShowNotification(const std::wstring& title,
-                                     const std::wstring& body) {
+                                     const std::wstring& body,
+                                     const std::wstring& type) {
   if (!EnsureTray()) {
     return;
   }
   tray_data_.uFlags = NIF_INFO;
-  tray_data_.dwInfoFlags = NIIF_INFO;
+  if (type == L"failed") {
+    tray_data_.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
+  } else if (type == L"offer" || type == L"completed" || type == L"paired") {
+    tray_data_.dwInfoFlags = NIIF_USER | NIIF_RESPECT_QUIET_TIME;
+    tray_data_.hBalloonIcon = tray_data_.hIcon;
+  } else {
+    tray_data_.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+  }
   wcsncpy_s(tray_data_.szInfoTitle, title.c_str(), _TRUNCATE);
   wcsncpy_s(tray_data_.szInfo, body.c_str(), _TRUNCATE);
   Shell_NotifyIconW(NIM_MODIFY, &tray_data_);
+  // Reset the per-balloon icon so the next generic notification uses NIIF_INFO.
+  tray_data_.uFlags = NIF_TIP;
+  tray_data_.hBalloonIcon = nullptr;
 }
 
 void FlutterWindow::ShowFromTray() {

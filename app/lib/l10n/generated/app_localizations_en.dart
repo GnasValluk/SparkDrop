@@ -61,6 +61,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newDevice => 'New';
 
   @override
+  String get online => 'Online';
+
+  @override
+  String get offline => 'Offline';
+
+  @override
+  String get onlineDevices => 'Online now';
+
+  @override
+  String get knownDevices => 'Known devices';
+
+  @override
+  String devicesOnlineCount(int online, int offline) {
+    return '$online online · $offline offline';
+  }
+
+  @override
+  String get lastSeenJustNow => 'Seen just now';
+
+  @override
+  String lastSeenMinutes(int count) {
+    return 'Seen $count min ago';
+  }
+
+  @override
+  String lastSeenHours(int count) {
+    return 'Seen $count h ago';
+  }
+
+  @override
+  String lastSeenDays(int count) {
+    return 'Seen $count d ago';
+  }
+
+  @override
+  String get offlineSendHint => 'This device is offline';
+
+  @override
+  String get noOnlineDevicesTitle => 'No devices online';
+
+  @override
+  String get noOnlineDevicesBody =>
+      'Turn the other device on, then refresh to scan again.';
+
+  @override
   String get send => 'Send';
 
   @override
@@ -126,6 +171,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get destination => 'Destination';
+
+  @override
+  String sendToDevices(int count) {
+    return '$count devices';
+  }
+
+  @override
+  String sendingToCount(int count) {
+    return 'To $count devices';
+  }
+
+  @override
+  String get addRecipient => 'Add device';
+
+  @override
+  String recipientLimit(int count) {
+    return 'Up to $count devices at once';
+  }
+
+  @override
+  String get recipientLimitReached => 'Limit reached';
+
+  @override
+  String startedSessions(int started, int total) {
+    return 'Started $started of $total sessions';
+  }
 
   @override
   String get transferOptions => 'Transfer options';
@@ -264,10 +335,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeDark => 'Dark';
 
   @override
-  String get reduceMotion => 'Reduce motion';
+  String get reduceMotion => 'Motion';
 
   @override
   String get reduceMotionHint => 'Use short fades instead of large animations';
+
+  @override
+  String get motionHint =>
+      'Animations and transitions. Turn off on very weak machines.';
+
+  @override
+  String get motionFull => 'Full';
+
+  @override
+  String get motionReduced => 'Light';
+
+  @override
+  String get motionOff => 'Off';
+
+  @override
+  String get replayLogo => 'Replay the logo animation';
+
+  @override
+  String get logoAnimationHint => 'Start · loop · end — the three brand phases';
 
   @override
   String get transferSettings => 'Transfer';
@@ -542,6 +632,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show a system notification when transfers start or finish';
 
   @override
+  String get notifyOffers => 'Incoming offers';
+
+  @override
+  String get notifyOffersHint =>
+      'Notify when another device wants to send files';
+
+  @override
+  String get notifyResults => 'Completed and failed';
+
+  @override
+  String get notifyResultsHint => 'Notify when a transfer finishes or fails';
+
+  @override
+  String get notifyOnlyBackground => 'Only when in background';
+
+  @override
+  String get notifyOnlyBackgroundHint =>
+      'Stay quiet while the SparkDrop window is focused';
+
+  @override
   String get minimizeToTray => 'Keep running in the tray';
 
   @override
@@ -604,6 +714,59 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speedTestFailed => 'Speed test failed';
+
+  @override
+  String get currentSpeed => 'Current speed';
+
+  @override
+  String get peakSpeed => 'Peak';
+
+  @override
+  String get sendingSpeed => 'Sending';
+
+  @override
+  String get receivingSpeed => 'Receiving';
+
+  @override
+  String activeSessions(int count) {
+    return '$count active';
+  }
+
+  @override
+  String get noActiveTransfer => 'Waiting for data';
+
+  @override
+  String get measureLink => 'Test connection';
+
+  @override
+  String get probeTitle => 'Connection test';
+
+  @override
+  String get probeBody =>
+      'Measures raw TLS throughput between this device and the peer. It never appears in history.';
+
+  @override
+  String get probeStart => 'Start test';
+
+  @override
+  String get probeAgain => 'Test again';
+
+  @override
+  String get probeBusy => 'Another test is running';
+
+  @override
+  String get probeSize => 'Payload';
+
+  @override
+  String probeSending(String size) {
+    return 'Sending $size over TLS 1.3…';
+  }
+
+  @override
+  String get probeNotRun => 'No test for this device yet';
+
+  @override
+  String get probeFailed => 'Connection test failed';
 
   @override
   String logsExported(String path) {
@@ -690,6 +853,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get welcomeFeatureFast => 'LAN speed';
+
+  @override
+  String get textPath => 'Text';
+
+  @override
+  String get pastePath => 'Paste';
+
+  @override
+  String get textPathTitle => 'Enter paths';
+
+  @override
+  String get pasteEmpty => 'The clipboard has no file paths.';
 
   @override
   String get pastePathTitle => 'Paste a path';

@@ -4,10 +4,10 @@ import '../theme/tokens.dart';
 
 /// Responsive page container used by every top-level screen.
 ///
-/// It owns the page gutter (16 / 24 / 32), the maximum content width and the
-/// scroll view, so screens cannot drift into different paddings or overflow on
-/// compact widths.
-class PageScroll extends StatelessWidget {
+/// It owns the page gutter (16 / 24 / 32), the maximum content width, the
+/// scroll view and its scrollbar, so screens cannot drift into different
+/// paddings or overflow on compact widths.
+class PageScroll extends StatefulWidget {
   const PageScroll({
     super.key,
     required this.child,
@@ -22,22 +22,49 @@ class PageScroll extends StatelessWidget {
   final double bottomPadding;
 
   @override
+  State<PageScroll> createState() => _PageScrollState();
+}
+
+class _PageScrollState extends State<PageScroll> {
+  final ScrollController _controller = ScrollController();
+  final PageStorageBucket _bucket = PageStorageBucket();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final gutter = SparkSpacing.gutter(constraints.maxWidth);
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(gutter, gutter, gutter, bottomPadding),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ?header,
-                  if (header != null) const SizedBox(height: SparkSpacing.xxl),
-                  child,
-                ],
+        return Scrollbar(
+          controller: _controller,
+          child: PageStorage(
+            bucket: _bucket,
+            child: SingleChildScrollView(
+              controller: _controller,
+              padding: EdgeInsets.fromLTRB(
+                gutter,
+                gutter,
+                gutter,
+                widget.bottomPadding,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: widget.maxWidth),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ?widget.header,
+                      if (widget.header != null)
+                        const SizedBox(height: SparkSpacing.xxl),
+                      widget.child,
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

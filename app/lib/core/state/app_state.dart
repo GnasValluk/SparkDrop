@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
+import 'package:sparkdrop/core/theme/motion_scope.dart';
 
 /// Theme preference. First run defaults to the dark brand surface; the
 /// onboarding screen and Settings let the user switch to the warmer light
@@ -39,30 +40,46 @@ final localeProvider = NotifierProvider<LocaleNotifier, Locale>(
 class AppSettings {
   const AppSettings({
     this.autoAccept = false,
-    this.reduceMotion = false,
+    this.motion = MotionPreference.full,
     this.maxThreads = 6,
     this.notifications = true,
+    this.notifyOffers = true,
+    this.notifyResults = true,
+    this.notifyOnlyBackground = true,
     this.minimizeToTray = true,
   });
 
   final bool autoAccept;
-  final bool reduceMotion;
+  final MotionPreference motion;
   final int maxThreads;
   final bool notifications;
+  final bool notifyOffers;
+  final bool notifyResults;
+  final bool notifyOnlyBackground;
   final bool minimizeToTray;
+
+  /// Compatibility shim for call sites that only care whether the full
+  /// animation set is disabled.
+  bool get reduceMotion => motion != MotionPreference.full;
 
   AppSettings copyWith({
     bool? autoAccept,
-    bool? reduceMotion,
+    MotionPreference? motion,
     int? maxThreads,
     bool? notifications,
+    bool? notifyOffers,
+    bool? notifyResults,
+    bool? notifyOnlyBackground,
     bool? minimizeToTray,
   }) {
     return AppSettings(
       autoAccept: autoAccept ?? this.autoAccept,
-      reduceMotion: reduceMotion ?? this.reduceMotion,
+      motion: motion ?? this.motion,
       maxThreads: maxThreads ?? this.maxThreads,
       notifications: notifications ?? this.notifications,
+      notifyOffers: notifyOffers ?? this.notifyOffers,
+      notifyResults: notifyResults ?? this.notifyResults,
+      notifyOnlyBackground: notifyOnlyBackground ?? this.notifyOnlyBackground,
       minimizeToTray: minimizeToTray ?? this.minimizeToTray,
     );
   }
@@ -70,17 +87,46 @@ class AppSettings {
 
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
-  AppSettings build() => const AppSettings();
+  AppSettings build() => AppSettings(
+    motion: AppPreferences.instance.motion,
+    notifications: AppPreferences.instance.notifications,
+    notifyOffers: AppPreferences.instance.notifyOffers,
+    notifyResults: AppPreferences.instance.notifyResults,
+    notifyOnlyBackground: AppPreferences.instance.notifyOnlyBackground,
+  );
 
   void setAutoAccept(bool value) => state = state.copyWith(autoAccept: value);
 
+  void setMotion(MotionPreference value) {
+    state = state.copyWith(motion: value);
+    unawaited(AppPreferences.instance.saveMotion(value));
+  }
+
+  /// Kept so existing tests and integrations that flip a boolean still work.
   void setReduceMotion(bool value) =>
-      state = state.copyWith(reduceMotion: value);
+      setMotion(value ? MotionPreference.reduced : MotionPreference.full);
 
   void setMaxThreads(int value) => state = state.copyWith(maxThreads: value);
 
-  void setNotifications(bool value) =>
-      state = state.copyWith(notifications: value);
+  void setNotifications(bool value) {
+    state = state.copyWith(notifications: value);
+    unawaited(AppPreferences.instance.saveNotifications(enabled: value));
+  }
+
+  void setNotifyOffers(bool value) {
+    state = state.copyWith(notifyOffers: value);
+    unawaited(AppPreferences.instance.saveNotifications(offers: value));
+  }
+
+  void setNotifyResults(bool value) {
+    state = state.copyWith(notifyResults: value);
+    unawaited(AppPreferences.instance.saveNotifications(results: value));
+  }
+
+  void setNotifyOnlyBackground(bool value) {
+    state = state.copyWith(notifyOnlyBackground: value);
+    unawaited(AppPreferences.instance.saveNotifications(onlyBackground: value));
+  }
 
   void setMinimizeToTray(bool value) =>
       state = state.copyWith(minimizeToTray: value);

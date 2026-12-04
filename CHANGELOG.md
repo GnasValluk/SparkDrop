@@ -4,6 +4,49 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-04
+
+### Added
+
+- **Trạng thái online/offline rõ ràng:** mỗi thiết bị có pill trạng thái, thiết bị
+  offline bị làm mờ và hiện "Đã thấy … trước"; trang chủ và trang Thiết bị tách
+  thành hai nhóm Online / Thiết bị đã biết. Gửi và đo đường truyền bị vô hiệu khi
+  thiết bị offline.
+- **Gửi đồng thời nhiều thiết bị:** chọn tối đa 3 thiết bị trên desktop và 2 trên
+  Android; mỗi đích là một phiên Rust độc lập với tiến trình, tạm dừng và hủy
+  riêng. Ngân sách luồng được chia theo số đích.
+- **Chẩn đoán tách lớp:** màn hình mạng hiển thị tổng thông lượng đang chạy, đỉnh,
+  tách gửi/nhận và danh sách thiết bị online; đo từng thiết bị nằm trong sheet
+  riêng với payload 8/32/128 MiB (mặc định 32 MiB).
+- **Ba mức chuyển động:** Đầy đủ / Nhẹ / Tắt, lưu vào preferences. Mức Tắt không
+  tạo ticker và tôn trọng cờ giảm chuyển động của hệ thống.
+- **Thông báo trong app thống nhất:** component notice dùng chung cho thành công,
+  cảnh báo và lỗi; lỗi giữ trên màn hình cho tới khi người dùng đóng.
+- **Text và Paste tách riêng:** nút Text mở dialog nhập nhiều dòng, nút Paste đọc
+  clipboard ngay; drop zone và ô đường dẫn đều có hai hành động độc lập.
+- **Logo 3 pha vector:** start → loop → end dùng cùng `CustomPainter`, tự động
+  chuyển sang loop, có nút phát lại trong Settings > Giới thiệu và pha kết thúc
+  nhỏ khi một phiên truyền hoàn tất.
+- **Thông báo ngoài app nhiều kênh (Android):** kênh riêng cho lời mời nhận, kết
+  quả truyền và tiến trình nền; bấm thông báo mở đúng màn hình. Windows đặt
+  AppUserModelID ổn định và dùng balloon theo loại sự kiện.
+- Tuỳ chọn thông báo con: lời mời nhận, hoàn tất/lỗi, chỉ khi chạy nền; lưu qua
+  lần khởi động.
+
+### Changed
+
+- README có mục Screenshots và UI/UX; ảnh chụp được tạo lại ở 1280×800 và
+  390×844 @2x, có light/dark, đa đích, probe và notice.
+- Ảnh động logo trong tài liệu được render từ vector thay cho raster 256 px.
+
+### Fixed
+
+- Điều hướng `/send?device=a,b` tạo state mới để danh sách đích không bị giữ lại
+  từ lần mở trước.
+- Cửa sổ hẹp không còn tràn khi thêm nút Text/Paste vào drop zone.
+- Bỏ import thừa và giữ `flutter analyze` sạch trên toàn bộ app, gồm công cụ chụp
+  ảnh.
+
 ## [0.1.2] - 2026-12-03
 
 ### Added

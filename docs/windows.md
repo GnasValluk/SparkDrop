@@ -105,6 +105,20 @@ xoá.
 Nhờ vậy cổng TCP 47200, identity, tray icon và SQLite không bị tranh chấp khi
 người dùng bấm biểu tượng lần nữa.
 
+## Thông báo
+
+- Runner đặt `SetCurrentProcessExplicitAppUserModelID(L"app.sparkdrop.sparkdrop")`
+  để Windows nhóm cửa sổ, tray và thông báo dưới đúng danh tính SparkDrop.
+- Kênh `sparkdrop/platform.notify` nhận `title`, `body`, `type`; runner hiển thị
+  balloon qua tray icon vì ứng dụng chưa có shortcut Start Menu đã đăng ký toast.
+- `type` chọn icon/âm thanh: `offer`/`completed`/`paired` dùng `NIIF_USER`,
+  `failed` dùng `NIIF_WARNING`, còn lại `NIIF_INFO`; mọi balloon đặt
+  `NIIF_RESPECT_QUIET_TIME` để tôn trọng giờ yên tĩnh của Windows.
+- Nếu tray chưa tạo được, thông báo bị bỏ qua im lặng; luồng truyền không bị ảnh
+  hưởng.
+- Dart quyết định có gửi hay không qua `NotificationService` (bật tổng, lời mời,
+  kết quả, chỉ khi chạy nền, chống trùng theo phiên).
+
 ## Giới hạn đã biết
 
 - Chưa ký số: Windows SmartScreen có thể cảnh báo ở lần chạy đầu.

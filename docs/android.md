@@ -101,6 +101,25 @@ Downloads” cho mỗi phiên nhận đã xong:
   2 giây một lần).
 - Android 13+ xin `POST_NOTIFICATIONS` khi khởi động lần đầu.
 
+### Thông báo
+
+`TransferService` sở hữu ba kênh:
+
+| Kênh | Mức | Dùng cho |
+|---|---|---|
+| `sparkdrop_offers` | HIGH | Lời mời nhận file, có rung |
+| `sparkdrop_results` | DEFAULT | Hoàn tất, thất bại, ghép đôi |
+| `sparkdrop_transfers` | LOW | Tiến trình nền của foreground service |
+
+- Dart gọi `sparkdrop/platform.notify` với `title`, `body`, `type` và `route`;
+  `type` chọn kênh/ưu tiên, `route` (`/transfers`, `/devices`, …) được gắn vào
+  intent để bấm thông báo mở đúng màn hình.
+- Mỗi sự kiện có notification id riêng theo `type:title`, nên nhiều phiên không
+  ghi đè nhau; thông báo tiến trình vẫn dùng id cố định.
+- Khi app đang mở, `NotificationService` mặc định không đẩy thông báo ngoài app
+  nếu bật "Chỉ khi chạy nền"; thông báo trong app vẫn hoạt động độc lập.
+- Android 13+ không có quyền thông báo: service vẫn chạy, chỉ bỏ qua thông báo.
+
 ## Giới hạn hiện tại
 
 - Chưa truyền file descriptor trực tiếp; SAF được xử lý bằng cách sao vào cache.

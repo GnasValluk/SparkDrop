@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
@@ -7,6 +6,7 @@ import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/empty_state.dart';
+import 'package:sparkdrop/core/widgets/motion_enter.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
@@ -82,18 +82,22 @@ class TransfersScreen extends ConsumerWidget {
                   )
                 else
                   for (final transfer in active)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: SparkSpacing.md),
-                      child: TransferCard(
-                        transfer: transfer,
-                        pausedLabel: l10n.paused,
-                        etaLabel: l10n.eta,
-                        onPause: () =>
-                            ref.read(nodeProvider.notifier).pause(transfer),
-                        onCancel: () =>
-                            ref.read(nodeProvider.notifier).cancel(transfer),
+                    enterAnimated(
+                      context,
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: SparkSpacing.md),
+                        child: TransferCard(
+                          transfer: transfer,
+                          pausedLabel: l10n.paused,
+                          etaLabel: l10n.eta,
+                          onPause: () =>
+                              ref.read(nodeProvider.notifier).pause(transfer),
+                          onCancel: () =>
+                              ref.read(nodeProvider.notifier).cancel(transfer),
+                        ),
                       ),
-                    ).animate().fadeIn(duration: 220.ms).slideY(begin: 0.02),
+                      slide: 0.02,
+                    ),
                 const SizedBox(height: SparkSpacing.xxxl),
                 SectionHeader(title: l10n.completedSection),
                 const SizedBox(height: SparkSpacing.md),
@@ -106,20 +110,24 @@ class TransfersScreen extends ConsumerWidget {
                   )
                 else
                   for (final transfer in completed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: SparkSpacing.md),
-                      child: TransferCard(
-                        transfer: transfer,
-                        expanded: false,
-                        pausedLabel: l10n.paused,
-                        etaLabel: l10n.eta,
-                        onTap: transfer.savePath == null
-                            ? null
-                            : () => NodeService.instance.openPath(
-                                transfer.savePath!,
-                              ),
+                    enterAnimated(
+                      context,
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: SparkSpacing.md),
+                        child: TransferCard(
+                          transfer: transfer,
+                          expanded: false,
+                          pausedLabel: l10n.paused,
+                          etaLabel: l10n.eta,
+                          onTap: transfer.savePath == null
+                              ? null
+                              : () => NodeService.instance.openPath(
+                                  transfer.savePath!,
+                                ),
+                        ),
                       ),
-                    ).animate().fadeIn(duration: 220.ms, delay: 40.ms),
+                      index: 1,
+                    ),
               ],
             ),
     );

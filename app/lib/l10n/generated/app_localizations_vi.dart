@@ -61,6 +61,50 @@ class AppLocalizationsVi extends AppLocalizations {
   String get newDevice => 'Mới';
 
   @override
+  String get online => 'Đang online';
+
+  @override
+  String get offline => 'Đang offline';
+
+  @override
+  String get onlineDevices => 'Đang online';
+
+  @override
+  String get knownDevices => 'Thiết bị đã biết';
+
+  @override
+  String devicesOnlineCount(int online, int offline) {
+    return '$online đang online · $offline offline';
+  }
+
+  @override
+  String get lastSeenJustNow => 'Vừa thấy';
+
+  @override
+  String lastSeenMinutes(int count) {
+    return 'Thấy $count phút trước';
+  }
+
+  @override
+  String lastSeenHours(int count) {
+    return 'Thấy $count giờ trước';
+  }
+
+  @override
+  String lastSeenDays(int count) {
+    return 'Thấy $count ngày trước';
+  }
+
+  @override
+  String get offlineSendHint => 'Thiết bị đang offline';
+
+  @override
+  String get noOnlineDevicesTitle => 'Không có thiết bị online';
+
+  @override
+  String get noOnlineDevicesBody => 'Bật thiết bị kia rồi làm mới để quét lại.';
+
+  @override
   String get send => 'Gửi';
 
   @override
@@ -126,6 +170,32 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get destination => 'Thiết bị đích';
+
+  @override
+  String sendToDevices(int count) {
+    return '$count thiết bị';
+  }
+
+  @override
+  String sendingToCount(int count) {
+    return 'Tới $count thiết bị';
+  }
+
+  @override
+  String get addRecipient => 'Thêm thiết bị';
+
+  @override
+  String recipientLimit(int count) {
+    return 'Tối đa $count thiết bị cùng lúc';
+  }
+
+  @override
+  String get recipientLimitReached => 'Đã đạt giới hạn';
+
+  @override
+  String startedSessions(int started, int total) {
+    return 'Đã bắt đầu $started/$total phiên';
+  }
 
   @override
   String get transferOptions => 'Tùy chọn truyền';
@@ -263,10 +333,29 @@ class AppLocalizationsVi extends AppLocalizations {
   String get themeDark => 'Tối';
 
   @override
-  String get reduceMotion => 'Giảm chuyển động';
+  String get reduceMotion => 'Chuyển động';
 
   @override
   String get reduceMotionHint => 'Dùng fade ngắn thay cho animation lớn';
+
+  @override
+  String get motionHint => 'Hiệu ứng và chuyển trang. Tắt trên máy rất yếu.';
+
+  @override
+  String get motionFull => 'Đầy đủ';
+
+  @override
+  String get motionReduced => 'Nhẹ';
+
+  @override
+  String get motionOff => 'Tắt';
+
+  @override
+  String get replayLogo => 'Phát lại hiệu ứng logo';
+
+  @override
+  String get logoAnimationHint =>
+      'Bắt đầu · lặp · kết thúc — ba pha thương hiệu';
 
   @override
   String get transferSettings => 'Truyền';
@@ -539,6 +628,25 @@ class AppLocalizationsVi extends AppLocalizations {
       'Hiện thông báo hệ thống khi bắt đầu hoặc xong truyền';
 
   @override
+  String get notifyOffers => 'Lời mời nhận';
+
+  @override
+  String get notifyOffersHint => 'Báo khi thiết bị khác muốn gửi tệp';
+
+  @override
+  String get notifyResults => 'Hoàn tất và lỗi';
+
+  @override
+  String get notifyResultsHint => 'Báo khi một phiên truyền xong hoặc thất bại';
+
+  @override
+  String get notifyOnlyBackground => 'Chỉ khi chạy nền';
+
+  @override
+  String get notifyOnlyBackgroundHint =>
+      'Im lặng khi cửa sổ SparkDrop đang được chọn';
+
+  @override
   String get minimizeToTray => 'Chạy trong khay hệ thống';
 
   @override
@@ -599,6 +707,59 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get speedTestFailed => 'Đo tốc độ thất bại';
+
+  @override
+  String get currentSpeed => 'Tốc độ hiện tại';
+
+  @override
+  String get peakSpeed => 'Đỉnh';
+
+  @override
+  String get sendingSpeed => 'Đang gửi';
+
+  @override
+  String get receivingSpeed => 'Đang nhận';
+
+  @override
+  String activeSessions(int count) {
+    return '$count phiên đang chạy';
+  }
+
+  @override
+  String get noActiveTransfer => 'Đang chờ dữ liệu';
+
+  @override
+  String get measureLink => 'Đo đường truyền';
+
+  @override
+  String get probeTitle => 'Đo đường truyền';
+
+  @override
+  String get probeBody =>
+      'Đo thông lượng TLS thực tế giữa máy này và thiết bị kia. Phép đo không xuất hiện trong lịch sử.';
+
+  @override
+  String get probeStart => 'Bắt đầu đo';
+
+  @override
+  String get probeAgain => 'Đo lại';
+
+  @override
+  String get probeBusy => 'Đang có phép đo khác chạy';
+
+  @override
+  String get probeSize => 'Dữ liệu đo';
+
+  @override
+  String probeSending(String size) {
+    return 'Đang gửi $size qua TLS 1.3…';
+  }
+
+  @override
+  String get probeNotRun => 'Chưa đo thiết bị này';
+
+  @override
+  String get probeFailed => 'Đo đường truyền thất bại';
 
   @override
   String logsExported(String path) {
@@ -685,6 +846,18 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get welcomeFeatureFast => 'Tốc độ mạng LAN';
+
+  @override
+  String get textPath => 'Text';
+
+  @override
+  String get pastePath => 'Paste';
+
+  @override
+  String get textPathTitle => 'Nhập đường dẫn';
+
+  @override
+  String get pasteEmpty => 'Clipboard không có đường dẫn tệp.';
 
   @override
   String get pastePathTitle => 'Dán đường dẫn';

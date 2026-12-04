@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
@@ -10,13 +9,17 @@ import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/device_status.dart';
 import 'package:sparkdrop/core/widgets/drop_zone.dart';
 import 'package:sparkdrop/core/widgets/empty_state.dart';
+import 'package:sparkdrop/core/widgets/motion_enter.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/path_input.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
+import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
 import 'package:sparkdrop/features/home/widgets/device_card.dart';
 import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -32,6 +35,8 @@ class HomeScreen extends ConsumerWidget {
     final snapshot = node.snapshot;
     final status = snapshot.status;
     final active = snapshot.transfers.where((item) => item.active).toList();
+    final onlinePeers = snapshot.peers.where((peer) => peer.online).toList();
+    final offlinePeers = snapshot.peers.where((peer) => !peer.online).toList();
 
     return PageScroll(
       header: PageHeader(
@@ -68,15 +73,20 @@ class HomeScreen extends ConsumerWidget {
             subtitle: l10n.dropSubtitle,
             chooseFilesLabel: l10n.chooseFiles,
             chooseFolderLabel: l10n.chooseFolder,
-            pasteLabel: l10n.pastePathTitle,
+            textLabel: l10n.textPath,
+            pasteLabel: l10n.pastePath,
             onChooseFiles: () => _pickAndSend(context, folders: false),
             onChooseFolder: () => _pickAndSend(context, folders: true),
+            onText: () => _enterPaths(context),
             onPaste: () => _pasteAndSend(context),
           ),
           const SizedBox(height: SparkSpacing.xxxl),
           SectionHeader(
             title: l10n.nearbyTitle,
-            subtitle: l10n.nearbyCount(snapshot.peers.length),
+            subtitle: l10n.devicesOnlineCount(
+              onlinePeers.length,
+              offlinePeers.length,
+            ),
             trailing: TextButton.icon(
               onPressed: () => ref.read(nodeProvider.notifier).refresh(),
               icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -91,8 +101,26 @@ class HomeScreen extends ConsumerWidget {
               body: l10n.noDevicesBody,
               dense: true,
             )
-          else
-            _DeviceGrid(devices: snapshot.peers),
+          else ...[
+            if (onlinePeers.isEmpty)
+              EmptyState(
+                icon: Icons.wifi_tethering_off_rounded,
+                title: l10n.noOnlineDevicesTitle,
+                body: l10n.noOnlineDevicesBody,
+                dense: true,
+              )
+            else
+              _DeviceGrid(devices: onlinePeers),
+            if (offlinePeers.isNotEmpty) ...[
+              const SizedBox(height: SparkSpacing.xxl),
+              SectionHeader(
+                title: l10n.knownDevices,
+                subtitle: l10n.itemsCount(offlinePeers.length),
+              ),
+              const SizedBox(height: SparkSpacing.md),
+              _DeviceGrid(devices: offlinePeers),
+            ],
+          ],
           if (active.isNotEmpty) ...[
             const SizedBox(height: SparkSpacing.xxxl),
             SectionHeader(
@@ -104,21 +132,21 @@ class HomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: SparkSpacing.md),
             for (final transfer in active.take(3))
-              Padding(
-                    padding: const EdgeInsets.only(bottom: SparkSpacing.md),
-                    child: TransferCard(
-                      transfer: transfer,
-                      expanded: false,
-                      pausedLabel: l10n.paused,
-                      etaLabel: l10n.eta,
-                      onPause: () =>
-                          ref.read(nodeProvider.notifier).pause(transfer),
-                      onTap: () => context.go('/transfers'),
-                    ),
-                  )
-                  .animate()
-                  .fadeIn(duration: 240.ms, curve: SparkMotion.standard)
-                  .slideY(begin: 0.03, duration: 240.ms),
+              enterAnimated(
+                context,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SparkSpacing.md),
+                  child: TransferCard(
+                    transfer: transfer,
+                    expanded: false,
+                    pausedLabel: l10n.paused,
+                    etaLabel: l10n.eta,
+                    onPause: () =>
+                        ref.read(nodeProvider.notifier).pause(transfer),
+                    onTap: () => context.go('/transfers'),
+                  ),
+                ),
+              ),
           ],
         ],
       ),
@@ -137,9 +165,11 @@ class HomeScreen extends ConsumerWidget {
       );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
+        showSparkNotice(
           context,
-        ).showSnackBar(SnackBar(content: Text('$error'), width: 520));
+          message: '$error',
+          kind: SparkNoticeKind.error,
+        );
       }
       return;
     }
@@ -147,9 +177,23 @@ class HomeScreen extends ConsumerWidget {
     await _sendPaths(context, paths);
   }
 
-  Future<void> _pasteAndSend(BuildContext context) async {
-    final paths = await PathPasteDialog.show(context);
+  Future<void> _enterPaths(BuildContext context) async {
+    final paths = await PathTextDialog.show(context);
     if (paths.isEmpty || !context.mounted) return;
+    await _sendPaths(context, paths);
+  }
+
+  Future<void> _pasteAndSend(BuildContext context) async {
+    final paths = await readClipboardPaths();
+    if (!context.mounted) return;
+    if (paths.isEmpty) {
+      showSparkNotice(
+        context,
+        message: AppLocalizations.of(context).pasteEmpty,
+        kind: SparkNoticeKind.warning,
+      );
+      return;
+    }
     await _sendPaths(context, paths);
   }
 
@@ -309,7 +353,21 @@ class _SelectPeerDialog extends ConsumerWidget {
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
         child: peers.isEmpty
-            ? Text(l10n.noDevicesBody)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.noOnlineDevicesTitle,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: SparkSpacing.xs),
+                  Text(
+                    l10n.noOnlineDevicesBody,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              )
             : SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -360,28 +418,24 @@ class _DeviceGrid extends StatelessWidget {
             for (var index = 0; index < devices.length; index++)
               SizedBox(
                 width: cardWidth,
-                child:
-                    DeviceCard(
-                          device: devices[index],
-                          trustedLabel: l10n.trusted,
-                          newLabel: l10n.newDevice,
-                          sendLabel: l10n.send,
-                          onSend: () =>
-                              context.push('/send?device=${devices[index].id}'),
-                        )
-                        .animate()
-                        .fadeIn(
-                          duration: 240.ms,
-                          delay: (30 * index).ms,
-                          curve: SparkMotion.standard,
-                        )
-                        .slideY(
-                          begin: 0.04,
-                          end: 0,
-                          duration: 240.ms,
-                          delay: (30 * index).ms,
-                          curve: SparkMotion.emphasized,
-                        ),
+                child: enterAnimated(
+                  context,
+                  DeviceCard(
+                    device: devices[index],
+                    trustedLabel: l10n.trusted,
+                    newLabel: l10n.newDevice,
+                    sendLabel: l10n.send,
+                    onlineLabel: l10n.online,
+                    offlineLabel: l10n.offline,
+                    probeLabel: l10n.measureLink,
+                    lastSeenLabel: lastSeenLabel(l10n, devices[index].lastSeen),
+                    onSend: () =>
+                        context.push('/send?device=${devices[index].id}'),
+                    onProbe: () => PeerProbeSheet.show(context, devices[index]),
+                  ),
+                  index: index,
+                  slide: 0.04,
+                ),
               ),
           ],
         );

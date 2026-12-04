@@ -194,6 +194,78 @@ abstract class AppLocalizations {
   /// **'New'**
   String get newDevice;
 
+  /// No description provided for @online.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get online;
+
+  /// No description provided for @offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get offline;
+
+  /// No description provided for @onlineDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Online now'**
+  String get onlineDevices;
+
+  /// No description provided for @knownDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Known devices'**
+  String get knownDevices;
+
+  /// No description provided for @devicesOnlineCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{online} online · {offline} offline'**
+  String devicesOnlineCount(int online, int offline);
+
+  /// No description provided for @lastSeenJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen just now'**
+  String get lastSeenJustNow;
+
+  /// No description provided for @lastSeenMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen {count} min ago'**
+  String lastSeenMinutes(int count);
+
+  /// No description provided for @lastSeenHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen {count} h ago'**
+  String lastSeenHours(int count);
+
+  /// No description provided for @lastSeenDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen {count} d ago'**
+  String lastSeenDays(int count);
+
+  /// No description provided for @offlineSendHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This device is offline'**
+  String get offlineSendHint;
+
+  /// No description provided for @noOnlineDevicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices online'**
+  String get noOnlineDevicesTitle;
+
+  /// No description provided for @noOnlineDevicesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the other device on, then refresh to scan again.'**
+  String get noOnlineDevicesBody;
+
   /// No description provided for @send.
   ///
   /// In en, this message translates to:
@@ -319,6 +391,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Destination'**
   String get destination;
+
+  /// No description provided for @sendToDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} devices'**
+  String sendToDevices(int count);
+
+  /// No description provided for @sendingToCount.
+  ///
+  /// In en, this message translates to:
+  /// **'To {count} devices'**
+  String sendingToCount(int count);
+
+  /// No description provided for @addRecipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Add device'**
+  String get addRecipient;
+
+  /// No description provided for @recipientLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count} devices at once'**
+  String recipientLimit(int count);
+
+  /// No description provided for @recipientLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit reached'**
+  String get recipientLimitReached;
+
+  /// No description provided for @startedSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Started {started} of {total} sessions'**
+  String startedSessions(int started, int total);
 
   /// No description provided for @transferOptions.
   ///
@@ -587,7 +695,7 @@ abstract class AppLocalizations {
   /// No description provided for @reduceMotion.
   ///
   /// In en, this message translates to:
-  /// **'Reduce motion'**
+  /// **'Motion'**
   String get reduceMotion;
 
   /// No description provided for @reduceMotionHint.
@@ -595,6 +703,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use short fades instead of large animations'**
   String get reduceMotionHint;
+
+  /// No description provided for @motionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Animations and transitions. Turn off on very weak machines.'**
+  String get motionHint;
+
+  /// No description provided for @motionFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get motionFull;
+
+  /// No description provided for @motionReduced.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get motionReduced;
+
+  /// No description provided for @motionOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get motionOff;
+
+  /// No description provided for @replayLogo.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay the logo animation'**
+  String get replayLogo;
+
+  /// No description provided for @logoAnimationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Start · loop · end — the three brand phases'**
+  String get logoAnimationHint;
 
   /// No description provided for @transferSettings.
   ///
@@ -1094,6 +1238,42 @@ abstract class AppLocalizations {
   /// **'Show a system notification when transfers start or finish'**
   String get notificationsHint;
 
+  /// No description provided for @notifyOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming offers'**
+  String get notifyOffers;
+
+  /// No description provided for @notifyOffersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when another device wants to send files'**
+  String get notifyOffersHint;
+
+  /// No description provided for @notifyResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed and failed'**
+  String get notifyResults;
+
+  /// No description provided for @notifyResultsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when a transfer finishes or fails'**
+  String get notifyResultsHint;
+
+  /// No description provided for @notifyOnlyBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Only when in background'**
+  String get notifyOnlyBackground;
+
+  /// No description provided for @notifyOnlyBackgroundHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay quiet while the SparkDrop window is focused'**
+  String get notifyOnlyBackgroundHint;
+
   /// No description provided for @minimizeToTray.
   ///
   /// In en, this message translates to:
@@ -1207,6 +1387,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Speed test failed'**
   String get speedTestFailed;
+
+  /// No description provided for @currentSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Current speed'**
+  String get currentSpeed;
+
+  /// No description provided for @peakSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak'**
+  String get peakSpeed;
+
+  /// No description provided for @sendingSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get sendingSpeed;
+
+  /// No description provided for @receivingSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving'**
+  String get receivingSpeed;
+
+  /// No description provided for @activeSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} active'**
+  String activeSessions(int count);
+
+  /// No description provided for @noActiveTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for data'**
+  String get noActiveTransfer;
+
+  /// No description provided for @measureLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get measureLink;
+
+  /// No description provided for @probeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection test'**
+  String get probeTitle;
+
+  /// No description provided for @probeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Measures raw TLS throughput between this device and the peer. It never appears in history.'**
+  String get probeBody;
+
+  /// No description provided for @probeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start test'**
+  String get probeStart;
+
+  /// No description provided for @probeAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Test again'**
+  String get probeAgain;
+
+  /// No description provided for @probeBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another test is running'**
+  String get probeBusy;
+
+  /// No description provided for @probeSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Payload'**
+  String get probeSize;
+
+  /// No description provided for @probeSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending {size} over TLS 1.3…'**
+  String probeSending(String size);
+
+  /// No description provided for @probeNotRun.
+  ///
+  /// In en, this message translates to:
+  /// **'No test for this device yet'**
+  String get probeNotRun;
+
+  /// No description provided for @probeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection test failed'**
+  String get probeFailed;
 
   /// No description provided for @logsExported.
   ///
@@ -1363,6 +1639,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'LAN speed'**
   String get welcomeFeatureFast;
+
+  /// No description provided for @textPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get textPath;
+
+  /// No description provided for @pastePath.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get pastePath;
+
+  /// No description provided for @textPathTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter paths'**
+  String get textPathTitle;
+
+  /// No description provided for @pasteEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The clipboard has no file paths.'**
+  String get pasteEmpty;
 
   /// No description provided for @pastePathTitle.
   ///

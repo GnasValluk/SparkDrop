@@ -1,0 +1,687 @@
+// Renders every SparkDrop screen at desktop and mobile sizes and writes the
+// PNG files to docs/screenshots. Run it explicitly; it is not part of the
+// normal test suite because golden images depend on the host font renderer.
+//
+//   cd app
+//   flutter test tool/screenshots/capture_screenshots_test.dart
+//
+// The fake node below supplies deterministic devices, transfers and history so
+// the images match the real UI without needing a live Rust node.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sparkdrop/app.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/routing/app_router.dart';
+import 'package:sparkdrop/core/state/app_preferences.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/app_theme.dart';
+import 'package:sparkdrop/core/widgets/spark_logo.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
+import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
+import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
+import 'package:sparkdrop/features/transfers/widgets/receive_offer_dialog.dart';
+
+const _captureKey = Key('screenshot-root');
+const _desktop = Size(1280, 800);
+const _mobile = Size(390, 844);
+
+class _FakeNode extends NodeController {
+  _FakeNode(this.snapshot, this.historyEntries, this.pairing);
+
+  final NodeSnapshot snapshot;
+  final List<HistoryEntry> historyEntries;
+  PairingState? pairing;
+
+  @override
+  NodeState build() => NodeState(
+    snapshot: snapshot,
+    loading: false,
+    bridgeVersion: '0.1.3',
+    protocolVersion: 5,
+  );
+
+  @override
+  Future<void> refresh() async {}
+
+  NodeSnapshot get current => state.snapshot;
+
+  void setSnapshot(NodeSnapshot value) {
+    state = state.copyWith(snapshot: value);
+  }
+
+  @override
+  Future<List<HistoryEntry>> history() async => historyEntries;
+
+  @override
+  Future<void> startPairReceive() async => _showPairing();
+
+  @override
+  Future<void> startPairSend({
+    String? address,
+    String? pin,
+    String? qr,
+    String? fingerprint,
+  }) async {}
+
+  @override
+  Future<void> confirmPairing(bool accepted) async {}
+
+  @override
+  Future<void> cancelPairing() async {}
+
+  @override
+  Future<void> respondOffer(IncomingOffer offer, bool accept) async {}
+
+  @override
+  Future<void> send({
+    required String peer,
+    required List<String> paths,
+    int? streams,
+    String? resume,
+  }) async {}
+
+  @override
+  Future<void> pause(ActiveTransfer transfer) async {}
+
+  @override
+  Future<void> cancel(ActiveTransfer transfer) async {}
+
+  @override
+  Future<void> netTest({required String peer, int? bytes}) async {}
+
+  @override
+  Future<String> exportLogs() async =>
+      r'C:\Users\gnasv\Downloads\sparkdrop-logs';
+
+  void _showPairing() {
+    state = state.copyWith(snapshot: _withPairing(pairing));
+  }
+
+  NodeSnapshot _withPairing(PairingState? value) => NodeSnapshot(
+    running: snapshot.running,
+    status: snapshot.status,
+    peers: snapshot.peers,
+    transfers: snapshot.transfers,
+    offers: snapshot.offers,
+    warnings: snapshot.warnings,
+    pairing: value,
+    probe: snapshot.probe,
+  );
+
+  void setProbe(ProbeInfo? value) {
+    final current = state.snapshot;
+    state = state.copyWith(
+      snapshot: NodeSnapshot(
+        running: current.running,
+        status: current.status,
+        peers: current.peers,
+        transfers: current.transfers,
+        offers: current.offers,
+        warnings: current.warnings,
+        pairing: current.pairing,
+        probe: value,
+      ),
+    );
+  }
+}
+
+PairingState _pairingWaiting() => const PairingState(
+  mode: 'receive',
+  state: 'waiting',
+  pin: '418203',
+  qr:
+      'sparkdrop://pair?v=5&id=8f3c1a7d9e2b4056&fp='
+      '8f3c1a7d9e2b4056a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718'
+      '&ip=192.168.1.10&port=47200&name=Gnas-PC&secret='
+      'b7c1e9f0a2d34c56e7f8091a2b3c4d5e',
+  address: '192.168.1.10:47200',
+);
+
+NodeSnapshot _snapshot() {
+  const fingerprint =
+      '8f3c1a7d9e2b4056a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718';
+  final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  return NodeSnapshot(
+    running: true,
+    status: NodeStatus(
+      deviceId: '8f3c1a7d9e2b4056',
+      fingerprint: fingerprint,
+      name: 'Gnas-PC',
+      platform: 'windows',
+      port: 47200,
+      receiveDir: r'C:\Users\gnasv\Downloads\SparkDrop',
+      autoAccept: false,
+      maxThreads: 6,
+      conflict: 'rename',
+      startedAt: now - 3600,
+      interfaces: const ['192.168.1.10'],
+    ),
+    peers: [
+      PeerDevice(
+        id: '3d5e7f9012345678',
+        name: 'Laptop-01',
+        platform: 'windows',
+        address: '192.168.1.24:47200',
+        fingerprint:
+            '3d5e7f9012345678a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718',
+        trusted: true,
+        online: true,
+        source: 'udp+mdns',
+      ),
+      PeerDevice(
+        id: '77f0e1d2c3b4a596',
+        name: 'MacBook Pro',
+        platform: 'macos',
+        address: '192.168.1.18:47200',
+        fingerprint:
+            '77f0e1d2c3b4a596a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718',
+        trusted: true,
+        online: true,
+        source: 'mdns',
+      ),
+      PeerDevice(
+        id: '9a8b7c6d5e4f3021',
+        name: 'Pixel 9 Pro',
+        platform: 'android',
+        address: '192.168.1.31:47200',
+        fingerprint:
+            '9a8b7c6d5e4f3021a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718',
+        trusted: false,
+        online: true,
+        source: 'udp',
+      ),
+      PeerDevice(
+        id: '5e4d3c2b1a0f9e8d',
+        name: 'iPad Air',
+        platform: 'ios',
+        address: '192.168.1.42:47200',
+        fingerprint:
+            '5e4d3c2b1a0f9e8da1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718',
+        trusted: false,
+        online: false,
+        lastSeen: now - 7200,
+        source: 'mdns',
+      ),
+      PeerDevice(
+        id: '1f2e3d4c5b6a7988',
+        name: 'Office NAS',
+        platform: 'linux',
+        address: '192.168.1.8:47200',
+        fingerprint:
+            '1f2e3d4c5b6a7988a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718',
+        trusted: true,
+        online: false,
+        lastSeen: now - 184000,
+        source: 'udp',
+      ),
+    ],
+    transfers: [
+      ActiveTransfer(
+        sessionId: 'b1a4c9d2e3f40516',
+        direction: 'send',
+        peerId: '3d5e7f9012345678',
+        peerName: 'Laptop-01',
+        state: 'active',
+        bytesDone: 1240000000,
+        bytesTotal: 2800000000,
+        filesDone: 214,
+        filesTotal: 480,
+        speedBps: 86400000,
+        etaSeconds: 18,
+        files: const [
+          FileEntryInfo(
+            fileId: 1,
+            path: r'Photos\2026\IMG_4821.jpg',
+            size: 8421376,
+            status: 'completed',
+          ),
+          FileEntryInfo(
+            fileId: 2,
+            path: r'Photos\2026\IMG_4822.jpg',
+            size: 9134080,
+            status: 'completed',
+          ),
+          FileEntryInfo(
+            fileId: 3,
+            path: r'Photos\2026\IMG_4823.jpg',
+            size: 7864320,
+            status: 'pending',
+          ),
+        ],
+      ),
+      ActiveTransfer(
+        sessionId: 'c2b5d0e3f4a51627',
+        direction: 'receive',
+        peerId: '9a8b7c6d5e4f3021',
+        peerName: 'Pixel 9 Pro',
+        state: 'completed',
+        bytesDone: 380000000,
+        bytesTotal: 380000000,
+        filesDone: 96,
+        filesTotal: 96,
+        speedBps: 0,
+        etaSeconds: 0,
+        savePath: r'C:\Users\gnasv\Downloads\SparkDrop\Camera',
+      ),
+    ],
+    offers: const [],
+    warnings: const [],
+    probe: const ProbeInfo(
+      state: 'done',
+      peerId: '3d5e7f9012345678',
+      peerName: 'Laptop-01',
+      bytes: 33554432,
+      elapsedMs: 420,
+      bytesPerSecond: 79891504,
+    ),
+  );
+}
+
+List<HistoryEntry> _history() {
+  final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  return [
+    HistoryEntry(
+      sessionId: 'a1b2c3d4e5f60718',
+      peerId: '3d5e7f9012345678',
+      peerName: 'Laptop-01',
+      direction: 'send',
+      state: 'completed',
+      totalBytes: 2800000000,
+      bytesDone: 2800000000,
+      fileCount: 480,
+      filesDone: 480,
+      startedAt: now - 480,
+      finishedAt: now - 420,
+      sourcePaths: const [r'C:\Users\gnasv\Pictures\2026'],
+    ),
+    HistoryEntry(
+      sessionId: 'b2c3d4e5f6071829',
+      peerId: '77f0e1d2c3b4a596',
+      peerName: 'MacBook Pro',
+      direction: 'receive',
+      state: 'completed',
+      totalBytes: 140000000,
+      bytesDone: 140000000,
+      fileCount: 12,
+      filesDone: 12,
+      startedAt: now - 5400,
+      finishedAt: now - 5380,
+      savePath: r'C:\Users\gnasv\Downloads\SparkDrop\Designs',
+    ),
+    HistoryEntry(
+      sessionId: 'c3d4e5f60718293a',
+      peerId: '9a8b7c6d5e4f3021',
+      peerName: 'Pixel 9 Pro',
+      direction: 'receive',
+      state: 'completed',
+      totalBytes: 740000000,
+      bytesDone: 740000000,
+      fileCount: 2,
+      filesDone: 2,
+      startedAt: now - 7200,
+      finishedAt: now - 7000,
+      savePath: r'C:\Users\gnasv\Downloads\SparkDrop\Camera',
+    ),
+    HistoryEntry(
+      sessionId: 'd4e5f60718293a4b',
+      peerId: '5e4d3c2b1a0f9e8d',
+      peerName: 'iPad Air',
+      direction: 'send',
+      state: 'completed',
+      totalBytes: 18400000,
+      bytesDone: 18400000,
+      fileCount: 36,
+      filesDone: 36,
+      startedAt: now - 106400,
+      finishedAt: now - 106300,
+      sourcePaths: const [r'C:\Users\gnasv\Documents\Notes'],
+    ),
+    HistoryEntry(
+      sessionId: 'e5f60718293a4b5c',
+      peerId: '77f0e1d2c3b4a596',
+      peerName: 'MacBook Pro',
+      direction: 'send',
+      state: 'failed',
+      totalBytes: 420000000,
+      bytesDone: 173000000,
+      fileCount: 8,
+      filesDone: 3,
+      startedAt: now - 172800,
+      finishedAt: now - 172700,
+      error: 'connection lost',
+      sourcePaths: const [r'C:\Users\gnasv\Videos\Clip.mkv'],
+    ),
+  ];
+}
+
+const _offer = IncomingOffer(
+  sessionId: 'f60718293a4b5c6d',
+  name: 'Holiday photos',
+  peerName: 'Pixel 9 Pro',
+  bytes: 1240000000,
+  items: 84,
+  scanning: false,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    AppPreferences.instance.persist = false;
+    await (FontLoader(
+      'Inter',
+    )..addFont(rootBundle.load('assets/fonts/InterVariable.ttf'))).load();
+    await (FontLoader('JetBrainsMono')
+          ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Variable.ttf')))
+        .load();
+    await _loadMaterialIcons();
+    await Directory('../docs/screenshots').create(recursive: true);
+  });
+
+  testWidgets('capture every screen on desktop and mobile', (tester) async {
+    final fake = _FakeNode(_snapshot(), _history(), _pairingWaiting());
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    await _boot(tester, fake);
+    await _shootShell(tester, fake);
+    await _shootLightTheme(tester);
+    await _shootDialogs(tester, fake);
+    await _shootLogos(tester);
+    debugDefaultTargetPlatformOverride = null;
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+/// Loads the real Material icon font so the captures show icons instead of the
+/// square placeholders the test font (Ahem) draws.
+Future<void> _loadMaterialIcons() async {
+  final root = Platform.environment['FLUTTER_ROOT'];
+  final cache = root != null && root.isNotEmpty
+      ? Directory('$root/bin/cache')
+      : _cacheDirFromExecutable();
+  if (cache == null) return;
+  final file = File(
+    '${cache.path}${Platform.pathSeparator}artifacts'
+    '${Platform.pathSeparator}material_fonts'
+    '${Platform.pathSeparator}MaterialIcons-Regular.otf',
+  );
+  if (!file.existsSync()) return;
+  final bytes = ByteData.sublistView(file.readAsBytesSync());
+  await (FontLoader('MaterialIcons')..addFont(Future.value(bytes))).load();
+}
+
+/// In `flutter test` the tester binary lives at
+/// `<flutter>/bin/cache/artifacts/engine/<platform>/flutter_tester`.
+Directory? _cacheDirFromExecutable() {
+  var dir = File(Platform.resolvedExecutable).parent;
+  for (var i = 0; i < 6; i++) {
+    if (dir.path.replaceAll(r'\', '/').endsWith('/bin/cache')) return dir;
+    final parent = dir.parent;
+    if (parent.path == dir.path) break;
+    dir = parent;
+  }
+  return null;
+}
+
+/// Small sparse files so the send screen can show a realistic item list.
+List<String> _demoPaths() {
+  final folder = Directory(
+    '${Directory.systemTemp.path}${Platform.pathSeparator}sparkdrop-demo'
+    '${Platform.pathSeparator}Holiday Photos',
+  )..createSync(recursive: true);
+  const sizes = {
+    'IMG_4821.jpg': 8421376,
+    'IMG_4822.jpg': 9134080,
+    'IMG_4823.jpg': 7864320,
+  };
+  for (final entry in sizes.entries) {
+    final file = File('${folder.path}${Platform.pathSeparator}${entry.key}');
+    if (file.existsSync()) continue;
+    final raf = file.openSync(mode: FileMode.write);
+    raf.truncateSync(entry.value);
+    raf.closeSync();
+  }
+  return [folder.path];
+}
+
+Future<void> _boot(WidgetTester tester, _FakeNode fake) async {
+  tester.view.devicePixelRatio = 2;
+  tester.view.physicalSize = _desktop * 2;
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [nodeProvider.overrideWith(() => fake)],
+      child: const RepaintBoundary(key: _captureKey, child: SparkDropApp()),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 900));
+  appRouter.go('/');
+  await _settle(tester);
+}
+
+Future<void> _shootShell(WidgetTester tester, _FakeNode fake) async {
+  final sendRoute = Uri(
+    path: '/send',
+    queryParameters: {
+      'device': '3d5e7f9012345678',
+      'paths': jsonEncode(_demoPaths()),
+    },
+  ).toString();
+  final multiSendRoute = Uri(
+    path: '/send',
+    queryParameters: {
+      'device': '3d5e7f9012345678,9a8b7c6d5e4f3021',
+      'paths': jsonEncode(_demoPaths()),
+    },
+  ).toString();
+  final routes = [
+    ('/', 'home'),
+    ('/welcome', 'welcome'),
+    ('/transfers', 'transfers'),
+    ('/history', 'history'),
+    ('/devices', 'devices'),
+    ('/settings', 'settings'),
+    ('/diagnostics', 'diagnostics'),
+    (sendRoute, 'send'),
+    (multiSendRoute, 'send-multi'),
+  ];
+
+  for (final size in const [
+    ('desktop', _desktop, TargetPlatform.windows),
+    ('mobile', _mobile, TargetPlatform.android),
+  ]) {
+    debugDefaultTargetPlatformOverride = size.$3;
+    await _resize(tester, size.$2, pixelRatio: 2);
+    for (final route in routes) {
+      appRouter.go(route.$1);
+      await _settle(tester);
+      await _capture(tester, '${size.$1}-${route.$2}');
+    }
+  }
+}
+
+Future<void> _shootLightTheme(WidgetTester tester) async {
+  final context = tester.element(find.byType(SparkDropApp));
+  final container = ProviderScope.containerOf(context);
+  container.read(themeModeProvider.notifier).set(ThemeMode.light);
+  try {
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    for (final size in const [('desktop', _desktop), ('mobile', _mobile)]) {
+      await _resize(tester, size.$2, pixelRatio: 2);
+      appRouter.go('/');
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await _capture(tester, '${size.$1}-home-light');
+    }
+  } finally {
+    container.read(themeModeProvider.notifier).set(ThemeMode.dark);
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+  }
+}
+
+Future<void> _shootDialogs(WidgetTester tester, _FakeNode fake) async {
+  for (final size in const [
+    ('desktop', _desktop, TargetPlatform.windows),
+    ('mobile', _mobile, TargetPlatform.android),
+  ]) {
+    debugDefaultTargetPlatformOverride = size.$3;
+    await _resize(tester, size.$2, pixelRatio: 2);
+    appRouter.go('/');
+    await _settle(tester);
+
+    final context = tester.element(find.byType(Scaffold).first);
+    unawaitedPairDialog(context);
+    await _settle(tester);
+    await _capture(tester, '${size.$1}-pair');
+    Navigator.of(context).pop();
+    await _settle(tester);
+
+    unawaitedOfferDialog(context);
+    await _settle(tester);
+    await _capture(tester, '${size.$1}-offer');
+    Navigator.of(context).pop();
+    await _settle(tester);
+
+    showSparkNotice(
+      context,
+      title: 'Transfer complete',
+      message: 'Holiday photos · 1.24 GB received from Pixel 9 Pro',
+      kind: SparkNoticeKind.success,
+    );
+    await _settle(tester);
+    await _capture(tester, '${size.$1}-notice-success');
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await _settle(tester);
+
+    showSparkNotice(
+      context,
+      title: 'Transfer failed',
+      message: 'MacBook Pro · connection lost',
+      kind: SparkNoticeKind.error,
+    );
+    await _settle(tester);
+    await _capture(tester, '${size.$1}-notice-error');
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await _settle(tester);
+
+    final peer = fake.current.peers.firstWhere((item) => item.online);
+    fake.setProbe(
+      ProbeInfo(
+        state: 'running',
+        peerId: peer.id,
+        peerName: peer.name,
+        bytes: 32 * 1024 * 1024,
+        elapsedMs: 0,
+        bytesPerSecond: 0,
+      ),
+    );
+    PeerProbeSheet.show(context, peer);
+    await _settle(tester);
+    await _capture(tester, '${size.$1}-probe-running');
+    fake.setProbe(
+      ProbeInfo(
+        state: 'done',
+        peerId: peer.id,
+        peerName: peer.name,
+        bytes: 32 * 1024 * 1024,
+        elapsedMs: 420,
+        bytesPerSecond: 79891504,
+      ),
+    );
+    await _settle(tester);
+    await _capture(tester, '${size.$1}-probe-done');
+    Navigator.of(context).pop();
+    await _settle(tester);
+  }
+}
+
+void unawaitedPairDialog(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const PairDeviceDialog(initialMode: PairMode.receive),
+  );
+}
+
+void unawaitedOfferDialog(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const ReceiveOfferDialog(offer: _offer),
+  );
+}
+
+/// Renders the three brand phases on a brand surface for README/docs.
+Future<void> _shootLogos(WidgetTester tester) async {
+  await _resize(tester, const Size(512, 512), pixelRatio: 1);
+  const frames = [
+    (SparkLogoPhase.start, 500, 'start'),
+    (SparkLogoPhase.loop, 1200, 'loop'),
+    (SparkLogoPhase.end, 400, 'end'),
+  ];
+  for (final frame in frames) {
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: SparkTheme.dark(),
+        home: RepaintBoundary(
+          key: _captureKey,
+          child: ColoredBox(
+            color: const Color(0xFF141312),
+            child: Center(
+              child: SparkLogo(size: 360, phase: frame.$1, showGlow: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(Duration(milliseconds: frame.$2));
+    await _capture(tester, 'desktop-logo-${frame.$3}');
+  }
+}
+
+Future<void> _resize(
+  WidgetTester tester,
+  Size logical, {
+  required double pixelRatio,
+}) async {
+  tester.view.devicePixelRatio = pixelRatio;
+  tester.view.physicalSize = logical * pixelRatio;
+  await tester.pump();
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 150));
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+Future<void> _capture(WidgetTester tester, String name) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(_captureKey),
+  );
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) throw StateError('could not encode $name');
+    await File(
+      '../docs/screenshots/$name.png',
+    ).writeAsBytes(data.buffer.asUint8List(), flush: true);
+    image.dispose();
+  });
+}

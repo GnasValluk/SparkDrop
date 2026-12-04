@@ -12,6 +12,7 @@ class PeerDevice {
     required this.source,
     this.address,
     this.fingerprint,
+    this.lastSeen,
   });
 
   factory PeerDevice.fromJson(Map<String, dynamic> json) {
@@ -23,6 +24,7 @@ class PeerDevice {
       fingerprint: json['fingerprint'] as String?,
       trusted: json['trusted'] as bool? ?? false,
       online: json['online'] as bool? ?? false,
+      lastSeen: (json['last_seen'] as num?)?.toInt(),
       source: json['source'] as String? ?? 'unknown',
     );
   }
@@ -34,6 +36,9 @@ class PeerDevice {
   final String? fingerprint;
   final bool trusted;
   final bool online;
+
+  /// Unix seconds, or null when the device has never been seen.
+  final int? lastSeen;
   final String source;
 
   String get ip => address ?? '—';

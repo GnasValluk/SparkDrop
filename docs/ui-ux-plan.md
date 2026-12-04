@@ -1,9 +1,9 @@
 # SparkDrop — Kế hoạch UI/UX
 
-> Trạng thái: **v2.0 — giao diện phẳng, không gradient**.
+> Trạng thái: **v2.1 — trạng thái thiết bị, chẩn đoán tách lớp, chuyển động 3 mức**.
 > Phạm vi đã kiểm chứng: Windows (build + widget test) và Android (M7, chưa
 > kiểm thử lại sau thay đổi giao diện này). macOS/iOS vẫn tạm hoãn.
-> Liên quan: [`brand.md`](brand.md)
+> Liên quan: [`brand.md`](brand.md), [`release-0.1.3-plan.md`](release-0.1.3-plan.md)
 
 ---
 
@@ -108,6 +108,10 @@ danger `#C02A3C` / `#FF7C87`. Trạng thái luôn kèm icon hoặc nhãn.
 - Theme sáng: cam thương hiệu. Theme tối: trắng.
 - Animation: sao trung tâm nhấp nhô 3,5% và một vòng mảnh lan ra, chu kỳ 2,6 s.
   Không xoay hoặc biến dạng mark. Tắt hoàn toàn khi giảm chuyển động.
+- Ba pha `start` → `loop` → `end` dùng chung painter:
+  [start](screenshots/logo-start.webp) · [loop](screenshots/logo-loop.webp) ·
+  [end](screenshots/logo-end.webp). Welcome chạy `start` rồi tự sang `loop`;
+  `end` phát khi rời welcome hoặc khi một phiên truyền hoàn tất.
 - Wordmark dùng Inter 600, không viết "Spark Drop".
 
 ---
@@ -123,6 +127,9 @@ danger `#C02A3C` / `#FF7C87`. Trạng thái luôn kèm icon hoặc nhãn.
 | `page` | 320 ms | Chuyển màn hình |
 | `hero` | 560 ms | Logo, tiến trình lớn |
 | `celebrate` | 800 ms | Hoàn tất |
+| `logoStart` | 1100 ms | Pha start của logo |
+| `logoLoop` | 2400 ms | Chu kỳ loop |
+| `logoEnd` | 800 ms | Pha end |
 
 Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 `accelerate (0.3,0,1,1)`, `emphasized (0.05,0.7,0.1,1)`.
@@ -130,8 +137,12 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 - Stagger tối đa 6 item, 30–40 ms/item.
 - Chỉ animate `transform` và `opacity`; `RepaintBoundary` cho logo, vòng tiến
   độ và sparkline.
-- `MediaQuery.disableAnimations` (hoặc cài đặt Giảm chuyển động) tắt loop,
-  pulse và particle; chuyển sang fade ngắn.
+- Ba mức chuyển động, lưu trong preferences và áp dụng toàn app qua
+  `SparkMotionScope`:
+  - **Đầy đủ:** stagger, page fade, logo `start`/`loop`/`end` đầy đủ.
+  - **Nhẹ:** bỏ stagger, `start`/`end` của logo rút còn 140 ms, loop dừng tĩnh.
+  - **Tắt:** không tạo ticker, page chuyển tức thời, logo tĩnh. Cờ
+    `MediaQuery.disableAnimations` của hệ thống cũng ép về mức này.
 
 ---
 
@@ -175,6 +186,41 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 
 Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarView`.
 
+### 8.1. Trạng thái thiết bị
+
+- `DeviceStatusPill` luôn gồm icon + chữ **Online** / **Offline**; màu chỉ là
+  lớp nhấn thêm, không phải tín hiệu duy nhất.
+- Thiết bị offline: avatar mờ, card viền nhạt, thêm dòng "Đã thấy … trước".
+- Trang chủ và Thiết bị chia hai nhóm **Online** và **Thiết bị đã biết**.
+  Nhóm rỗng vẫn có một dòng mô tả ngắn, không chiếm cả khối lớn.
+- Gửi, đo đường truyền và ghép đôi nhanh bị vô hiệu khi thiết bị offline; tooltip
+  và trạng thái disabled nêu lý do.
+
+### 8.2. Chẩn đoán
+
+- Thanh trên là chẩn đoán **toàn node**: tổng thông lượng đang chạy, đỉnh, tách
+  gửi/nhận, danh sách thiết bị online.
+- Đo từng thiết bị nằm trong `PeerProbeSheet` để không chặn màn hình: chọn
+  8/32/128 MiB (mặc định 32), chạy qua TLS hiện có, không tạo offer/history.
+- Kết quả probe hiển thị tốc độ, thời gian và peer; lỗi giữ nguyên dữ liệu cũ.
+
+### 8.3. Gửi nhiều đích
+
+- Chọn tối đa 3 đích trên desktop, 2 trên Android; mỗi đích là một phiên Rust
+  độc lập, có tiến trình, tạm dừng và hủy riêng.
+- Ngân sách luồng chia theo số đích: 1 đích dùng toàn bộ, nhiều đích chia đều
+  nhưng tối thiểu 1 và tối đa 8 luồng/đích.
+- Nếu một đích lỗi, các phiên còn lại tiếp tục; notice tổng kết số phiên đã bắt
+  đầu và số đích không khởi động được.
+
+### 8.4. Thông báo trong app
+
+- `SparkNotice` là component duy nhất cho success / warning / error; có icon,
+  tiêu đề, nội dung, hành động tuỳ chọn và nút đóng.
+- Lỗi không tự biến mất; thành công tự đóng sau vài giây.
+- Thông báo ngoài app do `NotificationService` quyết định: bật/tắt tổng, lời mời
+  nhận, hoàn tất/lỗi, chỉ khi chạy nền; chống trùng theo phiên và sự kiện.
+
 ---
 
 ## 9. Trạng thái màn hình
@@ -205,6 +251,12 @@ Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarVie
 - [x] Theme tối dùng primary trắng; theme sáng dùng cam tươi `#FF6A1A` với chữ
   nâu đen trên nền gần trắng.
 - [x] Logo vector sắc nét ở 16–48 px, có animation và tôn trọng reduced motion.
+- [x] Ba pha logo `start`/`loop`/`end` dùng chung widget; ảnh WebP trong README.
+- [x] Trạng thái online/offline có pill + chữ + last seen, không chỉ dựa vào màu.
+- [x] Chẩn đoán toàn node tách khỏi probe từng thiết bị.
+- [x] Gửi đồng thời nhiều đích với giới hạn 3 desktop / 2 mobile.
+- [x] Ba mức chuyển động lưu qua lần khởi động.
+- [x] Notice trong app thống nhất; lỗi giữ tới khi đóng.
 - [x] Không còn lưới/hero cố định chiều cao gây tràn.
 - [x] `dart format`, `flutter analyze`, `flutter test` sạch.
 - [x] `flutter build windows --debug` thành công.

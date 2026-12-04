@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
+import 'package:sparkdrop/core/theme/motion_scope.dart';
 
 /// Small, dependency-free preference store for shell-level choices.
 ///
@@ -23,6 +24,11 @@ class AppPreferences {
   bool onboarded = true;
   ThemeMode themeMode = ThemeMode.dark;
   Locale locale = const Locale('vi');
+  MotionPreference motion = MotionPreference.full;
+  bool notifications = true;
+  bool notifyOffers = true;
+  bool notifyResults = true;
+  bool notifyOnlyBackground = true;
   String installDir = '';
   bool createShortcut = true;
 
@@ -54,6 +60,25 @@ class AppPreferences {
         if (code != null && (code == 'vi' || code == 'en')) {
           locale = Locale(code);
         }
+        motion = _parseMotion(
+          await PlatformIntegration.readPreference('motion'),
+        );
+        notifications = _parseBool(
+          await PlatformIntegration.readPreference('notifications'),
+          fallback: true,
+        );
+        notifyOffers = _parseBool(
+          await PlatformIntegration.readPreference('notifyOffers'),
+          fallback: true,
+        );
+        notifyResults = _parseBool(
+          await PlatformIntegration.readPreference('notifyResults'),
+          fallback: true,
+        );
+        notifyOnlyBackground = _parseBool(
+          await PlatformIntegration.readPreference('notifyOnlyBackground'),
+          fallback: true,
+        );
       } catch (_) {}
       try {
         var state = await PlatformIntegration.onboardingState();
@@ -116,6 +141,24 @@ class AppPreferences {
     await _write();
   }
 
+  Future<void> saveMotion(MotionPreference value) async {
+    motion = value;
+    await _write();
+  }
+
+  Future<void> saveNotifications({
+    bool? enabled,
+    bool? offers,
+    bool? results,
+    bool? onlyBackground,
+  }) async {
+    notifications = enabled ?? notifications;
+    notifyOffers = offers ?? notifyOffers;
+    notifyResults = results ?? notifyResults;
+    notifyOnlyBackground = onlyBackground ?? notifyOnlyBackground;
+    await _write();
+  }
+
   Future<void> completeOnboarding({
     required String installDir,
     required bool createShortcut,
@@ -145,7 +188,25 @@ class AppPreferences {
       final code = data['locale'] as String;
       if (code == 'vi' || code == 'en') locale = Locale(code);
     }
+    if (data['motion'] is String) {
+      motion = _parseMotion(data['motion']);
+    } else if (data['reduceMotion'] == true) {
+      // Migrate the pre-0.1.3 boolean, which only ever meant "short fades".
+      motion = MotionPreference.reduced;
+    }
     if (data['installDir'] is String) installDir = data['installDir'] as String;
+    if (data['notifications'] is bool) {
+      notifications = data['notifications'] as bool;
+    }
+    if (data['notifyOffers'] is bool) {
+      notifyOffers = data['notifyOffers'] as bool;
+    }
+    if (data['notifyResults'] is bool) {
+      notifyResults = data['notifyResults'] as bool;
+    }
+    if (data['notifyOnlyBackground'] is bool) {
+      notifyOnlyBackground = data['notifyOnlyBackground'] as bool;
+    }
     if (data['createShortcut'] is bool) {
       createShortcut = data['createShortcut'] as bool;
     }
@@ -161,6 +222,23 @@ class AppPreferences {
         ThemeMode.dark => 'dark',
       });
       await PlatformIntegration.writePreference('locale', locale.languageCode);
+      await PlatformIntegration.writePreference('motion', motion.name);
+      await PlatformIntegration.writePreference(
+        'notifications',
+        '$notifications',
+      );
+      await PlatformIntegration.writePreference(
+        'notifyOffers',
+        '$notifyOffers',
+      );
+      await PlatformIntegration.writePreference(
+        'notifyResults',
+        '$notifyResults',
+      );
+      await PlatformIntegration.writePreference(
+        'notifyOnlyBackground',
+        '$notifyOnlyBackground',
+      );
       return;
     }
     if (Platform.isIOS) return;
@@ -175,6 +253,11 @@ class AppPreferences {
           ThemeMode.dark => 'dark',
         },
         'locale': locale.languageCode,
+        'motion': motion.name,
+        'notifications': notifications,
+        'notifyOffers': notifyOffers,
+        'notifyResults': notifyResults,
+        'notifyOnlyBackground': notifyOnlyBackground,
         'installDir': installDir,
         'createShortcut': createShortcut,
       });
@@ -182,6 +265,22 @@ class AppPreferences {
     } on FileSystemException {
       // Preferences are best-effort; a read-only profile must not crash the UI.
     }
+  }
+
+  static bool _parseBool(Object? raw, {required bool fallback}) {
+    return switch (raw) {
+      'true' => true,
+      'false' => false,
+      _ => fallback,
+    };
+  }
+
+  static MotionPreference _parseMotion(Object? raw) {
+    return switch (raw) {
+      'reduced' => MotionPreference.reduced,
+      'off' => MotionPreference.off,
+      _ => MotionPreference.full,
+    };
   }
 
   static String get _suggestedInstallDir {

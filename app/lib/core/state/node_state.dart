@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
-import 'package:sparkdrop/core/desktop/desktop_integration.dart';
+import 'package:sparkdrop/core/notifications/notification_service.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
@@ -58,7 +58,6 @@ class NodeController extends Notifier<NodeState> {
   Timer? _timer;
   bool _polling = false;
   bool _bootstrapped = false;
-  final Set<String> _notifiedOffers = <String>{};
   final Map<String, String> _transferStates = <String, String>{};
   bool _pairingWasSuccessful = false;
   DateTime? _lastForegroundAt;
@@ -70,6 +69,11 @@ class NodeController extends Notifier<NodeState> {
       _timer?.cancel();
       _timer = null;
     });
+    try {
+      NotificationService.instance.attach();
+    } catch (_) {
+      // Unit tests may build the controller without a widget binding.
+    }
     Future<void>.microtask(_bootstrap);
     return const NodeState.loading();
   }
@@ -174,7 +178,9 @@ class NodeController extends Notifier<NodeState> {
   }
 
   void _prime(NodeSnapshot snapshot) {
-    _notifiedOffers.addAll(snapshot.offers.map((offer) => offer.sessionId));
+    for (final offer in snapshot.offers) {
+      NotificationService.instance.markSeen('offer:${offer.sessionId}');
+    }
     _pairingWasSuccessful = snapshot.pairing?.succeeded ?? false;
     _track(snapshot);
   }
@@ -190,20 +196,26 @@ class NodeController extends Notifier<NodeState> {
   }
 
   void _maybeNotify(NodeSnapshot snapshot) {
-    if (!ref.read(appSettingsProvider).notifications) {
-      _track(snapshot);
-      return;
-    }
+    final settings = ref.read(appSettingsProvider);
+    final notificationSettings = NotificationSettings(
+      enabled: settings.notifications,
+      offers: settings.notifyOffers,
+      results: settings.notifyResults,
+      onlyWhenBackground: settings.notifyOnlyBackground,
+    );
     final vietnamese = ref.read(localeProvider).languageCode == 'vi';
 
     for (final offer in snapshot.offers) {
-      if (!_notifiedOffers.add(offer.sessionId)) continue;
       unawaited(
-        DesktopIntegration.notify(
+        NotificationService.instance.notify(
+          kind: NotificationKind.offer,
+          key: 'offer:${offer.sessionId}',
           title: vietnamese ? 'Có bản gửi đến' : 'Incoming transfer',
           body:
               '${offer.name} · ${offer.items} '
               '${vietnamese ? 'mục' : 'items'} · ${formatBytes(offer.bytes)}',
+          settings: notificationSettings,
+          route: '/transfers',
         ),
       );
     }
@@ -216,18 +228,26 @@ class NodeController extends Notifier<NodeState> {
             ? (vietnamese ? 'Đã gửi xong' : 'Transfer sent')
             : (vietnamese ? 'Đã nhận xong' : 'Transfer received');
         unawaited(
-          DesktopIntegration.notify(
+          NotificationService.instance.notify(
+            kind: NotificationKind.completed,
+            key: 'done:${transfer.sessionId}',
             title: title,
             body: '${transfer.peerName} · ${formatBytes(transfer.bytesDone)}',
+            settings: notificationSettings,
+            route: '/transfers',
           ),
         );
       } else if (transfer.failed) {
         unawaited(
-          DesktopIntegration.notify(
+          NotificationService.instance.notify(
+            kind: NotificationKind.failed,
+            key: 'fail:${transfer.sessionId}',
             title: vietnamese ? 'Truyền thất bại' : 'Transfer failed',
             body: transfer.error == null
                 ? transfer.peerName
                 : '${transfer.peerName} · ${transfer.error}',
+            settings: notificationSettings,
+            route: '/transfers',
           ),
         );
       }
@@ -237,10 +257,14 @@ class NodeController extends Notifier<NodeState> {
     final succeeded = pairing?.succeeded ?? false;
     if (succeeded && !_pairingWasSuccessful) {
       unawaited(
-        DesktopIntegration.notify(
+        NotificationService.instance.notify(
+          kind: NotificationKind.paired,
+          key: 'paired:${pairing?.peerName ?? ''}',
           title: vietnamese ? 'Đã ghép đôi' : 'Paired',
           body:
               pairing?.peerName ?? (vietnamese ? 'Thiết bị mới' : 'New device'),
+          settings: notificationSettings,
+          route: '/devices',
         ),
       );
     }

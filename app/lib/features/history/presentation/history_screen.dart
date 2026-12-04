@@ -10,6 +10,7 @@ import 'package:sparkdrop/core/widgets/empty_state.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 enum _HistoryFilter { all, sent, received, incomplete }
@@ -211,9 +212,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message), width: 460));
+    showSparkNotice(context, message: message);
   }
 
   /// Copies a completed receive folder into the public Downloads tree.

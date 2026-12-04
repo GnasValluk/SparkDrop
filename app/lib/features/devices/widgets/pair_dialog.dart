@@ -429,11 +429,17 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
             SparkCard(
               padding: const EdgeInsets.all(SparkSpacing.md),
               liftOnHover: false,
-              child: QrImageView(
-                data: pairing.qr!,
-                size: 190,
-                backgroundColor: Colors.white,
-                padding: EdgeInsets.zero,
+              // QrImageView uses a LayoutBuilder, which cannot answer the
+              // intrinsic-width query AlertDialog performs. Sizing it here
+              // keeps the dialog layoutable while the QR still fills 190 px.
+              child: SizedBox.square(
+                dimension: 190,
+                child: QrImageView(
+                  data: pairing.qr!,
+                  size: 190,
+                  backgroundColor: Colors.white,
+                  padding: EdgeInsets.zero,
+                ),
               ),
             ),
           const SizedBox(height: SparkSpacing.lg),

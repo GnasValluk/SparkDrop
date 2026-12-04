@@ -2,7 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/motion_scope.dart';
 import '../theme/tokens.dart';
+
+/// The three designed phases of the brand mark.
+///
+/// - [idle]: static mark, no ticker.
+/// - [start]: sphere, bands and spark assemble once, then settle into [loop].
+/// - [loop]: slow breathing spark, traveling band shimmer and a single ring.
+/// - [end]: the spark contracts into the centre and the mark fades out.
+enum SparkLogoPhase { idle, start, loop, end }
 
 /// SparkDrop mark, drawn as vectors at runtime.
 ///
@@ -15,22 +24,32 @@ class SparkLogo extends StatefulWidget {
   const SparkLogo({
     super.key,
     this.size = 40,
+    this.phase = SparkLogoPhase.idle,
     this.animated = false,
     this.showGlow = false,
     this.reveal,
+    this.onCompleted,
   });
 
   final double size;
 
-  /// Plays the slow brand loop: the centre spark breathes and a single ring
-  /// expands from the mark edge. Never rotates the mark itself.
+  /// Requested phase. When [start] finishes the widget moves itself into the
+  /// loop until the parent asks for [end].
+  final SparkLogoPhase phase;
+
+  /// Legacy switch kept for callers written before 0.1.3. It behaves as
+  /// [SparkLogoPhase.loop] when [phase] is [SparkLogoPhase.idle].
   final bool animated;
 
   /// Adds a flat, low-opacity halo. No gradient.
   final bool showGlow;
 
   /// Optional externally driven progress in `0..1` (splash, onboarding).
+  /// When set, the phase animation is skipped and only this reveal is drawn.
   final double? reveal;
+
+  /// Fired when [start] hands over to the loop, and when [end] finishes.
+  final VoidCallback? onCompleted;
 
   @override
   State<SparkLogo> createState() => _SparkLogoState();
@@ -40,44 +59,119 @@ class _SparkLogoState extends State<SparkLogo>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2600),
-  );
+    duration: SparkMotion.logoLoop,
+  )..addStatusListener(_onStatus);
 
-  bool _reduceMotion = false;
+  SparkLogoPhase _phase = SparkLogoPhase.idle;
+  String? _appliedKey;
+
+  SparkLogoPhase get _requested {
+    if (widget.phase != SparkLogoPhase.idle) return widget.phase;
+    return widget.animated ? SparkLogoPhase.loop : SparkLogoPhase.idle;
+  }
+
+  bool get _systemStill =>
+      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  MotionPreference get _motion => SparkMotionScope.of(context);
+
+  bool get _still => _systemStill || _motion == MotionPreference.off;
+
+  bool get _reduced => _motion == MotionPreference.reduced;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     _sync();
   }
 
   @override
   void didUpdateWidget(covariant SparkLogo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.animated != widget.animated) _sync();
+    _sync();
   }
 
   void _sync() {
-    final play = widget.animated && !_reduceMotion;
-    if (play) {
-      if (!_controller.isAnimating) _controller.repeat();
-    } else {
+    final requested = _requested;
+    final key = '$requested|$_still|$_reduced';
+    if (key == _appliedKey) return;
+    _appliedKey = key;
+
+    if (_still) {
       _controller.stop();
       _controller.value = 0;
+      _phase = SparkLogoPhase.idle;
+      if (requested == SparkLogoPhase.end) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onCompleted?.call();
+        });
+      }
+      return;
+    }
+
+    switch (requested) {
+      case SparkLogoPhase.idle:
+        _controller.stop();
+        _controller.value = 0;
+        _phase = SparkLogoPhase.idle;
+      case SparkLogoPhase.start:
+        _phase = SparkLogoPhase.start;
+        _controller
+          ..duration = _reduced ? SparkMotion.fast : SparkMotion.logoStart
+          ..reset()
+          ..forward();
+      case SparkLogoPhase.loop:
+        if (_reduced) {
+          _controller.stop();
+          _controller.value = 0;
+          _phase = SparkLogoPhase.idle;
+          return;
+        }
+        _phase = SparkLogoPhase.loop;
+        _controller
+          ..duration = SparkMotion.logoLoop
+          ..repeat();
+      case SparkLogoPhase.end:
+        _phase = SparkLogoPhase.end;
+        _controller
+          ..duration = _reduced ? SparkMotion.fast : SparkMotion.logoEnd
+          ..reset()
+          ..forward();
+    }
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    final finished = _phase;
+    if (finished == SparkLogoPhase.start) {
+      if (!_reduced && widget.phase == SparkLogoPhase.start) {
+        _phase = SparkLogoPhase.loop;
+        _controller
+          ..duration = SparkMotion.logoLoop
+          ..repeat();
+      } else {
+        _phase = SparkLogoPhase.idle;
+        _controller.value = 0;
+      }
+      widget.onCompleted?.call();
+    } else if (finished == SparkLogoPhase.end) {
+      _phase = SparkLogoPhase.idle;
+      _controller.value = 0;
+      widget.onCompleted?.call();
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller
+      ..removeStatusListener(_onStatus)
+      ..dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
-    final play = widget.animated && !_reduceMotion;
 
     Widget mark = RepaintBoundary(
       child: AnimatedBuilder(
@@ -87,9 +181,10 @@ class _SparkLogoState extends State<SparkLogo>
             size: Size.square(widget.size),
             painter: _SparkMarkPainter(
               color: palette.brand,
-              progress: play ? _controller.value : 0,
-              drawRing: play,
+              phase: _phase,
+              progress: _controller.value,
               showHalo: widget.showGlow,
+              reduced: _reduced || _still,
             ),
           );
         },
@@ -102,19 +197,6 @@ class _SparkLogoState extends State<SparkLogo>
       mark = Opacity(
         opacity: value,
         child: Transform.scale(scale: 0.94 + 0.06 * value, child: mark),
-      );
-    } else {
-      mark = TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: _reduceMotion ? Duration.zero : SparkMotion.hero,
-        curve: SparkMotion.emphasized,
-        builder: (context, value, child) {
-          return Opacity(
-            opacity: value,
-            child: Transform.scale(scale: 0.97 + 0.03 * value, child: child),
-          );
-        },
-        child: mark,
       );
     }
 
@@ -129,18 +211,32 @@ class _SparkLogoState extends State<SparkLogo>
 class _SparkMarkPainter extends CustomPainter {
   const _SparkMarkPainter({
     required this.color,
+    required this.phase,
     required this.progress,
-    required this.drawRing,
     required this.showHalo,
+    required this.reduced,
   });
 
   final Color color;
+  final SparkLogoPhase phase;
   final double progress;
-  final bool drawRing;
   final bool showHalo;
+  final bool reduced;
 
   static const _size = 260.0;
   static const _centre = Offset(130, 130);
+
+  static Path _band(double y0, double controlY, double y1) {
+    return Path()
+      ..moveTo(-30, y0)
+      ..quadraticBezierTo(130, controlY, 290, y1);
+  }
+
+  static final List<Path> _bands = [
+    _band(134, 30, 134),
+    _band(198, 94, 198),
+    _band(262, 158, 262),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -154,28 +250,82 @@ class _SparkMarkPainter extends CustomPainter {
       (size.height - markBox) / 2,
     );
 
+    final t = progress.clamp(0.0, 1.0);
+    var alpha = 1.0;
+    var globalScale = 1.0;
+    var starScale = 1.0;
+    var starGrow = -1.0;
+    var ring = -1.0;
+    var shimmer = -1.0;
+
+    switch (phase) {
+      case SparkLogoPhase.idle:
+        break;
+      case SparkLogoPhase.start:
+        alpha = Curves.easeOutCubic.transform((t / 0.5).clamp(0.0, 1.0));
+        globalScale =
+            0.92 +
+            0.08 * Curves.easeOutCubic.transform((t / 0.6).clamp(0.0, 1.0));
+        starGrow = ((t - 0.18) / 0.5).clamp(0.0, 1.0);
+        ring = ((t - 0.1) / 0.9).clamp(0.0, 1.0);
+      case SparkLogoPhase.loop:
+        starScale = 1 + 0.035 * (0.5 - 0.5 * math.cos(t * math.pi * 2));
+        ring = t;
+        shimmer = t;
+      case SparkLogoPhase.end:
+        final e = Curves.easeInCubic.transform(t);
+        alpha = 1 - Curves.easeIn.transform((t / 0.8).clamp(0.0, 1.0));
+        globalScale = 1 - 0.06 * e;
+        starScale = 1 - 0.9 * e;
+    }
+
+    if (reduced) {
+      globalScale = 1;
+      starScale = 1;
+      starGrow = -1;
+      ring = -1;
+      shimmer = -1;
+      alpha = switch (phase) {
+        SparkLogoPhase.start => t,
+        SparkLogoPhase.end => 1 - t,
+        _ => 1.0,
+      };
+    }
+
+    if (alpha <= 0.001) return;
+
+    final centre = size.center(Offset.zero);
+
+    canvas.saveLayer(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF000000).withValues(alpha: alpha),
+    );
+
     if (showHalo) {
       canvas.drawCircle(
-        size.center(Offset.zero),
+        centre,
         box * 0.5,
         Paint()..color = color.withValues(alpha: 0.07),
       );
     }
 
-    if (drawRing) {
-      final t = progress;
-      final radius = markBox * 0.5 + (box * 0.5 - markBox * 0.5) * t;
+    if (ring >= 0) {
+      final radius = markBox * 0.5 + (box * 0.5 - markBox * 0.5) * ring;
       canvas.drawCircle(
-        size.center(Offset.zero),
+        centre,
         radius,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.2
-          ..color = color.withValues(alpha: 0.22 * (1 - t)),
+          ..color = color.withValues(alpha: 0.22 * (1 - ring)),
       );
     }
 
     canvas.save();
+    canvas.translate(centre.dx, centre.dy);
+    canvas.scale(globalScale);
+    canvas.translate(-centre.dx, -centre.dy);
+
     canvas.translate(origin.dx, origin.dy);
     canvas.scale(scale);
 
@@ -200,22 +350,19 @@ class _SparkMarkPainter extends CustomPainter {
     canvas.drawCircle(_centre, 130, fill);
 
     // Three curved data bands cut through the sphere.
-    final arcs = Path()
-      ..moveTo(-30, 134)
-      ..quadraticBezierTo(130, 30, 290, 134)
-      ..moveTo(-30, 198)
-      ..quadraticBezierTo(130, 94, 290, 198)
-      ..moveTo(-30, 262)
-      ..quadraticBezierTo(130, 158, 290, 262);
+    final arcs = Path();
+    for (final band in _bands) {
+      arcs.addPath(band, Offset.zero);
+    }
     canvas.drawPath(arcs, cut);
 
     // The outer star restores the middle of the sphere; the inner star is a
     // transparent hole. Both pulse together so the mark feels alive without
     // rotating or distorting the brand geometry.
-    final pulse = 1 + 0.035 * (0.5 - 0.5 * math.cos(progress * math.pi * 2));
+    final grow = starGrow >= 0 ? _easeOutBack(starGrow) : 1.0;
     canvas.save();
     canvas.translate(_centre.dx, _centre.dy);
-    canvas.scale(pulse);
+    canvas.scale(starScale * grow);
     canvas.translate(-_centre.dx, -_centre.dy);
 
     final outerStar = Path()
@@ -237,16 +384,72 @@ class _SparkMarkPainter extends CustomPainter {
     canvas.drawPath(innerStar, clearFill);
 
     canvas.restore();
+
+    // Light travelling through the cut bands. It is drawn after the clear
+    // star so it reads as energy inside the transparent channels.
+    final highlight = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true
+      ..color = Colors.white.withValues(alpha: 0.5);
+
+    if (starGrow >= 0) {
+      for (var i = 0; i < _bands.length; i++) {
+        final local = ((t - 0.06 - i * 0.07) / 0.42).clamp(0.0, 1.0);
+        if (local <= 0) continue;
+        _drawPartial(canvas, _bands[i], local, highlight);
+      }
+    } else if (shimmer >= 0) {
+      for (var i = 0; i < _bands.length; i++) {
+        final position = (shimmer + i * 0.16) % 1.0;
+        _drawSegment(canvas, _bands[i], position, highlight);
+      }
+    }
+
     canvas.restore();
     canvas.restore();
+    canvas.restore();
+  }
+
+  static double _easeOutBack(double x) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    final p = x - 1;
+    return 1 + c3 * p * p * p + c1 * p * p;
+  }
+
+  static void _drawPartial(
+    Canvas canvas,
+    Path path,
+    double fraction,
+    Paint paint,
+  ) {
+    for (final metric in path.computeMetrics()) {
+      canvas.drawPath(metric.extractPath(0, metric.length * fraction), paint);
+    }
+  }
+
+  static void _drawSegment(
+    Canvas canvas,
+    Path path,
+    double position,
+    Paint paint,
+  ) {
+    for (final metric in path.computeMetrics()) {
+      final end = metric.length * position;
+      final start = math.max(0.0, end - metric.length * 0.12);
+      canvas.drawPath(metric.extractPath(start, end), paint);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _SparkMarkPainter oldDelegate) {
     return oldDelegate.color != color ||
+        oldDelegate.phase != phase ||
         oldDelegate.progress != progress ||
-        oldDelegate.drawRing != drawRing ||
-        oldDelegate.showHalo != showHalo;
+        oldDelegate.showHalo != showHalo ||
+        oldDelegate.reduced != reduced;
   }
 }
 

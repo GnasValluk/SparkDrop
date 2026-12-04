@@ -287,6 +287,9 @@ abstract final class SparkMotion {
   static const page = Duration(milliseconds: 320);
   static const hero = Duration(milliseconds: 560);
   static const celebrate = Duration(milliseconds: 800);
+  static const logoStart = Duration(milliseconds: 1100);
+  static const logoLoop = Duration(milliseconds: 2400);
+  static const logoEnd = Duration(milliseconds: 800);
 
   static const standard = Cubic(0.2, 0, 0, 1);
   static const decelerate = Cubic(0, 0, 0, 1);

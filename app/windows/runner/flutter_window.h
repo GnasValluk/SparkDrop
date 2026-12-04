@@ -36,7 +36,8 @@ class FlutterWindow : public Win32Window {
   void UpdateTrayMenu();
 
   // Shows a balloon notification through the tray icon.
-  void ShowNotification(const std::wstring& title, const std::wstring& body);
+  void ShowNotification(const std::wstring& title, const std::wstring& body,
+                        const std::wstring& type);
 
   // Window helpers shared by the tray menu and methods.
   void ShowFromTray();

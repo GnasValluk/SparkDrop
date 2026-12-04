@@ -85,6 +85,9 @@ struct PeerView {
     fingerprint: Option<String>,
     trusted: bool,
     online: bool,
+    /// Unix seconds. Online peers are "seen now"; offline peers keep the value
+    /// persisted by the trust store so the UI can say "seen 2 h ago".
+    last_seen: Option<i64>,
     source: String,
 }
 
@@ -1449,6 +1452,7 @@ fn refresh_from_discovery(shared: &Shared, discovered: &[DiscoveredPeer]) {
         .lock()
         .map(|store| store.list().unwrap_or_default())
         .unwrap_or_default();
+    let now = now_unix();
     let mut peers: Vec<PeerView> = discovered
         .iter()
         .map(|peer| {
@@ -1466,6 +1470,7 @@ fn refresh_from_discovery(shared: &Shared, discovered: &[DiscoveredPeer]) {
                     .or_else(|| record.map(|item| hex_fingerprint(item.fingerprint))),
                 trusted: record.is_some(),
                 online: true,
+                last_seen: Some(now),
                 source: source_str(peer.sources),
             }
         })
@@ -1485,6 +1490,7 @@ fn refresh_from_discovery(shared: &Shared, discovered: &[DiscoveredPeer]) {
             fingerprint: Some(hex_fingerprint(record.fingerprint)),
             trusted: true,
             online: false,
+            last_seen: record.last_seen,
             source: "trusted".to_owned(),
         });
     }
@@ -2016,6 +2022,7 @@ mod tests {
             fingerprint: Some(hex_fingerprint(fingerprint)),
             trusted: false,
             online: true,
+            last_seen: Some(now_unix()),
             source: "udp".to_owned(),
         }];
 
@@ -2040,6 +2047,7 @@ mod tests {
             fingerprint: Some(hex_fingerprint(fingerprint)),
             trusted: false,
             online: true,
+            last_seen: Some(now_unix()),
             source: "mdns".to_owned(),
         };
 

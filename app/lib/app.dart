@@ -1,16 +1,56 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/routing/app_router.dart';
+import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/theme/app_theme.dart';
+import 'package:sparkdrop/core/theme/motion_scope.dart';
 import 'package:sparkdrop/features/shell/desktop_lifecycle.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
-class SparkDropApp extends ConsumerWidget {
+class SparkDropApp extends ConsumerStatefulWidget {
   const SparkDropApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SparkDropApp> createState() => _SparkDropAppState();
+}
+
+class _SparkDropAppState extends ConsumerState<SparkDropApp> {
+  StreamSubscription<String>? _routeSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    PlatformIntegration.listenForNotificationRoutes();
+    _routeSubscription = PlatformIntegration.notificationRoutes.listen(
+      _openNotificationRoute,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final initial = await PlatformIntegration.initialNotificationRoute();
+      if (initial != null) _openNotificationRoute(initial);
+    });
+  }
+
+  void _openNotificationRoute(String route) {
+    if (!mounted || route.isEmpty) return;
+    if (!AppPreferences.instance.onboarded) {
+      // Finish onboarding first; the user can reopen the notification later.
+      return;
+    }
+    appRouter.go(route);
+  }
+
+  @override
+  void dispose() {
+    _routeSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     final settings = ref.watch(appSettingsProvider);
@@ -27,11 +67,16 @@ class SparkDropApp extends ConsumerWidget {
       routerConfig: appRouter,
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: media.copyWith(
-            disableAnimations: media.disableAnimations || settings.reduceMotion,
+        return SparkMotionScope(
+          motion: settings.motion,
+          child: MediaQuery(
+            data: media.copyWith(
+              disableAnimations:
+                  media.disableAnimations ||
+                  settings.motion == MotionPreference.off,
+            ),
+            child: DesktopLifecycle(child: child ?? const SizedBox.shrink()),
           ),
-          child: DesktopLifecycle(child: child ?? const SizedBox.shrink()),
         );
       },
     );

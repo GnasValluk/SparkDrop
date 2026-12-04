@@ -164,14 +164,53 @@ class PlatformIntegration {
   static Future<void> notify({
     required String title,
     required String body,
+    String type = 'info',
+    String? route,
   }) async {
     if (!isAndroid) return;
     try {
       await _channel.invokeMethod<void>('notify', {
         'title': title,
         'body': body,
+        'type': type,
+        'route': ?route,
       });
     } catch (_) {}
+  }
+
+  static final StreamController<String> _notificationRoutes =
+      StreamController<String>.broadcast();
+  static bool _listening = false;
+
+  /// Route strings requested by tapped Android notifications.
+  static Stream<String> get notificationRoutes => _notificationRoutes.stream;
+
+  /// Installs the platform-to-Dart handler once. Safe to call repeatedly.
+  static void listenForNotificationRoutes() {
+    if (_listening) return;
+    _listening = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'notificationRoute') {
+        final route = call.arguments;
+        if (route is String && route.isNotEmpty) {
+          _notificationRoutes.add(route);
+        }
+      }
+      return null;
+    });
+  }
+
+  /// Route carried by the intent that launched the app, if any.
+  static Future<String?> initialNotificationRoute() async {
+    if (!isAndroid) return null;
+    try {
+      final route = await _channel.invokeMethod<String>(
+        'initialNotificationRoute',
+      );
+      return route == null || route.isEmpty ? null : route;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> requestNotificationPermission() async {

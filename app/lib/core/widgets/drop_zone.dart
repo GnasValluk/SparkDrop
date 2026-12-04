@@ -10,9 +10,11 @@ class DropZone extends StatefulWidget {
     required this.subtitle,
     required this.chooseFilesLabel,
     required this.chooseFolderLabel,
+    required this.textLabel,
     required this.pasteLabel,
     this.onChooseFiles,
     this.onChooseFolder,
+    this.onText,
     this.onPaste,
   });
 
@@ -20,9 +22,11 @@ class DropZone extends StatefulWidget {
   final String subtitle;
   final String chooseFilesLabel;
   final String chooseFolderLabel;
+  final String textLabel;
   final String pasteLabel;
   final VoidCallback? onChooseFiles;
   final VoidCallback? onChooseFolder;
+  final VoidCallback? onText;
   final VoidCallback? onPaste;
 
   @override
@@ -60,6 +64,11 @@ class _DropZoneState extends State<DropZone> {
       icon: const Icon(Icons.folder_outlined, size: 18),
       label: Text(widget.chooseFolderLabel),
     );
+    final textButton = TextButton.icon(
+      onPressed: widget.onText,
+      icon: const Icon(Icons.keyboard_alt_outlined, size: 16),
+      label: Text(widget.textLabel),
+    );
     final pasteButton = TextButton.icon(
       onPressed: widget.onPaste,
       icon: const Icon(Icons.content_paste_rounded, size: 16),
@@ -92,7 +101,9 @@ class _DropZoneState extends State<DropZone> {
                     children: [
                       SparkLogo(
                         size: 52,
-                        animated: _hovered,
+                        phase: _hovered
+                            ? SparkLogoPhase.loop
+                            : SparkLogoPhase.idle,
                         showGlow: _hovered,
                       ),
                       const SizedBox(width: SparkSpacing.lg),
@@ -107,6 +118,7 @@ class _DropZoneState extends State<DropZone> {
                       const SizedBox(height: SparkSpacing.sm),
                       folderButton,
                       const SizedBox(height: SparkSpacing.xs),
+                      textButton,
                       pasteButton,
                     ],
                   ),
@@ -115,14 +127,23 @@ class _DropZoneState extends State<DropZone> {
             }
             return Row(
               children: [
-                SparkLogo(size: 52, animated: _hovered, showGlow: _hovered),
+                SparkLogo(
+                  size: 52,
+                  phase: _hovered ? SparkLogoPhase.loop : SparkLogoPhase.idle,
+                  showGlow: _hovered,
+                ),
                 const SizedBox(width: SparkSpacing.lg),
                 Expanded(child: copy),
                 const SizedBox(width: SparkSpacing.xl),
                 Wrap(
                   spacing: SparkSpacing.sm,
                   runSpacing: SparkSpacing.sm,
-                  children: [filesButton, folderButton, pasteButton],
+                  children: [
+                    filesButton,
+                    folderButton,
+                    textButton,
+                    pasteButton,
+                  ],
                 ),
               ],
             );
