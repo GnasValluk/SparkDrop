@@ -26,6 +26,7 @@ Không có chữ trong mark. Mark phải đọc được ở 16 px (favicon/tray
 | `app/assets/logo/logo_mark_black_512.png` / `_white_512.png` | Bản một màu |
 | `docs/screenshots/logo-start.webp` / `_loop.webp` / `_end.webp` | Ảnh động 3 pha cho README/tài liệu |
 | `app/tool/logo/export_logo_test.dart` + `scripts/render-logo.ps1` | Render lại ảnh động từ widget thật |
+| `docs/promo/` + `scripts/render-promo.ps1` | Gói material video: promo quảng cáo 6 cảnh và demo sử dụng 12 bước (frame 16:9, cutout, thumbnail, MP4) |
 | `app/assets/logo/app_icon.png` | App icon nền cam, bo góc |
 | `app/assets/logo/app_icon_foreground.png` / `_monochrome.png` | Adaptive icon Android 13 |
 | `app/windows/runner/resources/app_icon.ico` | Icon Windows + tray |
