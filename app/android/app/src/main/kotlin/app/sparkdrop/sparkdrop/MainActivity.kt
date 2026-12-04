@@ -125,6 +125,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("body") ?: "",
                             call.argument<String>("type") ?: "info",
                             call.argument<String>("route"),
+                            call.argument<String>("id"),
                         )
                         result.success(true)
                     }

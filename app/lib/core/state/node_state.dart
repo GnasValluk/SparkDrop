@@ -103,6 +103,7 @@ class NodeController extends Notifier<NodeState> {
   final StreamController<NodeAlert> _alerts =
       StreamController<NodeAlert>.broadcast();
   bool _pairingWasSuccessful = false;
+  String? _pairingState;
   DateTime? _lastForegroundAt;
   String? _lastForegroundText;
 
@@ -251,6 +252,7 @@ class NodeController extends Notifier<NodeState> {
       NotificationService.instance.markSeen('offer:${offer.sessionId}');
     }
     _pairingWasSuccessful = snapshot.pairing?.succeeded ?? false;
+    _pairingState = snapshot.pairing?.state;
     _transferRouteKinds
       ..clear()
       ..addEntries(
@@ -289,7 +291,9 @@ class NodeController extends Notifier<NodeState> {
     final notificationSettings = NotificationSettings(
       enabled: settings.notifications,
       offers: settings.notifyOffers,
+      started: settings.notifyStarted,
       results: settings.notifyResults,
+      pairing: settings.notifyPairing,
       onlyWhenBackground: settings.notifyOnlyBackground,
     );
     final vietnamese = ref.read(localeProvider).languageCode == 'vi';
@@ -299,9 +303,9 @@ class NodeController extends Notifier<NodeState> {
         NotificationService.instance.notify(
           kind: NotificationKind.offer,
           key: 'offer:${offer.sessionId}',
-          title: vietnamese ? 'Có bản gửi đến' : 'Incoming transfer',
+          title: vietnamese ? 'Yêu cầu nhận tệp' : 'Incoming transfer request',
           body:
-              '${offer.name} · ${offer.items} '
+              '${offer.peerName} · ${offer.name} · ${offer.items} '
               '${vietnamese ? 'mục' : 'items'} · ${formatBytes(offer.bytes)}',
           settings: notificationSettings,
           route: '/transfers',
@@ -315,6 +319,25 @@ class NodeController extends Notifier<NodeState> {
       // A short transfer can start and finish between two polls. `previous`
       // is then null, so terminal states still need to raise an alert once;
       // `_prime` seeds sessions that already existed at launch.
+      if (previous == null && transfer.state == 'active') {
+        final receiving = transfer.direction != 'send';
+        final title = receiving
+            ? (vietnamese ? 'Có dữ liệu đang tới' : 'Incoming data')
+            : (vietnamese ? 'Đang gửi tệp' : 'Sending files');
+        final size = transfer.bytesTotal > 0
+            ? ' · ${formatBytes(transfer.bytesTotal)}'
+            : '';
+        unawaited(
+          NotificationService.instance.notify(
+            kind: NotificationKind.started,
+            key: 'start:${transfer.sessionId}',
+            title: title,
+            body: '${transfer.peerName}$size',
+            settings: notificationSettings,
+            route: '/transfers',
+          ),
+        );
+      }
       if (transfer.complete) {
         final title = transfer.direction == 'send'
             ? (vietnamese ? 'Đã gửi xong' : 'Transfer sent')
@@ -365,6 +388,38 @@ class NodeController extends Notifier<NodeState> {
     }
 
     final pairing = snapshot.pairing;
+    final pairingState = pairing?.state;
+    if (pairing != null && pairing.needsSas && _pairingState != 'sas') {
+      final peer =
+          pairing.peerName ?? (vietnamese ? 'thiết bị mới' : 'the new device');
+      unawaited(
+        NotificationService.instance.notify(
+          kind: NotificationKind.pairingRequest,
+          key: 'pair:sas:${pairing.peerId ?? pairing.peerName ?? ''}',
+          title: vietnamese ? 'Xác nhận ghép đôi' : 'Confirm pairing',
+          body: vietnamese
+              ? 'Mở SparkDrop để so sánh mã với $peer'
+              : 'Open SparkDrop to compare the code with $peer',
+          settings: notificationSettings,
+          route: '/devices',
+        ),
+      );
+    }
+    if (pairing != null &&
+        pairing.state == 'error' &&
+        _pairingState != null &&
+        _pairingState != 'error') {
+      unawaited(
+        NotificationService.instance.notify(
+          kind: NotificationKind.failed,
+          key: 'pair:error:${pairing.peerId ?? pairing.peerName ?? ''}',
+          title: vietnamese ? 'Ghép đôi thất bại' : 'Pairing failed',
+          body: pairing.error ?? pairing.peerName ?? '',
+          settings: notificationSettings,
+          route: '/devices',
+        ),
+      );
+    }
     final succeeded = pairing?.succeeded ?? false;
     if (succeeded && !_pairingWasSuccessful) {
       unawaited(
@@ -380,6 +435,7 @@ class NodeController extends Notifier<NodeState> {
       );
     }
     _pairingWasSuccessful = succeeded;
+    _pairingState = pairingState;
     _track(snapshot);
   }
 

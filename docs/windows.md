@@ -109,15 +109,20 @@ người dùng bấm biểu tượng lần nữa.
 
 - Runner đặt `SetCurrentProcessExplicitAppUserModelID(L"app.sparkdrop.sparkdrop")`
   để Windows nhóm cửa sổ, tray và thông báo dưới đúng danh tính SparkDrop.
-- Kênh `sparkdrop/platform.notify` nhận `title`, `body`, `type`; runner hiển thị
-  balloon qua tray icon vì ứng dụng chưa có shortcut Start Menu đã đăng ký toast.
-- `type` chọn icon/âm thanh: `offer`/`completed`/`paired` dùng `NIIF_USER`,
-  `failed` dùng `NIIF_WARNING`, còn lại `NIIF_INFO`; mọi balloon đặt
-  `NIIF_RESPECT_QUIET_TIME` để tôn trọng giờ yên tĩnh của Windows.
+- Kênh `sparkdrop/desktop.notify` nhận `title`, `body`, `type`, `route` và `id`;
+  runner hiển thị balloon qua tray icon vì ứng dụng chưa có shortcut Start Menu
+  đã đăng ký toast.
+- `type` chọn icon/âm thanh: `offer`/`started`/`completed`/`paired`/`pairing`
+  dùng `NIIF_USER`, `failed` dùng `NIIF_WARNING`, còn lại `NIIF_INFO`; mọi
+  balloon đặt `NIIF_RESPECT_QUIET_TIME` để tôn trọng giờ yên tĩnh của Windows.
+- Bấm balloon sẽ mở cửa sổ và gửi `route` ngược lại Dart qua kênh
+  `sparkdrop/desktop`, nên thông báo lời mời mở đúng màn hình Truyền và thông báo
+  ghép đôi mở đúng màn hình Thiết bị.
 - Nếu tray chưa tạo được, thông báo bị bỏ qua im lặng; luồng truyền không bị ảnh
   hưởng.
 - Dart quyết định có gửi hay không qua `NotificationService` (bật tổng, lời mời,
-  kết quả, chỉ khi chạy nền, chống trùng theo phiên).
+  bắt đầu truyền, kết quả, yêu cầu ghép đôi, chỉ khi chạy nền, chống trùng theo
+  phiên).
 
 ## Thông tin link và cài đặt mạng
 

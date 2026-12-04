@@ -121,19 +121,22 @@ Downloads” cho mỗi phiên nhận đã xong:
 
 ### Thông báo
 
-`TransferService` sở hữu ba kênh:
+`TransferService` sở hữu bốn kênh:
 
 | Kênh | Mức | Dùng cho |
 |---|---|---|
 | `sparkdrop_offers` | HIGH | Lời mời nhận file, có rung |
-| `sparkdrop_results` | DEFAULT | Hoàn tất, thất bại, ghép đôi |
+| `sparkdrop_pairing` | HIGH | Yêu cầu xác nhận mã ghép đôi (SAS) |
+| `sparkdrop_results` | DEFAULT | Bắt đầu truyền, hoàn tất, thất bại, ghép đôi |
 | `sparkdrop_transfers` | LOW | Tiến trình nền của foreground service |
 
-- Dart gọi `sparkdrop/platform.notify` với `title`, `body`, `type` và `route`;
-  `type` chọn kênh/ưu tiên, `route` (`/transfers`, `/devices`, …) được gắn vào
-  intent để bấm thông báo mở đúng màn hình.
-- Mỗi sự kiện có notification id riêng theo `type:title`, nên nhiều phiên không
-  ghi đè nhau; thông báo tiến trình vẫn dùng id cố định.
+- Dart gọi `sparkdrop/platform.notify` với `title`, `body`, `type`, `route` và
+  `id`; `type` chọn kênh/ưu tiên, `route` (`/transfers`, `/devices`, …) được gắn
+  vào intent để bấm thông báo mở đúng màn hình.
+- `id` là khóa phiên do Dart gửi xuống, nên hai lời mời hoặc hai phiên cùng tên
+  không ghi đè nhau; thông báo tiến trình vẫn dùng id cố định.
+- `clearEvents` chỉ hủy các id sự kiện đã phát, không đụng notification tiến
+  trình của foreground service.
 - Khi app đang mở, `NotificationService` mặc định không đẩy thông báo ngoài app
   nếu bật "Chỉ khi chạy nền"; thông báo trong app vẫn hoạt động độc lập.
 - Android 13+ không có quyền thông báo: service vẫn chạy, chỉ bỏ qua thông báo.

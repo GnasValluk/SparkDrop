@@ -119,6 +119,16 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 _SettingRow(
+                  title: l10n.notifyStarted,
+                  subtitle: l10n.notifyStartedHint,
+                  trailing: Switch.adaptive(
+                    value: settings.notifyStarted,
+                    onChanged: (value) => ref
+                        .read(appSettingsProvider.notifier)
+                        .setNotifyStarted(value),
+                  ),
+                ),
+                _SettingRow(
                   title: l10n.notifyResults,
                   subtitle: l10n.notifyResultsHint,
                   trailing: Switch.adaptive(
@@ -126,6 +136,16 @@ class SettingsScreen extends ConsumerWidget {
                     onChanged: (value) => ref
                         .read(appSettingsProvider.notifier)
                         .setNotifyResults(value),
+                  ),
+                ),
+                _SettingRow(
+                  title: l10n.notifyPairing,
+                  subtitle: l10n.notifyPairingHint,
+                  trailing: Switch.adaptive(
+                    value: settings.notifyPairing,
+                    onChanged: (value) => ref
+                        .read(appSettingsProvider.notifier)
+                        .setNotifyPairing(value),
                   ),
                 ),
                 _SettingRow(

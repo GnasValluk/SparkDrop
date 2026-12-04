@@ -4,6 +4,19 @@
 
 ## [0.2.1] - 2026-12-05
 
+### Added
+
+- **Thông báo đầy đủ trên Windows và Android:** yêu cầu xác nhận nhận tệp, lúc
+  dữ liệu bắt đầu tới, hoàn tất, thất bại, ghép đôi thành công và yêu cầu xác
+  nhận mã SAS khi ghép đôi. Bấm thông báo mở đúng màn hình trên cả hai nền tảng.
+- **Công tắc thông báo mới:** bật/tắt riêng "Bắt đầu truyền" và "Yêu cầu ghép
+  đôi" trong Cài đặt → Hệ thống, độc lập với lời mời nhận và kết quả.
+- **Android:** thêm kênh `sparkdrop_pairing` độ ưu tiên cao, mỗi sự kiện dùng id
+  theo phiên nên nhiều lời mời không ghi đè nhau; xóa thông báo sự kiện không
+  đụng notification tiến trình nền.
+- **Windows:** balloon nhận `route` và chuyển hướng khi người dùng bấm; thêm
+  kiểu `started`/`pairing` cho icon và âm thanh phù hợp.
+
 ### Changed
 
 - **Luồng gửi một màn hình:** chọn tệp ngay trên trang chủ rồi chạm thiết bị

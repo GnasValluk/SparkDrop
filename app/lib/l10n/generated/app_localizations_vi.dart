@@ -9,6 +9,19 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
+  String get notifyStarted => 'Bắt đầu truyền';
+
+  @override
+  String get notifyStartedHint => 'Báo khi phiên truyền bắt đầu có dữ liệu';
+
+  @override
+  String get notifyPairing => 'Yêu cầu ghép đôi';
+
+  @override
+  String get notifyPairingHint =>
+      'Báo khi cần xác nhận mã ghép đôi với thiết bị khác';
+
+  @override
   String get appName => 'SparkDrop';
 
   @override

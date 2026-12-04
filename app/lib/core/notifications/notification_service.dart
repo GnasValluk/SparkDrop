@@ -4,41 +4,65 @@ import 'package:flutter/widgets.dart';
 import 'package:sparkdrop/core/desktop/desktop_integration.dart';
 
 /// The kinds of events that can raise an OS-level notification.
-enum NotificationKind { offer, completed, failed, paired }
+enum NotificationKind {
+  /// A nearby device asks the user to accept an incoming transfer.
+  offer,
 
-/// User-facing notification choices. Offers and results can be muted
-/// independently of the master switch.
+  /// Data started moving for a newly accepted transfer.
+  started,
+  completed,
+  failed,
+  paired,
+
+  /// A pairing session needs the user to compare and confirm the SAS code.
+  pairingRequest,
+}
+
+/// User-facing notification choices. Offers, transfer starts, results and
+/// pairing requests can be muted independently of the master switch.
 class NotificationSettings {
   const NotificationSettings({
     this.enabled = true,
     this.offers = true,
+    this.started = true,
     this.results = true,
+    this.pairing = true,
     this.onlyWhenBackground = true,
   });
 
   final bool enabled;
   final bool offers;
+  final bool started;
   final bool results;
+  final bool pairing;
   final bool onlyWhenBackground;
 
   bool allows(NotificationKind kind) {
     if (!enabled) return false;
     return switch (kind) {
       NotificationKind.offer => offers,
-      _ => results,
+      NotificationKind.started => started,
+      NotificationKind.pairingRequest => pairing,
+      NotificationKind.completed ||
+      NotificationKind.failed ||
+      NotificationKind.paired => results,
     };
   }
 
   NotificationSettings copyWith({
     bool? enabled,
     bool? offers,
+    bool? started,
     bool? results,
+    bool? pairing,
     bool? onlyWhenBackground,
   }) {
     return NotificationSettings(
       enabled: enabled ?? this.enabled,
       offers: offers ?? this.offers,
+      started: started ?? this.started,
       results: results ?? this.results,
+      pairing: pairing ?? this.pairing,
       onlyWhenBackground: onlyWhenBackground ?? this.onlyWhenBackground,
     );
   }
@@ -114,11 +138,14 @@ class NotificationService with WidgetsBindingObserver {
       body: body,
       type: switch (kind) {
         NotificationKind.offer => 'offer',
+        NotificationKind.started => 'started',
         NotificationKind.failed => 'failed',
         NotificationKind.completed => 'completed',
         NotificationKind.paired => 'paired',
+        NotificationKind.pairingRequest => 'pairing',
       },
       route: route,
+      id: key,
     );
     return true;
   }

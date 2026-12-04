@@ -9,6 +9,19 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get notifyStarted => 'Transfer started';
+
+  @override
+  String get notifyStartedHint => 'Notify when a transfer starts moving data';
+
+  @override
+  String get notifyPairing => 'Pairing requests';
+
+  @override
+  String get notifyPairingHint =>
+      'Notify when a device needs the pairing code confirmed';
+
+  @override
   String get appName => 'SparkDrop';
 
   @override

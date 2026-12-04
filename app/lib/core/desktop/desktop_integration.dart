@@ -15,17 +15,19 @@ class DesktopIntegration {
 
   static const _channel = MethodChannel('sparkdrop/desktop');
   static final _drops = StreamController<List<String>>.broadcast();
-  static bool _dropHandlerInstalled = false;
+  static final _notificationRoutes = StreamController<String>.broadcast();
+  static bool _handlerInstalled = false;
 
   static bool get supported =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
-  /// Paths dropped onto the window. Only the Windows runner reports drops.
-  static Stream<List<String>> get droppedPaths {
-    if (!_dropHandlerInstalled && !kIsWeb && Platform.isWindows) {
-      _dropHandlerInstalled = true;
-      _channel.setMethodCallHandler((call) async {
-        if (call.method != 'dropped') return null;
+  /// One handler for the desktop channel: the runner reports dropped paths and
+  /// routes requested by a clicked notification through the same channel.
+  static void _ensureHandler() {
+    if (_handlerInstalled || kIsWeb || !Platform.isWindows) return;
+    _handlerInstalled = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'dropped') {
         final arguments = call.arguments;
         if (arguments is! List) return null;
         final paths = <String>[
@@ -33,10 +35,26 @@ class DesktopIntegration {
             if (item is String && item.isNotEmpty) item,
         ];
         if (paths.isNotEmpty) _drops.add(paths);
-        return null;
-      });
-    }
+      } else if (call.method == 'notificationRoute') {
+        final route = call.arguments;
+        if (route is String && route.isNotEmpty) {
+          _notificationRoutes.add(route);
+        }
+      }
+      return null;
+    });
+  }
+
+  /// Paths dropped onto the window. Only the Windows runner reports drops.
+  static Stream<List<String>> get droppedPaths {
+    _ensureHandler();
     return _drops.stream;
+  }
+
+  /// Routes requested by clicking a Windows balloon notification.
+  static Stream<String> get notificationRoutes {
+    _ensureHandler();
+    return _notificationRoutes.stream;
   }
 
   /// Creates or updates the tray icon labels. Windows only.
@@ -112,6 +130,7 @@ class DesktopIntegration {
     required String body,
     String type = 'info',
     String? route,
+    String? id,
   }) async {
     if (kIsWeb || title.trim().isEmpty && body.trim().isEmpty) return;
     try {
@@ -120,6 +139,8 @@ class DesktopIntegration {
           'title': title,
           'body': body,
           'type': type,
+          'route': ?route,
+          'id': ?id,
         });
       } else if (Platform.isMacOS) {
         await Process.run('osascript', [
@@ -140,6 +161,7 @@ class DesktopIntegration {
           body: body,
           type: type,
           route: route,
+          id: id,
         );
       }
     } catch (_) {

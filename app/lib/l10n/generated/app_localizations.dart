@@ -98,6 +98,30 @@ abstract class AppLocalizations {
     Locale('vi'),
   ];
 
+  /// No description provided for @notifyStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer started'**
+  String get notifyStarted;
+
+  /// No description provided for @notifyStartedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when a transfer starts moving data'**
+  String get notifyStartedHint;
+
+  /// No description provided for @notifyPairing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing requests'**
+  String get notifyPairing;
+
+  /// No description provided for @notifyPairingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when a device needs the pairing code confirmed'**
+  String get notifyPairingHint;
+
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:

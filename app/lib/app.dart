@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sparkdrop/core/desktop/desktop_integration.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/routing/app_router.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
@@ -20,12 +21,16 @@ class SparkDropApp extends ConsumerStatefulWidget {
 
 class _SparkDropAppState extends ConsumerState<SparkDropApp> {
   StreamSubscription<String>? _routeSubscription;
+  StreamSubscription<String>? _desktopRouteSubscription;
 
   @override
   void initState() {
     super.initState();
     PlatformIntegration.listenForNotificationRoutes();
     _routeSubscription = PlatformIntegration.notificationRoutes.listen(
+      _openNotificationRoute,
+    );
+    _desktopRouteSubscription = DesktopIntegration.notificationRoutes.listen(
       _openNotificationRoute,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -46,6 +51,7 @@ class _SparkDropAppState extends ConsumerState<SparkDropApp> {
   @override
   void dispose() {
     _routeSubscription?.cancel();
+    _desktopRouteSubscription?.cancel();
     super.dispose();
   }
 

@@ -17,10 +17,12 @@ import androidx.core.app.ServiceCompat
 
 /**
  * Keeps the SparkDrop process in the foreground while transfers run and owns
- * the three notification channels used by the app.
+ * the four notification channels used by the app.
  *
  * - `sparkdrop_offers`: high importance, sound/vibration for incoming offers.
- * - `sparkdrop_results`: default importance for completed/failed transfers.
+ * - `sparkdrop_pairing`: high importance for pairing confirmation requests.
+ * - `sparkdrop_results`: default importance for started/completed/failed
+ *   transfers and pairing results.
  * - `sparkdrop_transfers`: low importance progress notification owned by this
  *   service.
  */
@@ -84,6 +86,7 @@ class TransferService : Service() {
     companion object {
         const val TRANSFERS_CHANNEL_ID = "sparkdrop_transfers"
         const val OFFERS_CHANNEL_ID = "sparkdrop_offers"
+        const val PAIRING_CHANNEL_ID = "sparkdrop_pairing"
         const val RESULTS_CHANNEL_ID = "sparkdrop_results"
         const val NOTIFICATION_ID = 0x5D01
         const val GROUP_EVENTS = "app.sparkdrop.sparkdrop.events"
@@ -91,6 +94,9 @@ class TransferService : Service() {
         private const val ACTION_STOP = "app.sparkdrop.sparkdrop.action.STOP"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"
+
+        /** Event notification ids so clearEvents() leaves the foreground alone. */
+        private val eventIds = mutableSetOf<Int>()
 
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -119,6 +125,18 @@ class TransferService : Service() {
                     },
                 )
             }
+            if (manager.getNotificationChannel(PAIRING_CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        PAIRING_CHANNEL_ID,
+                        "Pairing requests",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        description = "A nearby device needs the pairing code confirmed"
+                        enableVibration(true)
+                    },
+                )
+            }
             if (manager.getNotificationChannel(RESULTS_CHANNEL_ID) == null) {
                 manager.createNotificationChannel(
                     NotificationChannel(
@@ -126,7 +144,7 @@ class TransferService : Service() {
                         "Transfer results",
                         NotificationManager.IMPORTANCE_DEFAULT,
                     ).apply {
-                        description = "Completed, failed and paired events"
+                        description = "Started, completed, failed and paired events"
                     },
                 )
             }
@@ -178,16 +196,20 @@ class TransferService : Service() {
             body: String,
             type: String = "info",
             route: String? = null,
+            id: String? = null,
         ) {
             ensureChannels(context)
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
             val channel = when (type) {
                 "offer" -> OFFERS_CHANNEL_ID
-                "completed", "failed", "paired" -> RESULTS_CHANNEL_ID
+                "pairing" -> PAIRING_CHANNEL_ID
+                "started", "completed", "failed", "paired" -> RESULTS_CHANNEL_ID
                 else -> RESULTS_CHANNEL_ID
             }
-            val id = ("$type:$title").hashCode()
+            val key = id?.takeIf { it.isNotBlank() } ?: "$type:$title"
+            var notificationId = key.hashCode()
+            if (notificationId == NOTIFICATION_ID) notificationId += 1
             val notification = build(
                 context = context,
                 channel = channel,
@@ -196,10 +218,11 @@ class TransferService : Service() {
                 ongoing = false,
                 type = type,
                 route = route,
-                requestCode = id,
+                requestCode = notificationId,
             )
             try {
-                manager.notify(id, notification)
+                manager.notify(notificationId, notification)
+                synchronized(eventIds) { eventIds.add(notificationId) }
             } catch (_: SecurityException) {
                 // Best effort only.
             }
@@ -207,8 +230,12 @@ class TransferService : Service() {
 
         /** Cancels every event notification, leaving the foreground one alone. */
         fun clearEvents(context: Context) {
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
-                ?.cancelAll()
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            synchronized(eventIds) {
+                for (id in eventIds) manager?.cancel(id)
+                eventIds.clear()
+            }
         }
 
         fun stop(context: Context) {
@@ -242,13 +269,13 @@ class TransferService : Service() {
             }
 
             val priority = when (type) {
-                "offer" -> NotificationCompat.PRIORITY_HIGH
+                "offer", "pairing" -> NotificationCompat.PRIORITY_HIGH
                 "failed" -> NotificationCompat.PRIORITY_DEFAULT
                 "progress" -> NotificationCompat.PRIORITY_LOW
                 else -> NotificationCompat.PRIORITY_DEFAULT
             }
             val category = when (type) {
-                "offer" -> NotificationCompat.CATEGORY_MESSAGE
+                "offer", "pairing" -> NotificationCompat.CATEGORY_MESSAGE
                 "progress" -> NotificationCompat.CATEGORY_PROGRESS
                 else -> NotificationCompat.CATEGORY_STATUS
             }
@@ -263,7 +290,10 @@ class TransferService : Service() {
                 .setPriority(priority)
                 .setCategory(category)
             if (!ongoing) {
-                builder.setGroup(GROUP_EVENTS)
+                builder
+                    .setGroup(GROUP_EVENTS)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     builder.setShortcutId(type)
                 }

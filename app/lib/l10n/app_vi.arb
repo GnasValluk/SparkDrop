@@ -1,5 +1,9 @@
 {
   "@@locale": "vi",
+  "notifyStarted": "Bắt đầu truyền",
+  "notifyStartedHint": "Báo khi phiên truyền bắt đầu có dữ liệu",
+  "notifyPairing": "Yêu cầu ghép đôi",
+  "notifyPairingHint": "Báo khi cần xác nhận mã ghép đôi với thiết bị khác",
   "appName": "SparkDrop",
   "tagline": "Nhanh · Riêng tư · Cục bộ",
   "navNearby": "Gần đây",

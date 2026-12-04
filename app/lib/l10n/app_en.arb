@@ -1,5 +1,9 @@
 {
   "@@locale": "en",
+  "notifyStarted": "Transfer started",
+  "notifyStartedHint": "Notify when a transfer starts moving data",
+  "notifyPairing": "Pairing requests",
+  "notifyPairingHint": "Notify when a device needs the pairing code confirmed",
   "appName": "SparkDrop",
   "tagline": "Fast · Private · Local",
   "navNearby": "Nearby",

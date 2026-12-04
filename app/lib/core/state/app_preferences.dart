@@ -27,7 +27,9 @@ class AppPreferences {
   MotionPreference motion = MotionPreference.full;
   bool notifications = true;
   bool notifyOffers = true;
+  bool notifyStarted = true;
   bool notifyResults = true;
+  bool notifyPairing = true;
   bool notifyOnlyBackground = true;
   String installDir = '';
   bool createShortcut = true;
@@ -71,8 +73,16 @@ class AppPreferences {
           await PlatformIntegration.readPreference('notifyOffers'),
           fallback: true,
         );
+        notifyStarted = _parseBool(
+          await PlatformIntegration.readPreference('notifyStarted'),
+          fallback: true,
+        );
         notifyResults = _parseBool(
           await PlatformIntegration.readPreference('notifyResults'),
+          fallback: true,
+        );
+        notifyPairing = _parseBool(
+          await PlatformIntegration.readPreference('notifyPairing'),
           fallback: true,
         );
         notifyOnlyBackground = _parseBool(
@@ -149,12 +159,16 @@ class AppPreferences {
   Future<void> saveNotifications({
     bool? enabled,
     bool? offers,
+    bool? started,
     bool? results,
+    bool? pairing,
     bool? onlyBackground,
   }) async {
     notifications = enabled ?? notifications;
     notifyOffers = offers ?? notifyOffers;
+    notifyStarted = started ?? notifyStarted;
     notifyResults = results ?? notifyResults;
+    notifyPairing = pairing ?? notifyPairing;
     notifyOnlyBackground = onlyBackground ?? notifyOnlyBackground;
     await _write();
   }
@@ -201,8 +215,14 @@ class AppPreferences {
     if (data['notifyOffers'] is bool) {
       notifyOffers = data['notifyOffers'] as bool;
     }
+    if (data['notifyStarted'] is bool) {
+      notifyStarted = data['notifyStarted'] as bool;
+    }
     if (data['notifyResults'] is bool) {
       notifyResults = data['notifyResults'] as bool;
+    }
+    if (data['notifyPairing'] is bool) {
+      notifyPairing = data['notifyPairing'] as bool;
     }
     if (data['notifyOnlyBackground'] is bool) {
       notifyOnlyBackground = data['notifyOnlyBackground'] as bool;
@@ -232,8 +252,16 @@ class AppPreferences {
         '$notifyOffers',
       );
       await PlatformIntegration.writePreference(
+        'notifyStarted',
+        '$notifyStarted',
+      );
+      await PlatformIntegration.writePreference(
         'notifyResults',
         '$notifyResults',
+      );
+      await PlatformIntegration.writePreference(
+        'notifyPairing',
+        '$notifyPairing',
       );
       await PlatformIntegration.writePreference(
         'notifyOnlyBackground',
@@ -256,7 +284,9 @@ class AppPreferences {
         'motion': motion.name,
         'notifications': notifications,
         'notifyOffers': notifyOffers,
+        'notifyStarted': notifyStarted,
         'notifyResults': notifyResults,
+        'notifyPairing': notifyPairing,
         'notifyOnlyBackground': notifyOnlyBackground,
         'installDir': installDir,
         'createShortcut': createShortcut,

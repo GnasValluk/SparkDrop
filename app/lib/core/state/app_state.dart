@@ -44,7 +44,9 @@ class AppSettings {
     this.maxThreads = 6,
     this.notifications = true,
     this.notifyOffers = true,
+    this.notifyStarted = true,
     this.notifyResults = true,
+    this.notifyPairing = true,
     this.notifyOnlyBackground = true,
     this.minimizeToTray = true,
   });
@@ -54,7 +56,9 @@ class AppSettings {
   final int maxThreads;
   final bool notifications;
   final bool notifyOffers;
+  final bool notifyStarted;
   final bool notifyResults;
+  final bool notifyPairing;
   final bool notifyOnlyBackground;
   final bool minimizeToTray;
 
@@ -68,7 +72,9 @@ class AppSettings {
     int? maxThreads,
     bool? notifications,
     bool? notifyOffers,
+    bool? notifyStarted,
     bool? notifyResults,
+    bool? notifyPairing,
     bool? notifyOnlyBackground,
     bool? minimizeToTray,
   }) {
@@ -78,7 +84,9 @@ class AppSettings {
       maxThreads: maxThreads ?? this.maxThreads,
       notifications: notifications ?? this.notifications,
       notifyOffers: notifyOffers ?? this.notifyOffers,
+      notifyStarted: notifyStarted ?? this.notifyStarted,
       notifyResults: notifyResults ?? this.notifyResults,
+      notifyPairing: notifyPairing ?? this.notifyPairing,
       notifyOnlyBackground: notifyOnlyBackground ?? this.notifyOnlyBackground,
       minimizeToTray: minimizeToTray ?? this.minimizeToTray,
     );
@@ -91,7 +99,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     motion: AppPreferences.instance.motion,
     notifications: AppPreferences.instance.notifications,
     notifyOffers: AppPreferences.instance.notifyOffers,
+    notifyStarted: AppPreferences.instance.notifyStarted,
     notifyResults: AppPreferences.instance.notifyResults,
+    notifyPairing: AppPreferences.instance.notifyPairing,
     notifyOnlyBackground: AppPreferences.instance.notifyOnlyBackground,
   );
 
@@ -118,9 +128,19 @@ class SettingsNotifier extends Notifier<AppSettings> {
     unawaited(AppPreferences.instance.saveNotifications(offers: value));
   }
 
+  void setNotifyStarted(bool value) {
+    state = state.copyWith(notifyStarted: value);
+    unawaited(AppPreferences.instance.saveNotifications(started: value));
+  }
+
   void setNotifyResults(bool value) {
     state = state.copyWith(notifyResults: value);
     unawaited(AppPreferences.instance.saveNotifications(results: value));
+  }
+
+  void setNotifyPairing(bool value) {
+    state = state.copyWith(notifyPairing: value);
+    unawaited(AppPreferences.instance.saveNotifications(pairing: value));
   }
 
   void setNotifyOnlyBackground(bool value) {

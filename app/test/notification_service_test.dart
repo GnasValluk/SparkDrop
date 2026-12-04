@@ -12,16 +12,44 @@ void main() {
     }
   });
 
-  test('offer and result switches are independent', () {
-    const offersOnly = NotificationSettings(results: false);
+  test('offer, start, result and pairing switches are independent', () {
+    const offersOnly = NotificationSettings(
+      started: false,
+      results: false,
+      pairing: false,
+    );
     expect(offersOnly.allows(NotificationKind.offer), isTrue);
+    expect(offersOnly.allows(NotificationKind.started), isFalse);
     expect(offersOnly.allows(NotificationKind.completed), isFalse);
     expect(offersOnly.allows(NotificationKind.failed), isFalse);
     expect(offersOnly.allows(NotificationKind.paired), isFalse);
+    expect(offersOnly.allows(NotificationKind.pairingRequest), isFalse);
 
-    const resultsOnly = NotificationSettings(offers: false);
+    const startedOnly = NotificationSettings(
+      offers: false,
+      results: false,
+      pairing: false,
+    );
+    expect(startedOnly.allows(NotificationKind.offer), isFalse);
+    expect(startedOnly.allows(NotificationKind.started), isTrue);
+
+    const resultsOnly = NotificationSettings(
+      offers: false,
+      started: false,
+      pairing: false,
+    );
     expect(resultsOnly.allows(NotificationKind.offer), isFalse);
+    expect(resultsOnly.allows(NotificationKind.started), isFalse);
     expect(resultsOnly.allows(NotificationKind.completed), isTrue);
+    expect(resultsOnly.allows(NotificationKind.paired), isTrue);
+
+    const pairingOnly = NotificationSettings(
+      offers: false,
+      started: false,
+      results: false,
+    );
+    expect(pairingOnly.allows(NotificationKind.pairingRequest), isTrue);
+    expect(pairingOnly.allows(NotificationKind.paired), isFalse);
   });
 
   testWidgets('onlyWhenBackground blocks notifications while focused', (

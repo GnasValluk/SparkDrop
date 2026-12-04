@@ -343,7 +343,8 @@ void FlutterWindow::RegisterDesktopChannel() {
         } else if (method == "notify") {
           ShowNotification(StringArgument(arguments, "title"),
                            StringArgument(arguments, "body"),
-                           StringArgument(arguments, "type"));
+                           StringArgument(arguments, "type"),
+                           StringArgument(arguments, "route"));
           result->Success();
         } else if (method == "show") {
           ShowFromTray();
@@ -428,14 +429,18 @@ void FlutterWindow::RemoveTray() {
 
 void FlutterWindow::ShowNotification(const std::wstring& title,
                                      const std::wstring& body,
-                                     const std::wstring& type) {
+                                     const std::wstring& type,
+                                     const std::wstring& route) {
   if (!EnsureTray()) {
     return;
   }
+  pending_notification_route_ = route;
   tray_data_.uFlags = NIF_INFO;
   if (type == L"failed") {
     tray_data_.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
-  } else if (type == L"offer" || type == L"completed" || type == L"paired") {
+  } else if (type == L"offer" || type == L"started" ||
+             type == L"completed" || type == L"paired" ||
+             type == L"pairing") {
     tray_data_.dwInfoFlags = NIIF_USER | NIIF_RESPECT_QUIET_TIME;
     tray_data_.hBalloonIcon = tray_data_.hIcon;
   } else {
@@ -517,6 +522,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         return 0;
       case NIN_BALLOONUSERCLICK:
         ShowFromTray();
+        if (!pending_notification_route_.empty() && desktop_channel_) {
+          desktop_channel_->InvokeMethod(
+              "notificationRoute",
+              std::make_unique<flutter::EncodableValue>(
+                  Utf8FromUtf16(pending_notification_route_.c_str())));
+        }
+        pending_notification_route_.clear();
+        return 0;
+      case NIN_BALLOONHIDE:
+      case NIN_BALLOONTIMEOUT:
+        pending_notification_route_.clear();
         return 0;
       case WM_RBUTTONUP: {
         POINT cursor;

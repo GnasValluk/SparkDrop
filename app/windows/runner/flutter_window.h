@@ -35,9 +35,10 @@ class FlutterWindow : public Win32Window {
   void RemoveTray();
   void UpdateTrayMenu();
 
-  // Shows a balloon notification through the tray icon.
+  // Shows a balloon notification through the tray icon. |route| is forwarded
+  // to Dart when the user clicks the balloon.
   void ShowNotification(const std::wstring& title, const std::wstring& body,
-                        const std::wstring& type);
+                        const std::wstring& type, const std::wstring& route);
 
   // Window helpers shared by the tray menu and methods.
   void ShowFromTray();
@@ -59,6 +60,7 @@ class FlutterWindow : public Win32Window {
   HMENU tray_menu_ = nullptr;
   bool tray_added_ = false;
   bool minimize_to_tray_ = false;
+  std::wstring pending_notification_route_;
   std::wstring tray_tooltip_ = L"SparkDrop";
   std::wstring tray_show_label_ = L"Open SparkDrop";
   std::wstring tray_quit_label_ = L"Quit";

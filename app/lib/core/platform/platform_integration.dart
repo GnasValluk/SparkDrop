@@ -296,6 +296,7 @@ class PlatformIntegration {
     required String body,
     String type = 'info',
     String? route,
+    String? id,
   }) async {
     if (!isAndroid) return;
     try {
@@ -304,6 +305,7 @@ class PlatformIntegration {
         'body': body,
         'type': type,
         'route': ?route,
+        'id': ?id,
       });
     } catch (_) {}
   }
