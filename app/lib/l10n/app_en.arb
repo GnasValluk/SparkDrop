@@ -82,6 +82,10 @@
   "paused": "Paused",
   "failed": "Failed",
   "eta": "ETA",
+  "transferConnecting": "Connecting",
+  "transferWaiting": "Waiting for data",
+  "transferWaitingHint": "Still connected, waiting for new data.",
+  "transferSlow": "Connection looks slow",
   "sendTitle": "Send to {device}",
   "@sendTitle": {
     "placeholders": {
@@ -241,6 +245,7 @@
   "pairPinTitle": "Pairing code",
   "pairWaiting": "Waiting for the other device…",
   "pairAddress": "Address",
+  "pairAddressHint": "IPv4, IPv6 or host:port · port defaults to 47200",
   "pairReject": "Reject",
   "pairDeviceFound": "Device found",
   "noDevicesTitle": "No devices yet",
@@ -397,5 +402,123 @@
   "addPath": "Add",
   "createShortcut": "Create Desktop shortcut",
   "shortcutCreated": "SparkDrop shortcut created on the Desktop.",
-  "shortcutFailed": "Could not create the Desktop shortcut."
+  "shortcutFailed": "Could not create the Desktop shortcut.",
+  "connectionCenter": "Connection centre",
+  "connectionCenterSubtitle": "Available links and the route to each device",
+  "connectionLinks": "Available links",
+  "connectionLinksHint": "Share over Wi-Fi, Ethernet, USB, hotspot or Wi-Fi Direct",
+  "connectionPeers": "Routes to devices",
+  "connectionPeersHint": "Recommendations use measured speed, stability and latency",
+  "connectionNoLinks": "No links yet",
+  "connectionNoLinksBody": "Turn on Wi-Fi, plug in Ethernet or start a hotspot, then refresh.",
+  "connectionNoPeers": "No devices yet",
+  "connectionNoPeersBody": "Pair a device or enter an IP manually to see its routes.",
+  "connectionActions": "Actions",
+  "connectionShareVia": "Share over this link",
+  "connectionOpenSettings": "Open network settings",
+  "connectionRefreshLinks": "Refresh links",
+  "connectionManualIp": "Enter IP / Scan QR",
+  "connectionLinkEmpty": "No route",
+  "openHotspotSettings": "Turn on hotspot",
+  "openWifiSettings": "Open Wi-Fi",
+  "usbHint": "Turn on USB tethering on the phone, then plug in the cable.",
+  "hotspotHint": "SparkDrop never toggles the hotspot itself; open system settings.",
+  "wifiDirectTitle": "Wi-Fi Direct",
+  "wifiDirectCreate": "Create group",
+  "wifiDirectJoin": "Find & join",
+  "wifiDirectLeave": "Leave group",
+  "wifiDirectScanning": "Looking for Wi-Fi Direct groups…",
+  "wifiDirectNoPeers": "No Wi-Fi Direct device found",
+  "wifiDirectOwner": "Group owner",
+  "wifiDirectClient": "Group client",
+  "wifiDirectGroupReady": "Group ready at {address}",
+  "@wifiDirectGroupReady": {
+    "placeholders": {
+      "address": { "type": "String" }
+    }
+  },
+  "wifiDirectUnsupported": "Wi-Fi Direct is Android only",
+  "wifiDirectPermission": "Allow the nearby devices permission, then try again.",
+  "wifiDirectError": "Wi-Fi Direct error: {error}",
+  "@wifiDirectError": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "routeAuto": "Automatic",
+  "routeChange": "Change route",
+  "routePin": "Pin this route",
+  "routePinned": "Pinned",
+  "routeUnpin": "Unpin",
+  "routeUseAnyway": "Use anyway",
+  "routeProbeAgain": "Measure again",
+  "routeAutoHint": "SparkDrop picks the fastest, most stable route",
+  "routePinHint": "Pin one route for this device; unpin to return to automatic.",
+  "routePickerTitle": "Choose a route to {name}",
+  "@routePickerTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "recommendBest": "Fastest and most stable",
+  "recommendFastest": "Fastest of {count} routes · {speed}",
+  "@recommendFastest": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "speed": { "type": "String" }
+    }
+  },
+  "recommendStable": "{ok}/{total} successful · RTT {rtt} ms",
+  "@recommendStable": {
+    "placeholders": {
+      "ok": { "type": "int" },
+      "total": { "type": "int" },
+      "rtt": { "type": "int" }
+    }
+  },
+  "recommendOverall": "Balanced speed and stability",
+  "recommendColdStart": "Estimated from the link type; not measured yet",
+  "recommendSlower": "About {factor}× slower than the recommendation",
+  "@recommendSlower": {
+    "placeholders": {
+      "factor": { "type": "String" }
+    }
+  },
+  "recommendUnreachable": "Could not connect on the last attempt",
+  "recommendPinned": "You chose this route",
+  "labelFastest": "Fastest",
+  "labelStable": "Most stable",
+  "failoverSwitched": "Switched to {link}",
+  "@failoverSwitched": {
+    "placeholders": {
+      "link": { "type": "String" }
+    }
+  },
+  "failoverNoRoute": "No other route to switch to",
+  "linkWifi": "Wi-Fi",
+  "linkEthernet": "Ethernet",
+  "linkUsb": "USB",
+  "linkHotspot": "Hotspot",
+  "linkWifiDirect": "Wi-Fi Direct",
+  "linkManual": "Manual",
+  "linkUnknown": "Unknown",
+  "linkNoMeasurement": "Not measured",
+  "linkMeasured": "{mbps} MB/s · RTT {rtt} ms",
+  "@linkMeasured": {
+    "placeholders": {
+      "mbps": { "type": "String" },
+      "rtt": { "type": "int" }
+    }
+  },
+  "linkSpeed": "Link speed",
+  "linkInfoHint": "SSID, band, channel and link rate reported by the OS",
+  "transferProfile": "Transfer profile",
+  "profileAuto": "Automatic",
+  "profileWeakWifi": "Weak Wi-Fi",
+  "profileFastLan": "Fast LAN",
+  "profileCustom": "Custom",
+  "profileHint": "Auto adapts; weak Wi-Fi uses fewer streams; fast LAN uses eight.",
+  "autoSelectRoutes": "Choose routes automatically",
+  "autoSelectRoutesHint": "Pick the fastest, most stable route; override per device",
+  "diagnosticsSparkline": "Last 60 seconds"
 }

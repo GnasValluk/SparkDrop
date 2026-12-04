@@ -82,6 +82,10 @@
   "paused": "Tạm dừng",
   "failed": "Lỗi",
   "eta": "Còn lại",
+  "transferConnecting": "Đang kết nối",
+  "transferWaiting": "Đang chờ dữ liệu",
+  "transferWaitingHint": "Vẫn đang kết nối, chưa có dữ liệu mới.",
+  "transferSlow": "Kết nối có vẻ chậm",
   "sendTitle": "Gửi tới {device}",
   "@sendTitle": {
     "placeholders": {
@@ -241,6 +245,7 @@
   "pairPinTitle": "Mã ghép đôi",
   "pairWaiting": "Đang chờ thiết bị kia…",
   "pairAddress": "Địa chỉ",
+  "pairAddressHint": "IPv4, IPv6 hoặc host:port · mặc định cổng 47200",
   "pairReject": "Từ chối",
   "pairDeviceFound": "Đã tìm thấy thiết bị",
   "noDevicesTitle": "Chưa có thiết bị",
@@ -397,5 +402,123 @@
   "addPath": "Thêm",
   "createShortcut": "Tạo lối tắt Desktop",
   "shortcutCreated": "Đã tạo lối tắt SparkDrop trên Desktop.",
-  "shortcutFailed": "Không tạo được lối tắt Desktop."
+  "shortcutFailed": "Không tạo được lối tắt Desktop.",
+  "connectionCenter": "Trung tâm kết nối",
+  "connectionCenterSubtitle": "Đường mạng đang có và lộ trình tới từng thiết bị",
+  "connectionLinks": "Đường đang có",
+  "connectionLinksHint": "Chia sẻ qua Wi-Fi, Ethernet, USB, hotspot hoặc Wi-Fi Direct",
+  "connectionPeers": "Đường tới thiết bị",
+  "connectionPeersHint": "Đề xuất dựa trên tốc độ, độ ổn định và độ trễ đo được",
+  "connectionNoLinks": "Chưa có đường nào",
+  "connectionNoLinksBody": "Bật Wi-Fi, cắm cáp Ethernet hoặc bật hotspot rồi làm mới.",
+  "connectionNoPeers": "Chưa có thiết bị",
+  "connectionNoPeersBody": "Ghép đôi hoặc nhập IP thủ công để thấy đường tới thiết bị.",
+  "connectionActions": "Hành động",
+  "connectionShareVia": "Chia sẻ qua đường này",
+  "connectionOpenSettings": "Mở cài đặt mạng",
+  "connectionRefreshLinks": "Làm mới đường",
+  "connectionManualIp": "Nhập IP / Quét QR",
+  "connectionLinkEmpty": "Chưa có đường",
+  "openHotspotSettings": "Bật hotspot",
+  "openWifiSettings": "Mở Wi-Fi",
+  "usbHint": "Bật USB tethering trên điện thoại rồi cắm cáp.",
+  "hotspotHint": "App không tự bật hotspot; mở cài đặt hệ thống để bật.",
+  "wifiDirectTitle": "Wi-Fi Direct",
+  "wifiDirectCreate": "Tạo nhóm",
+  "wifiDirectJoin": "Tìm & tham gia",
+  "wifiDirectLeave": "Rời nhóm",
+  "wifiDirectScanning": "Đang tìm nhóm Wi-Fi Direct…",
+  "wifiDirectNoPeers": "Không thấy thiết bị Wi-Fi Direct nào",
+  "wifiDirectOwner": "Máy phát nhóm",
+  "wifiDirectClient": "Máy tham gia",
+  "wifiDirectGroupReady": "Nhóm đã sẵn sàng tại {address}",
+  "@wifiDirectGroupReady": {
+    "placeholders": {
+      "address": { "type": "String" }
+    }
+  },
+  "wifiDirectUnsupported": "Wi-Fi Direct chỉ hỗ trợ trên Android",
+  "wifiDirectPermission": "Hãy cấp quyền thiết bị lân cận rồi thử lại.",
+  "wifiDirectError": "Wi-Fi Direct gặp lỗi: {error}",
+  "@wifiDirectError": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "routeAuto": "Tự động",
+  "routeChange": "Đổi đường",
+  "routePin": "Ghim đường này",
+  "routePinned": "Đã ghim",
+  "routeUnpin": "Bỏ ghim",
+  "routeUseAnyway": "Vẫn dùng",
+  "routeProbeAgain": "Đo lại đường",
+  "routeAutoHint": "SparkDrop tự chọn đường nhanh và ổn định nhất",
+  "routePinHint": "Ghim một đường cho thiết bị này; bỏ ghim để quay lại tự động.",
+  "routePickerTitle": "Chọn đường tới {name}",
+  "@routePickerTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "recommendBest": "Nhanh nhất và ổn định nhất",
+  "recommendFastest": "Nhanh nhất trong {count} đường · {speed}",
+  "@recommendFastest": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "speed": { "type": "String" }
+    }
+  },
+  "recommendStable": "{ok}/{total} lần ổn định · RTT {rtt} ms",
+  "@recommendStable": {
+    "placeholders": {
+      "ok": { "type": "int" },
+      "total": { "type": "int" },
+      "rtt": { "type": "int" }
+    }
+  },
+  "recommendOverall": "Cân bằng tốc độ và độ ổn định",
+  "recommendColdStart": "Tạm tính theo loại kết nối, chưa đủ số đo",
+  "recommendSlower": "Chậm hơn đề xuất khoảng {factor}×",
+  "@recommendSlower": {
+    "placeholders": {
+      "factor": { "type": "String" }
+    }
+  },
+  "recommendUnreachable": "Không kết nối được ở lần thử gần nhất",
+  "recommendPinned": "Bạn đã chọn đường này",
+  "labelFastest": "Nhanh nhất",
+  "labelStable": "Ổn định nhất",
+  "failoverSwitched": "Đã chuyển sang {link}",
+  "@failoverSwitched": {
+    "placeholders": {
+      "link": { "type": "String" }
+    }
+  },
+  "failoverNoRoute": "Không còn đường nào để chuyển",
+  "linkWifi": "Wi-Fi",
+  "linkEthernet": "Ethernet",
+  "linkUsb": "USB",
+  "linkHotspot": "Hotspot",
+  "linkWifiDirect": "Wi-Fi Direct",
+  "linkManual": "Thủ công",
+  "linkUnknown": "Không rõ",
+  "linkNoMeasurement": "Chưa đo",
+  "linkMeasured": "{mbps} MB/s · RTT {rtt} ms",
+  "@linkMeasured": {
+    "placeholders": {
+      "mbps": { "type": "String" },
+      "rtt": { "type": "int" }
+    }
+  },
+  "linkSpeed": "Tốc độ liên kết",
+  "linkInfoHint": "SSID, băng tần, kênh và tốc độ liên kết do hệ điều hành báo",
+  "transferProfile": "Hồ sơ truyền",
+  "profileAuto": "Tự động",
+  "profileWeakWifi": "Wi-Fi yếu",
+  "profileFastLan": "LAN nhanh",
+  "profileCustom": "Tùy chỉnh",
+  "profileHint": "Tự động thích nghi; Wi-Fi yếu dùng ít luồng; LAN nhanh dùng 8 luồng.",
+  "autoSelectRoutes": "Tự chọn đường",
+  "autoSelectRoutesHint": "Chọn đường nhanh và ổn định nhất; có thể ghi đè theo từng thiết bị",
+  "diagnosticsSparkline": "60 giây gần nhất"
 }

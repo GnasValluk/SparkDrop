@@ -1,5 +1,258 @@
 import 'package:flutter/material.dart';
 
+/// One network path to a peer, as reported by discovery or the trust store.
+@immutable
+class PeerAddress {
+  const PeerAddress({
+    required this.host,
+    required this.port,
+    required this.kind,
+    this.interface,
+    this.rttMs,
+    this.mbps,
+    this.source = 'unknown',
+    this.score = 0,
+    this.measured = false,
+    this.recommended = false,
+    this.fastest = false,
+    this.mostStable = false,
+    this.cooling = false,
+    this.pinned = false,
+    this.note,
+  });
+
+  factory PeerAddress.fromJson(Map<String, dynamic> json) {
+    return PeerAddress(
+      host: json['host'] as String? ?? '',
+      port: (json['port'] as num?)?.toInt() ?? 0,
+      kind: json['kind'] as String? ?? 'unknown',
+      interface: json['interface'] as String?,
+      rttMs: (json['rtt_ms'] as num?)?.toInt(),
+      mbps: (json['mbps'] as num?)?.toDouble(),
+      source: json['source'] as String? ?? 'unknown',
+      score: (json['score'] as num?)?.toDouble() ?? 0,
+      measured: json['measured'] as bool? ?? false,
+      recommended: json['recommended'] as bool? ?? false,
+      fastest: json['fastest'] as bool? ?? false,
+      mostStable: json['most_stable'] as bool? ?? false,
+      cooling: json['cooling'] as bool? ?? false,
+      pinned: json['pinned'] as bool? ?? false,
+      note: json['note'] as String?,
+    );
+  }
+
+  final String host;
+  final int port;
+  final String kind;
+  final String? interface;
+  final int? rttMs;
+  final double? mbps;
+  final String source;
+  final double score;
+  final bool measured;
+  final bool recommended;
+  final bool fastest;
+  final bool mostStable;
+  final bool cooling;
+  final bool pinned;
+  final String? note;
+
+  String get address => host.contains(':') ? '[$host]:$port' : '$host:$port';
+}
+
+/// The sender-side recommendation for one peer with several paths.
+@immutable
+class RouteRecommendation {
+  const RouteRecommendation({
+    required this.route,
+    required this.address,
+    required this.kind,
+    required this.score,
+    required this.reason,
+    required this.measured,
+    required this.fastest,
+    required this.mostStable,
+    required this.pinned,
+    required this.routeCount,
+    this.mbps,
+    this.rttMs,
+    this.successRate,
+    this.slowerFactor,
+  });
+
+  factory RouteRecommendation.fromJson(Map<String, dynamic> json) {
+    return RouteRecommendation(
+      route: json['route'] as String? ?? '',
+      address: json['address'] as String? ?? '',
+      kind: json['kind'] as String? ?? 'unknown',
+      score: (json['score'] as num?)?.toDouble() ?? 0,
+      reason: json['reason'] as String? ?? 'cold_start',
+      measured: json['measured'] as bool? ?? false,
+      fastest: json['fastest'] as bool? ?? false,
+      mostStable: json['most_stable'] as bool? ?? false,
+      pinned: json['pinned'] as bool? ?? false,
+      routeCount: (json['route_count'] as num?)?.toInt() ?? 0,
+      mbps: (json['mbps'] as num?)?.toDouble(),
+      rttMs: (json['rtt_ms'] as num?)?.toInt(),
+      successRate: (json['success_rate'] as num?)?.toDouble(),
+      slowerFactor: (json['slower_factor'] as num?)?.toDouble(),
+    );
+  }
+
+  final String route;
+  final String address;
+  final String kind;
+  final double score;
+
+  /// `pinned`, `cold_start`, `fastest`, `stable`, `best` or `overall`.
+  final String reason;
+  final bool measured;
+  final bool fastest;
+  final bool mostStable;
+  final bool pinned;
+  final int routeCount;
+  final double? mbps;
+  final int? rttMs;
+  final double? successRate;
+  final double? slowerFactor;
+}
+
+/// Route that carried an active transfer.
+@immutable
+class TransferRoute {
+  const TransferRoute({
+    required this.kind,
+    required this.address,
+    this.interface,
+    this.mbps,
+    this.rttMs,
+  });
+
+  factory TransferRoute.fromJson(Map<String, dynamic> json) {
+    return TransferRoute(
+      kind: json['kind'] as String? ?? 'unknown',
+      address: json['address'] as String? ?? '',
+      interface: json['interface'] as String?,
+      mbps: (json['mbps'] as num?)?.toDouble(),
+      rttMs: (json['rtt_ms'] as num?)?.toInt(),
+    );
+  }
+
+  final String kind;
+  final String address;
+  final String? interface;
+  final double? mbps;
+  final int? rttMs;
+}
+
+/// One local interface that can carry a transfer.
+@immutable
+class LocalLinkInfo {
+  const LocalLinkInfo({
+    required this.kind,
+    required this.interface,
+    required this.address,
+    required this.prefixLen,
+    this.linkMbps,
+    this.ssid,
+    this.bandGhz,
+    this.channel,
+  });
+
+  factory LocalLinkInfo.fromJson(Map<String, dynamic> json) {
+    return LocalLinkInfo(
+      kind: json['kind'] as String? ?? 'unknown',
+      interface: json['interface'] as String? ?? '',
+      address: json['address'] as String? ?? '',
+      prefixLen: (json['prefix_len'] as num?)?.toInt() ?? 0,
+      linkMbps: (json['link_mbps'] as num?)?.toInt(),
+      ssid: json['ssid'] as String?,
+      bandGhz: (json['band_ghz'] as num?)?.toDouble(),
+      channel: (json['channel'] as num?)?.toInt(),
+    );
+  }
+
+  final String kind;
+  final String interface;
+  final String address;
+  final int prefixLen;
+  final int? linkMbps;
+  final String? ssid;
+  final double? bandGhz;
+  final int? channel;
+
+  /// Fills the display-only fields from a platform report while keeping the
+  /// address/interface identity from the Rust snapshot.
+  LocalLinkInfo mergePlatform(LocalLinkInfo platform) {
+    return LocalLinkInfo(
+      kind: kind == 'unknown' ? platform.kind : kind,
+      interface: interface.isEmpty ? platform.interface : interface,
+      address: address.isEmpty ? platform.address : address,
+      prefixLen: prefixLen == 0 ? platform.prefixLen : prefixLen,
+      linkMbps: platform.linkMbps ?? linkMbps,
+      ssid: platform.ssid ?? ssid,
+      bandGhz: platform.bandGhz ?? bandGhz,
+      channel: platform.channel ?? channel,
+    );
+  }
+
+  /// A compact chip label such as `Wi-Fi · 2.4 GHz · 144 Mbps · ch 6`.
+  String get detail {
+    final parts = <String>[];
+    if (ssid != null && ssid!.isNotEmpty) parts.add(ssid!);
+    if (bandGhz != null) {
+      final band = bandGhz! == bandGhz!.roundToDouble()
+          ? bandGhz!.toStringAsFixed(0)
+          : bandGhz!.toStringAsFixed(1);
+      parts.add('$band GHz');
+    }
+    if (linkMbps != null && linkMbps! > 0) parts.add('$linkMbps Mbps');
+    if (channel != null) parts.add('ch $channel');
+    return parts.join(' · ');
+  }
+}
+
+/// Combine the Rust interface list with the platform's link metadata.
+///
+/// Rust is authoritative for which interfaces exist; the platform report only
+/// adds information that `if_addrs` cannot see (SSID, band, link rate).
+List<LocalLinkInfo> mergeLocalLinks(
+  List<LocalLinkInfo> base,
+  List<LocalLinkInfo> platform,
+) {
+  if (platform.isEmpty) return base;
+  final merged = <LocalLinkInfo>[];
+  for (final link in base) {
+    final extra = _findPlatformLink(platform, link);
+    merged.add(extra == null ? link : link.mergePlatform(extra));
+  }
+  for (final link in platform) {
+    if (!merged.any(
+      (item) =>
+          (item.interface.isNotEmpty && item.interface == link.interface) ||
+          (item.address.isNotEmpty && item.address == link.address),
+    )) {
+      merged.add(link);
+    }
+  }
+  return merged;
+}
+
+LocalLinkInfo? _findPlatformLink(
+  List<LocalLinkInfo> platform,
+  LocalLinkInfo link,
+) {
+  for (final item in platform) {
+    if (link.interface.isNotEmpty && item.interface == link.interface) {
+      return item;
+    }
+  }
+  for (final item in platform) {
+    if (link.address.isNotEmpty && item.address == link.address) return item;
+  }
+  return null;
+}
+
 /// One device announced on the local network or remembered in the trust store.
 @immutable
 class PeerDevice {
@@ -11,8 +264,10 @@ class PeerDevice {
     required this.online,
     required this.source,
     this.address,
+    this.addresses = const [],
     this.fingerprint,
     this.lastSeen,
+    this.recommendation,
   });
 
   factory PeerDevice.fromJson(Map<String, dynamic> json) {
@@ -21,11 +276,20 @@ class PeerDevice {
       name: json['name'] as String? ?? 'Unknown',
       platform: json['platform'] as String? ?? 'unknown',
       address: json['address'] as String?,
+      addresses: [
+        for (final address in (json['addresses'] as List<dynamic>? ?? const []))
+          if (address is Map<String, dynamic>) PeerAddress.fromJson(address),
+      ],
       fingerprint: json['fingerprint'] as String?,
       trusted: json['trusted'] as bool? ?? false,
       online: json['online'] as bool? ?? false,
       lastSeen: (json['last_seen'] as num?)?.toInt(),
       source: json['source'] as String? ?? 'unknown',
+      recommendation: json['recommendation'] is Map<String, dynamic>
+          ? RouteRecommendation.fromJson(
+              json['recommendation'] as Map<String, dynamic>,
+            )
+          : null,
     );
   }
 
@@ -33,6 +297,7 @@ class PeerDevice {
   final String name;
   final String platform;
   final String? address;
+  final List<PeerAddress> addresses;
   final String? fingerprint;
   final bool trusted;
   final bool online;
@@ -41,7 +306,14 @@ class PeerDevice {
   final int? lastSeen;
   final String source;
 
-  String get ip => address ?? '—';
+  /// Only present when the peer has at least two known paths.
+  final RouteRecommendation? recommendation;
+
+  /// Whether the route picker is useful for this peer.
+  bool get hasRoutes => addresses.length >= 2;
+
+  String get ip =>
+      address ?? (addresses.isEmpty ? '—' : addresses.first.address);
 
   IconData get icon => switch (platform) {
     'windows' => Icons.laptop_windows_rounded,
@@ -94,9 +366,13 @@ class ActiveTransfer {
     required this.filesTotal,
     required this.speedBps,
     this.etaSeconds,
+    this.stalled = false,
+    this.lastProgressAt,
+    this.startedAt,
     this.savePath,
     this.error,
     this.files = const [],
+    this.route,
   });
 
   factory ActiveTransfer.fromJson(Map<String, dynamic> json) {
@@ -112,12 +388,18 @@ class ActiveTransfer {
       filesTotal: (json['files_total'] as num?)?.toInt() ?? 0,
       speedBps: (json['speed_bps'] as num?)?.toInt() ?? 0,
       etaSeconds: (json['eta_seconds'] as num?)?.toInt(),
+      stalled: json['stalled'] as bool? ?? false,
+      lastProgressAt: (json['last_progress_at'] as num?)?.toInt(),
+      startedAt: (json['started_at'] as num?)?.toInt(),
       savePath: json['save_path'] as String?,
       error: json['error'] as String?,
       files: [
         for (final file in (json['files'] as List<dynamic>? ?? const []))
           if (file is Map<String, dynamic>) FileEntryInfo.fromJson(file),
       ],
+      route: json['route'] is Map<String, dynamic>
+          ? TransferRoute.fromJson(json['route'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -132,14 +414,38 @@ class ActiveTransfer {
   final int filesTotal;
   final int speedBps;
   final int? etaSeconds;
+
+  /// The backend saw no byte progress for at least two seconds.
+  final bool stalled;
+
+  /// Unix milliseconds of the last byte increase.
+  final int? lastProgressAt;
+
+  /// Unix milliseconds when the transfer started.
+  final int? startedAt;
   final String? savePath;
   final String? error;
   final List<FileEntryInfo> files;
+
+  /// Path that actually carried the connection, once the node knows it.
+  final TransferRoute? route;
 
   bool get paused => state == 'paused';
   bool get failed => state == 'failed' || state == 'cancelled';
   bool get complete => state == 'completed';
   bool get active => !complete && !failed;
+
+  /// Connected but temporarily receiving no data. This is not an error and the
+  /// UI must keep the card alive instead of showing a dash.
+  bool get waiting => active && !paused && stalled;
+
+  /// Waiting long enough to tell the user the link looks slow.
+  bool get slow {
+    if (!waiting) return false;
+    final last = lastProgressAt;
+    if (last == null) return false;
+    return DateTime.now().millisecondsSinceEpoch - last >= 5000;
+  }
 
   double get progress =>
       bytesTotal <= 0 ? (complete ? 1 : 0) : bytesDone / bytesTotal;
@@ -239,6 +545,9 @@ class NodeStatus {
     required this.conflict,
     required this.startedAt,
     required this.interfaces,
+    this.transferProfile = 'auto',
+    this.autoSelectRoutes = true,
+    this.links = const [],
   });
 
   factory NodeStatus.fromJson(Map<String, dynamic> json) {
@@ -251,12 +560,18 @@ class NodeStatus {
       receiveDir: json['receive_dir'] as String? ?? '',
       autoAccept: json['auto_accept'] as bool? ?? false,
       maxThreads: (json['max_threads'] as num?)?.toInt() ?? 0,
+      transferProfile: json['transfer_profile'] as String? ?? 'auto',
+      autoSelectRoutes: json['auto_select_routes'] as bool? ?? true,
       conflict: json['conflict'] as String? ?? 'rename',
       startedAt: (json['started_at'] as num?)?.toInt() ?? 0,
       interfaces: [
         for (final address
             in (json['interfaces'] as List<dynamic>? ?? const []))
           address.toString(),
+      ],
+      links: [
+        for (final link in (json['links'] as List<dynamic>? ?? const []))
+          if (link is Map<String, dynamic>) LocalLinkInfo.fromJson(link),
       ],
     );
   }
@@ -269,9 +584,12 @@ class NodeStatus {
   final String receiveDir;
   final bool autoAccept;
   final int maxThreads;
+  final String transferProfile;
+  final bool autoSelectRoutes;
   final String conflict;
   final int startedAt;
   final List<String> interfaces;
+  final List<LocalLinkInfo> links;
 }
 
 @immutable
@@ -488,6 +806,8 @@ class NodeSettingsInfo {
     required this.receiveDir,
     required this.autoAccept,
     required this.maxThreads,
+    this.transferProfile = 'auto',
+    this.autoSelectRoutes = true,
     required this.conflict,
     required this.identity,
     required this.store,
@@ -500,6 +820,8 @@ class NodeSettingsInfo {
       receiveDir: json['receive_dir'] as String? ?? '',
       autoAccept: json['auto_accept'] as bool? ?? false,
       maxThreads: (json['max_threads'] as num?)?.toInt() ?? 0,
+      transferProfile: json['transfer_profile'] as String? ?? 'auto',
+      autoSelectRoutes: json['auto_select_routes'] as bool? ?? true,
       conflict: json['conflict'] as String? ?? 'rename',
       identity: json['identity'] as String? ?? '',
       store: json['store'] as String? ?? '',
@@ -511,6 +833,8 @@ class NodeSettingsInfo {
   final String receiveDir;
   final bool autoAccept;
   final int maxThreads;
+  final String transferProfile;
+  final bool autoSelectRoutes;
   final String conflict;
   final String identity;
   final String store;

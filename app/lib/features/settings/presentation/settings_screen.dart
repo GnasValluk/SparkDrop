@@ -203,6 +203,45 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               _SettingRow(
+                title: l10n.autoSelectRoutes,
+                subtitle: l10n.autoSelectRoutesHint,
+                trailing: Switch.adaptive(
+                  value: status?.autoSelectRoutes ?? true,
+                  onChanged: (value) => ref
+                      .read(nodeProvider.notifier)
+                      .setAutoSelectRoutes(value),
+                ),
+              ),
+              _SettingRow(
+                title: l10n.transferProfile,
+                subtitle: l10n.profileHint,
+                trailing: DropdownButton<String>(
+                  value: status?.transferProfile ?? 'auto',
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final profile in const [
+                      'auto',
+                      'weak_wifi',
+                      'fast_lan',
+                      'custom',
+                    ])
+                      DropdownMenuItem(
+                        value: profile,
+                        child: Text(switch (profile) {
+                          'weak_wifi' => l10n.profileWeakWifi,
+                          'fast_lan' => l10n.profileFastLan,
+                          'custom' => l10n.profileCustom,
+                          _ => l10n.profileAuto,
+                        }),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    ref.read(nodeProvider.notifier).setTransferProfile(value);
+                  },
+                ),
+              ),
+              _SettingRow(
                 title: l10n.maxThreads,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,

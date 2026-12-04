@@ -374,6 +374,30 @@ abstract class AppLocalizations {
   /// **'ETA'**
   String get eta;
 
+  /// No description provided for @transferConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get transferConnecting;
+
+  /// No description provided for @transferWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for data'**
+  String get transferWaiting;
+
+  /// No description provided for @transferWaitingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Still connected, waiting for new data.'**
+  String get transferWaitingHint;
+
+  /// No description provided for @transferSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection looks slow'**
+  String get transferSlow;
+
   /// No description provided for @sendTitle.
   ///
   /// In en, this message translates to:
@@ -1112,6 +1136,12 @@ abstract class AppLocalizations {
   /// **'Address'**
   String get pairAddress;
 
+  /// No description provided for @pairAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'IPv4, IPv6 or host:port · port defaults to 47200'**
+  String get pairAddressHint;
+
   /// No description provided for @pairReject.
   ///
   /// In en, this message translates to:
@@ -1711,6 +1741,450 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not create the Desktop shortcut.'**
   String get shortcutFailed;
+
+  /// No description provided for @connectionCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection centre'**
+  String get connectionCenter;
+
+  /// No description provided for @connectionCenterSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Available links and the route to each device'**
+  String get connectionCenterSubtitle;
+
+  /// No description provided for @connectionLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Available links'**
+  String get connectionLinks;
+
+  /// No description provided for @connectionLinksHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Share over Wi-Fi, Ethernet, USB, hotspot or Wi-Fi Direct'**
+  String get connectionLinksHint;
+
+  /// No description provided for @connectionPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'Routes to devices'**
+  String get connectionPeers;
+
+  /// No description provided for @connectionPeersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommendations use measured speed, stability and latency'**
+  String get connectionPeersHint;
+
+  /// No description provided for @connectionNoLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'No links yet'**
+  String get connectionNoLinks;
+
+  /// No description provided for @connectionNoLinksBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Wi-Fi, plug in Ethernet or start a hotspot, then refresh.'**
+  String get connectionNoLinksBody;
+
+  /// No description provided for @connectionNoPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices yet'**
+  String get connectionNoPeers;
+
+  /// No description provided for @connectionNoPeersBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a device or enter an IP manually to see its routes.'**
+  String get connectionNoPeersBody;
+
+  /// No description provided for @connectionActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get connectionActions;
+
+  /// No description provided for @connectionShareVia.
+  ///
+  /// In en, this message translates to:
+  /// **'Share over this link'**
+  String get connectionShareVia;
+
+  /// No description provided for @connectionOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open network settings'**
+  String get connectionOpenSettings;
+
+  /// No description provided for @connectionRefreshLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh links'**
+  String get connectionRefreshLinks;
+
+  /// No description provided for @connectionManualIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter IP / Scan QR'**
+  String get connectionManualIp;
+
+  /// No description provided for @connectionLinkEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No route'**
+  String get connectionLinkEmpty;
+
+  /// No description provided for @openHotspotSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on hotspot'**
+  String get openHotspotSettings;
+
+  /// No description provided for @openWifiSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Wi-Fi'**
+  String get openWifiSettings;
+
+  /// No description provided for @usbHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on USB tethering on the phone, then plug in the cable.'**
+  String get usbHint;
+
+  /// No description provided for @hotspotHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SparkDrop never toggles the hotspot itself; open system settings.'**
+  String get hotspotHint;
+
+  /// No description provided for @wifiDirectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi Direct'**
+  String get wifiDirectTitle;
+
+  /// No description provided for @wifiDirectCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create group'**
+  String get wifiDirectCreate;
+
+  /// No description provided for @wifiDirectJoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Find & join'**
+  String get wifiDirectJoin;
+
+  /// No description provided for @wifiDirectLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave group'**
+  String get wifiDirectLeave;
+
+  /// No description provided for @wifiDirectScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for Wi-Fi Direct groups…'**
+  String get wifiDirectScanning;
+
+  /// No description provided for @wifiDirectNoPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'No Wi-Fi Direct device found'**
+  String get wifiDirectNoPeers;
+
+  /// No description provided for @wifiDirectOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Group owner'**
+  String get wifiDirectOwner;
+
+  /// No description provided for @wifiDirectClient.
+  ///
+  /// In en, this message translates to:
+  /// **'Group client'**
+  String get wifiDirectClient;
+
+  /// No description provided for @wifiDirectGroupReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Group ready at {address}'**
+  String wifiDirectGroupReady(String address);
+
+  /// No description provided for @wifiDirectUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi Direct is Android only'**
+  String get wifiDirectUnsupported;
+
+  /// No description provided for @wifiDirectPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the nearby devices permission, then try again.'**
+  String get wifiDirectPermission;
+
+  /// No description provided for @wifiDirectError.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi Direct error: {error}'**
+  String wifiDirectError(String error);
+
+  /// No description provided for @routeAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get routeAuto;
+
+  /// No description provided for @routeChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change route'**
+  String get routeChange;
+
+  /// No description provided for @routePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin this route'**
+  String get routePin;
+
+  /// No description provided for @routePinned.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get routePinned;
+
+  /// No description provided for @routeUnpin.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get routeUnpin;
+
+  /// No description provided for @routeUseAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Use anyway'**
+  String get routeUseAnyway;
+
+  /// No description provided for @routeProbeAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Measure again'**
+  String get routeProbeAgain;
+
+  /// No description provided for @routeAutoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SparkDrop picks the fastest, most stable route'**
+  String get routeAutoHint;
+
+  /// No description provided for @routePinHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin one route for this device; unpin to return to automatic.'**
+  String get routePinHint;
+
+  /// No description provided for @routePickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a route to {name}'**
+  String routePickerTitle(String name);
+
+  /// No description provided for @recommendBest.
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest and most stable'**
+  String get recommendBest;
+
+  /// No description provided for @recommendFastest.
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest of {count} routes · {speed}'**
+  String recommendFastest(int count, String speed);
+
+  /// No description provided for @recommendStable.
+  ///
+  /// In en, this message translates to:
+  /// **'{ok}/{total} successful · RTT {rtt} ms'**
+  String recommendStable(int ok, int total, int rtt);
+
+  /// No description provided for @recommendOverall.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced speed and stability'**
+  String get recommendOverall;
+
+  /// No description provided for @recommendColdStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated from the link type; not measured yet'**
+  String get recommendColdStart;
+
+  /// No description provided for @recommendSlower.
+  ///
+  /// In en, this message translates to:
+  /// **'About {factor}× slower than the recommendation'**
+  String recommendSlower(String factor);
+
+  /// No description provided for @recommendUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect on the last attempt'**
+  String get recommendUnreachable;
+
+  /// No description provided for @recommendPinned.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose this route'**
+  String get recommendPinned;
+
+  /// No description provided for @labelFastest.
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest'**
+  String get labelFastest;
+
+  /// No description provided for @labelStable.
+  ///
+  /// In en, this message translates to:
+  /// **'Most stable'**
+  String get labelStable;
+
+  /// No description provided for @failoverSwitched.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched to {link}'**
+  String failoverSwitched(String link);
+
+  /// No description provided for @failoverNoRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'No other route to switch to'**
+  String get failoverNoRoute;
+
+  /// No description provided for @linkWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi'**
+  String get linkWifi;
+
+  /// No description provided for @linkEthernet.
+  ///
+  /// In en, this message translates to:
+  /// **'Ethernet'**
+  String get linkEthernet;
+
+  /// No description provided for @linkUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'USB'**
+  String get linkUsb;
+
+  /// No description provided for @linkHotspot.
+  ///
+  /// In en, this message translates to:
+  /// **'Hotspot'**
+  String get linkHotspot;
+
+  /// No description provided for @linkWifiDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi Direct'**
+  String get linkWifiDirect;
+
+  /// No description provided for @linkManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get linkManual;
+
+  /// No description provided for @linkUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get linkUnknown;
+
+  /// No description provided for @linkNoMeasurement.
+  ///
+  /// In en, this message translates to:
+  /// **'Not measured'**
+  String get linkNoMeasurement;
+
+  /// No description provided for @linkMeasured.
+  ///
+  /// In en, this message translates to:
+  /// **'{mbps} MB/s · RTT {rtt} ms'**
+  String linkMeasured(String mbps, int rtt);
+
+  /// No description provided for @linkSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Link speed'**
+  String get linkSpeed;
+
+  /// No description provided for @linkInfoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SSID, band, channel and link rate reported by the OS'**
+  String get linkInfoHint;
+
+  /// No description provided for @transferProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer profile'**
+  String get transferProfile;
+
+  /// No description provided for @profileAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get profileAuto;
+
+  /// No description provided for @profileWeakWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Weak Wi-Fi'**
+  String get profileWeakWifi;
+
+  /// No description provided for @profileFastLan.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast LAN'**
+  String get profileFastLan;
+
+  /// No description provided for @profileCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get profileCustom;
+
+  /// No description provided for @profileHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto adapts; weak Wi-Fi uses fewer streams; fast LAN uses eight.'**
+  String get profileHint;
+
+  /// No description provided for @autoSelectRoutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose routes automatically'**
+  String get autoSelectRoutes;
+
+  /// No description provided for @autoSelectRoutesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the fastest, most stable route; override per device'**
+  String get autoSelectRoutesHint;
+
+  /// No description provided for @diagnosticsSparkline.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 60 seconds'**
+  String get diagnosticsSparkline;
 }
 
 class _AppLocalizationsDelegate

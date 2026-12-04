@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,9 +9,11 @@ import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
+import 'package:sparkdrop/core/widgets/link_badge.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
+import 'package:sparkdrop/core/widgets/sparkline.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
 import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -27,6 +30,33 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
 
   /// Peak throughput observed while this screen stayed mounted, in bytes/s.
   double _peakBps = 0;
+
+  /// Roughly one sample per second for the last minute.
+  final List<double> _samples = <double>[];
+  Timer? _sampler;
+
+  @override
+  void initState() {
+    super.initState();
+    _sampler = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final snapshot = ref.read(nodeProvider).snapshot;
+      final bps = snapshot.transfers
+          .where((item) => item.active && !item.paused)
+          .fold<int>(0, (sum, item) => sum + item.speedBps)
+          .toDouble();
+      setState(() {
+        _samples.add(bps);
+        if (_samples.length > 60) _samples.removeAt(0);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _sampler?.cancel();
+    super.dispose();
+  }
 
   Future<void> _export() async {
     final l10n = AppLocalizations.of(context);
@@ -62,7 +92,13 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     final snapshot = node.snapshot;
     final warnings = snapshot.warnings;
     final interfaces = status?.interfaces ?? const <String>[];
-    final active = snapshot.transfers.where((item) => item.active).toList();
+    final links = mergeLocalLinks(
+      status?.links ?? const [],
+      node.platformLinks,
+    );
+    final active = snapshot.transfers
+        .where((item) => item.active && !item.paused)
+        .toList();
     final totalBps = active.fold<int>(0, (sum, item) => sum + item.speedBps);
     final sentBps = active
         .where((item) => item.direction == 'send')
@@ -70,6 +106,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     final receivedBps = active
         .where((item) => item.direction != 'send')
         .fold<int>(0, (sum, item) => sum + item.speedBps);
+    final sendingActive = active.any((item) => item.direction == 'send');
+    final receivingActive = active.any((item) => item.direction != 'send');
     final onlinePeers = snapshot.peers.where((peer) => peer.online).toList();
     if (totalBps > _peakBps) _peakBps = totalBps.toDouble();
     final totalMbps = totalBps / 1000000;
@@ -196,6 +234,24 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                           color: palette.textTertiary,
                                         ),
                                       ),
+                                      const SizedBox(height: SparkSpacing.md),
+                                      SizedBox(
+                                        height: 44,
+                                        width: double.infinity,
+                                        child: SpeedSparkline(
+                                          samples: _samples.isEmpty
+                                              ? const [0]
+                                              : _samples,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        l10n.diagnosticsSparkline,
+                                        style: SparkType.mono(
+                                          size: 9,
+                                          color: palette.textTertiary,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 );
@@ -205,14 +261,18 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                     _StatRow(
                                       icon: Icons.upload_rounded,
                                       label: l10n.sendingSpeed,
-                                      value: formatSpeed(sentBps),
+                                      value: sendingActive && sentBps <= 0
+                                          ? l10n.transferConnecting
+                                          : formatSpeed(sentBps),
                                       color: palette.success,
                                     ),
                                     const SizedBox(height: SparkSpacing.md),
                                     _StatRow(
                                       icon: Icons.download_rounded,
                                       label: l10n.receivingSpeed,
-                                      value: formatSpeed(receivedBps),
+                                      value: receivingActive && receivedBps <= 0
+                                          ? l10n.transferConnecting
+                                          : formatSpeed(receivedBps),
                                       color: palette.textSecondary,
                                     ),
                                     const SizedBox(height: SparkSpacing.md),
@@ -289,6 +349,40 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                                           if (i != onlinePeers.length - 1)
                                             const Divider(height: 1),
                                         ],
+                                      ],
+                                    ),
+                            ),
+                            const SizedBox(height: SparkSpacing.xxxl),
+                            SectionHeader(
+                              title: l10n.connectionLinks,
+                              subtitle: l10n.linkInfoHint,
+                            ),
+                            const SizedBox(height: SparkSpacing.md),
+                            SparkCard(
+                              padding: const EdgeInsets.all(SparkSpacing.lg),
+                              liftOnHover: false,
+                              child: links.isEmpty
+                                  ? Text(
+                                      l10n.connectionNoLinksBody,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: palette.textTertiary,
+                                          ),
+                                    )
+                                  : Wrap(
+                                      spacing: SparkSpacing.xs,
+                                      runSpacing: SparkSpacing.xs,
+                                      children: [
+                                        for (final link in links)
+                                          LinkChip(
+                                            kind: link.kind,
+                                            detail: link.detail,
+                                            label: link.interface.isEmpty
+                                                ? null
+                                                : '${linkKindLabel(l10n, link.kind)} · ${link.interface}',
+                                          ),
                                       ],
                                     ),
                             ),

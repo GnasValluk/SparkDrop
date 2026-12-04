@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/bridge/models.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/link_badge.dart';
 import '../../../core/widgets/progress_ring.dart';
 import '../../../core/widgets/spark_card.dart';
 import '../../../core/widgets/spark_logo.dart';
@@ -39,6 +40,13 @@ class _TransferCardState extends State<TransferCard> {
 
   bool get _complete => transfer.progress >= 1;
 
+  String _speedText(AppLocalizations l10n) {
+    if (transfer.paused) return l10n.paused;
+    if (transfer.speedBps > 0) return formatSpeed(transfer.speedBps);
+    if (transfer.complete) return l10n.completed;
+    return l10n.transferConnecting;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -49,6 +57,8 @@ class _TransferCardState extends State<TransferCard> {
         : transfer.paused
         ? palette.warning
         : palette.primary;
+    final waiting = transfer.waiting;
+    final slow = transfer.slow;
 
     return SparkCard(
       onTap: widget.onTap,
@@ -123,30 +133,67 @@ class _TransferCardState extends State<TransferCard> {
                         spacing: 10,
                         runSpacing: 3,
                         children: [
-                          Text(
-                            transfer.speedBps > 0
-                                ? formatSpeed(transfer.speedBps)
-                                : '—',
-                            style: text.bodySmall?.copyWith(
-                              color: tone,
-                              fontVariations: const [
-                                FontVariation('wght', 500),
-                              ],
+                          if (waiting)
+                            Tooltip(
+                              message: l10n.transferWaitingHint,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 11,
+                                    height: 11,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 1.6,
+                                      color: palette.textTertiary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    slow
+                                        ? l10n.transferSlow
+                                        : l10n.transferWaiting,
+                                    style: text.bodySmall?.copyWith(
+                                      color: palette.textSecondary,
+                                      fontVariations: const [
+                                        FontVariation('wght', 500),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            Text(
+                              _speedText(l10n),
+                              style: text.bodySmall?.copyWith(
+                                color: tone,
+                                fontVariations: const [
+                                  FontVariation('wght', 500),
+                                ],
+                              ),
                             ),
-                          ),
                           Text(
                             '${transfer.filesDone}/${transfer.filesTotal}',
                             style: text.bodySmall?.copyWith(
                               color: palette.textTertiary,
                             ),
                           ),
-                          Text(
-                            '${widget.etaLabel} '
-                            '${formatEta(transfer.etaSeconds ?? 0)}',
-                            style: text.bodySmall?.copyWith(
-                              color: palette.textTertiary,
+                          if (transfer.etaSeconds != null && !waiting)
+                            Text(
+                              '${widget.etaLabel} '
+                              '${formatEta(transfer.etaSeconds!)}',
+                              style: text.bodySmall?.copyWith(
+                                color: palette.textTertiary,
+                              ),
                             ),
-                          ),
+                          if (transfer.route != null)
+                            LinkChip(
+                              kind: transfer.route!.kind,
+                              mbps: transfer.route!.mbps,
+                              rttMs: transfer.route!.rttMs,
+                              dense: true,
+                              highlighted: true,
+                            ),
                         ],
                       ),
                     ],
@@ -176,11 +223,28 @@ class _TransferCardState extends State<TransferCard> {
             const SizedBox(height: SparkSpacing.md),
             ClipRRect(
               borderRadius: BorderRadius.circular(SparkRadii.pill),
-              child: LinearProgressIndicator(
-                value: transfer.progress.clamp(0, 1),
-                minHeight: 4,
-                color: tone,
-                backgroundColor: palette.border,
+              child: SizedBox(
+                height: 4,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    LinearProgressIndicator(
+                      value: transfer.progress.clamp(0, 1),
+                      minHeight: 4,
+                      color: tone,
+                      backgroundColor: palette.border,
+                    ),
+                    // A subtle moving overlay keeps the bar alive while the
+                    // link is connected but temporarily has no new bytes.
+                    if (waiting)
+                      LinearProgressIndicator(
+                        value: null,
+                        minHeight: 4,
+                        color: tone.withValues(alpha: 0.45),
+                        backgroundColor: Colors.transparent,
+                      ),
+                  ],
+                ),
               ),
             ),
             if (transfer.error != null) ...[

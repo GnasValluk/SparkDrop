@@ -1,17 +1,27 @@
-#include "flutter_window.h"
+#include <winsock2.h>
 
 #include <flutter/standard_method_codec.h>
+#include <iphlpapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <ws2tcpip.h>
+
+#include "flutter_window.h"
 
 #include <algorithm>
+#include <cwctype>
+#include <cstring>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
 #include "utils.h"
+
+#pragma comment(lib, "iphlpapi.lib")
+#pragma comment(lib, "ws2_32.lib")
 
 namespace {
 
@@ -93,6 +103,161 @@ bool CreateDesktopShortcut(const std::wstring& target_path,
   }
   shell_link->Release();
   return saved;
+}
+
+}  // namespace
+
+namespace {
+
+std::wstring AdapterText(const wchar_t* value) {
+  return value == nullptr ? std::wstring() : std::wstring(value);
+}
+
+bool ContainsIgnoreCase(const std::wstring& text, const wchar_t* needle) {
+  std::wstring haystack = text;
+  std::wstring pin = needle;
+  std::transform(haystack.begin(), haystack.end(), haystack.begin(),
+                 ::towlower);
+  std::transform(pin.begin(), pin.end(), pin.begin(), ::towlower);
+  return haystack.find(pin) != std::wstring::npos;
+}
+
+std::string LinkKind(const IP_ADAPTER_ADDRESSES* adapter,
+                     const std::wstring& description) {
+  if (adapter->IfType == IF_TYPE_IEEE80211) {
+    return ContainsIgnoreCase(description, L"direct") ? "wifi_direct" : "wifi";
+  }
+  if (ContainsIgnoreCase(description, L"wi-fi direct") ||
+      ContainsIgnoreCase(description, L"wifi direct")) {
+    return "wifi_direct";
+  }
+  if (ContainsIgnoreCase(description, L"mobile hotspot") ||
+      ContainsIgnoreCase(description, L"hosted network")) {
+    return "hotspot";
+  }
+  if (ContainsIgnoreCase(description, L"rndis") ||
+      ContainsIgnoreCase(description, L"remote ndis") ||
+      ContainsIgnoreCase(description, L"usb ethernet") ||
+      ContainsIgnoreCase(description, L"usb-ncm")) {
+    return "usb";
+  }
+  if (ContainsIgnoreCase(description, L"wireless") ||
+      ContainsIgnoreCase(description, L"wi-fi")) {
+    return "wifi";
+  }
+  return "ethernet";
+}
+
+std::string AddressText(const SOCKET_ADDRESS& address, int* family) {
+  wchar_t text[65] = {};
+  if (address.lpSockaddr == nullptr) {
+    return std::string();
+  }
+  *family = address.lpSockaddr->sa_family;
+  if (*family == AF_INET) {
+    const auto* in = reinterpret_cast<const sockaddr_in*>(address.lpSockaddr);
+    if (::InetNtopW(AF_INET, &in->sin_addr, text, 65) == nullptr) {
+      return std::string();
+    }
+  } else if (*family == AF_INET6) {
+    const auto* in6 =
+        reinterpret_cast<const sockaddr_in6*>(address.lpSockaddr);
+    if (::InetNtopW(AF_INET6, &in6->sin6_addr, text, 65) == nullptr) {
+      return std::string();
+    }
+  } else {
+    return std::string();
+  }
+  return Utf8FromUtf16(text);
+}
+
+flutter::EncodableList NetworkLinks() {
+  flutter::EncodableList links;
+  ULONG size = 15 * 1024;
+  std::vector<unsigned char> buffer(size);
+  auto* adapters =
+      reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+  ULONG status = ::GetAdaptersAddresses(
+      AF_UNSPEC,
+      GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+          GAA_FLAG_SKIP_DNS_SERVER,
+      nullptr, adapters, &size);
+  if (status == ERROR_BUFFER_OVERFLOW) {
+    buffer.resize(size);
+    adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+    status = ::GetAdaptersAddresses(
+        AF_UNSPEC,
+        GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+            GAA_FLAG_SKIP_DNS_SERVER,
+        nullptr, adapters, &size);
+  }
+  if (status != NO_ERROR) {
+    return links;
+  }
+
+  for (auto* adapter = adapters; adapter != nullptr; adapter = adapter->Next) {
+    if (adapter->OperStatus != IfOperStatusUp ||
+        adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) {
+      continue;
+    }
+    std::string ip;
+    int prefix_len = 0;
+    for (auto* unicast = adapter->FirstUnicastAddress; unicast != nullptr;
+         unicast = unicast->Next) {
+      int family = 0;
+      const std::string candidate =
+          AddressText(unicast->Address, &family);
+      if (candidate.empty()) {
+        continue;
+      }
+      // Prefer a routable IPv4 address; fall back to a non-loopback IPv6.
+      if (family == AF_INET) {
+        ip = candidate;
+        prefix_len = static_cast<int>(unicast->OnLinkPrefixLength);
+        break;
+      }
+      if (ip.empty() && family == AF_INET6) {
+        ip = candidate;
+        prefix_len = static_cast<int>(unicast->OnLinkPrefixLength);
+      }
+    }
+    if (ip.empty()) {
+      continue;
+    }
+    const std::wstring description = AdapterText(adapter->Description);
+    const std::wstring friendly = AdapterText(adapter->FriendlyName);
+    flutter::EncodableMap entry;
+    entry[flutter::EncodableValue("kind")] =
+        flutter::EncodableValue(LinkKind(adapter, description));
+    entry[flutter::EncodableValue("interface")] =
+        flutter::EncodableValue(Utf8FromUtf16(friendly.c_str()));
+    entry[flutter::EncodableValue("address")] =
+        flutter::EncodableValue(ip);
+    entry[flutter::EncodableValue("prefix_len")] =
+        flutter::EncodableValue(prefix_len);
+    const auto speed = adapter->TransmitLinkSpeed;
+    if (speed > 0 && speed < 100000000000ULL) {
+      entry[flutter::EncodableValue("link_mbps")] = flutter::EncodableValue(
+          static_cast<int64_t>(speed / 1000000ULL));
+    }
+    links.push_back(flutter::EncodableValue(entry));
+  }
+  return links;
+}
+
+bool OpenNetworkSettings(const std::wstring& target) {
+  std::wstring uri = L"ms-settings:network-status";
+  if (target == L"hotspot") {
+    uri = L"ms-settings:network-mobilehotspot";
+  } else if (target == L"wifi") {
+    uri = L"ms-settings:network-wifi";
+  } else if (target == L"usb") {
+    uri = L"ms-settings:network-status";
+  }
+  const HINSTANCE instance =
+      ::ShellExecuteW(nullptr, L"open", uri.c_str(), nullptr, nullptr,
+                      SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(instance) > 32;
 }
 
 }  // namespace
@@ -195,6 +360,12 @@ void FlutterWindow::RegisterDesktopChannel() {
           const auto description = StringArgument(arguments, "description");
           result->Success(flutter::EncodableValue(CreateDesktopShortcut(
               target, name.empty() ? L"SparkDrop" : name, description)));
+        } else if (method == "networkLinks") {
+          result->Success(flutter::EncodableValue(NetworkLinks()));
+        } else if (method == "openNetworkSettings") {
+          const auto target = StringArgument(arguments, "target");
+          result->Success(
+              flutter::EncodableValue(OpenNetworkSettings(target)));
         } else {
           result->NotImplemented();
         }

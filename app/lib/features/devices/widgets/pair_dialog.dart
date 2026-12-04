@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/widgets/link_badge.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/features/devices/widgets/qr_scanner_page.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -22,15 +23,21 @@ class PairDeviceDialog extends ConsumerStatefulWidget {
     super.key,
     this.initialMode = PairMode.receive,
     this.initialAddress,
+    this.initialKind,
   });
 
   final PairMode initialMode;
   final String? initialAddress;
 
+  /// Link the receiving side should advertise (`wifi`, `usb`, `hotspot`,
+  /// `wifi_direct`). Null lets the node choose its best current interface.
+  final String? initialKind;
+
   static Future<bool> show(
     BuildContext context, {
     PairMode initialMode = PairMode.receive,
     String? initialAddress,
+    String? initialKind,
   }) async {
     final result = await showDialog<bool>(
       context: context,
@@ -38,6 +45,7 @@ class PairDeviceDialog extends ConsumerStatefulWidget {
       builder: (context) => PairDeviceDialog(
         initialMode: initialMode,
         initialAddress: initialAddress,
+        initialKind: initialKind,
       ),
     );
     return result ?? false;
@@ -52,6 +60,7 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   final _pin = TextEditingController();
   final _qr = TextEditingController();
   late PairMode _mode = widget.initialMode;
+  String? _receiveKind;
   bool _started = false;
   bool _busy = false;
   String? _localError;
@@ -59,6 +68,7 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   @override
   void initState() {
     super.initState();
+    _receiveKind = widget.initialKind;
     if (widget.initialAddress != null) {
       _address.text = widget.initialAddress!;
     }
@@ -82,12 +92,23 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
       _started = true;
     });
     try {
-      await ref.read(nodeProvider.notifier).startPairReceive();
+      await ref
+          .read(nodeProvider.notifier)
+          .startPairReceive(kind: _receiveKind);
     } catch (error) {
       if (mounted) setState(() => _localError = error.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Restart the receive ticket so the QR/address uses another interface.
+  Future<void> _pickReceiveKind(String kind) async {
+    final next = kind == 'auto' ? null : kind;
+    if (_receiveKind == next) return;
+    setState(() => _receiveKind = next);
+    await ref.read(nodeProvider.notifier).cancelPairing();
+    await _startReceive();
   }
 
   Future<void> _startSend() async {
@@ -338,7 +359,9 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
           },
           decoration: InputDecoration(
             labelText: l10n.pairAddress,
-            hintText: '192.168.1.24:47200',
+            hintText: '192.168.1.24',
+            helperText: l10n.pairAddressHint,
+            helperMaxLines: 2,
             prefixIcon: const Icon(Icons.lan_outlined, size: 18),
           ),
         ),
@@ -425,6 +448,12 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
     if (pairing.mode == 'receive') {
       return Column(
         children: [
+          _ReceiveLinkChoice(
+            selected: _receiveKind,
+            enabled: !_busy,
+            onSelected: _pickReceiveKind,
+          ),
+          const SizedBox(height: SparkSpacing.md),
           if (pairing.qr != null)
             SparkCard(
               padding: const EdgeInsets.all(SparkSpacing.md),
@@ -476,6 +505,56 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
             style: SparkType.mono(size: 11, color: palette.textTertiary),
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _ReceiveLinkChoice extends StatelessWidget {
+  const _ReceiveLinkChoice({
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final String? selected;
+  final bool enabled;
+  final ValueChanged<String> onSelected;
+
+  static const _kinds = ['wifi', 'usb', 'hotspot', 'wifi_direct'];
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.connectionShareVia,
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: palette.textTertiary),
+        ),
+        const SizedBox(height: SparkSpacing.xs),
+        Wrap(
+          spacing: SparkSpacing.xs,
+          runSpacing: SparkSpacing.xs,
+          children: [
+            ChoiceChip(
+              label: Text(l10n.routeAuto),
+              selected: selected == null,
+              onSelected: enabled ? (_) => onSelected('auto') : null,
+            ),
+            for (final kind in _kinds)
+              ChoiceChip(
+                avatar: Icon(linkKindIcon(kind), size: 15),
+                label: Text(linkKindLabel(l10n, kind)),
+                selected: selected == kind,
+                onSelected: enabled ? (_) => onSelected(kind) : null,
+              ),
+          ],
+        ),
       ],
     );
   }

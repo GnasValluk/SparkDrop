@@ -47,10 +47,21 @@ class HomeScreen extends ConsumerWidget {
         subtitle: l10n.homeSubtitle(
           status == null ? 'SparkDrop' : '${status.name} · :${status.port}',
         ),
-        trailing: OutlinedButton.icon(
-          onPressed: () => _pair(context, PairMode.send),
-          icon: const Icon(Icons.link_rounded, size: 18),
-          label: Text(l10n.manualConnect),
+        trailing: Wrap(
+          spacing: SparkSpacing.sm,
+          runSpacing: SparkSpacing.sm,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => context.push('/connection'),
+              icon: const Icon(Icons.hub_rounded, size: 18),
+              label: Text(l10n.connectionCenter),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _pair(context, PairMode.send),
+              icon: const Icon(Icons.link_rounded, size: 18),
+              label: Text(l10n.manualConnect),
+            ),
+          ],
         ),
       ),
       child: Column(

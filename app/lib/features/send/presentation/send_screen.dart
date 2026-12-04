@@ -10,10 +10,12 @@ import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/path_input.dart';
+import 'package:sparkdrop/core/widgets/link_badge.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
+import 'package:sparkdrop/features/connection/widgets/route_picker_sheet.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class SendScreen extends ConsumerStatefulWidget {
@@ -677,6 +679,13 @@ class _ItemRowState extends State<_ItemRow> {
   }
 }
 
+PeerAddress? _recommended(PeerDevice peer) {
+  for (final address in peer.addresses) {
+    if (address.recommended) return address;
+  }
+  return peer.addresses.isEmpty ? null : peer.addresses.first;
+}
+
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.l10n,
@@ -797,6 +806,33 @@ class _SummaryCard extends StatelessWidget {
                       color: palette.textTertiary,
                     ),
                   ),
+                ),
+              ],
+            ),
+          ],
+          if (devices.length == 1 && devices.first.addresses.isNotEmpty) ...[
+            const SizedBox(height: SparkSpacing.md),
+            Row(
+              children: [
+                Text(
+                  l10n.routeAuto,
+                  style: text.labelSmall?.copyWith(color: palette.textTertiary),
+                ),
+                const SizedBox(width: SparkSpacing.sm),
+                if (_recommended(devices.first) case final recommended?)
+                  LinkChip(
+                    kind: recommended.kind,
+                    mbps: recommended.mbps,
+                    rttMs: recommended.rttMs,
+                    dense: true,
+                    highlighted: true,
+                  ),
+                const Spacer(),
+                TextButton(
+                  onPressed: devices.first.hasRoutes
+                      ? () => RoutePickerSheet.show(context, devices.first)
+                      : null,
+                  child: Text(l10n.routeChange),
                 ),
               ],
             ),

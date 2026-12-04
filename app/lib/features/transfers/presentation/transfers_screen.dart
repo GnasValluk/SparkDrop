@@ -49,7 +49,9 @@ class TransfersScreen extends ConsumerWidget {
                   stats: [
                     _StatData(
                       icon: Icons.speed_rounded,
-                      value: throughput > 0 ? formatSpeed(throughput) : '—',
+                      value: throughput > 0
+                          ? formatSpeed(throughput)
+                          : l10n.transferConnecting,
                       label: 'Throughput',
                       color: palette.textPrimary,
                     ),

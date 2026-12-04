@@ -66,8 +66,8 @@ class NodeService {
     await call('stop');
   }
 
-  Future<PairingState?> pairStartReceive() async {
-    final data = await call('pair_start', {'mode': 'receive'});
+  Future<PairingState?> pairStartReceive({String? kind}) async {
+    final data = await call('pair_start', {'mode': 'receive', 'kind': ?kind});
     return PairingState.fromJson(_asMap(data));
   }
 
@@ -152,6 +152,23 @@ class NodeService {
 
   Future<NodeSettingsInfo> updateSettings(Map<String, dynamic> values) async {
     final data = await call('settings_set', values);
+    return NodeSettingsInfo.fromJson(_asMap(data));
+  }
+
+  /// Change the global auto-route switch or pin one peer to a route key.
+  ///
+  /// `pin` is a route key from the snapshot (`kind|host|port`); pass `auto`
+  /// (or null) to clear the override.
+  Future<NodeSettingsInfo> routeSet({
+    bool? autoSelect,
+    String? peer,
+    String? pin,
+  }) async {
+    final data = await call('route_set', {
+      'auto_select': ?autoSelect,
+      'peer': ?peer,
+      'pin': ?pin,
+    });
     return NodeSettingsInfo.fromJson(_asMap(data));
   }
 

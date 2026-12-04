@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
 
 /// Paths the Android shell provides to the Rust node.
 class PlatformPaths {
@@ -42,8 +43,137 @@ class PlatformIntegration {
   PlatformIntegration._();
 
   static const _channel = MethodChannel('sparkdrop/platform');
+  static const _desktopChannel = MethodChannel('sparkdrop/desktop');
 
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
+
+  /// Whether this platform can report SSID/band/link rate metadata.
+  static bool get supportsNetworkLinks =>
+      isAndroid || (!kIsWeb && Platform.isWindows);
+
+  /// Interfaces with the extra metadata Rust cannot read (`if_addrs` has no
+  /// SSID or link rate). Returns an empty list when the shell is unavailable.
+  static Future<List<LocalLinkInfo>> networkLinks() async {
+    if (!supportsNetworkLinks) return const [];
+    try {
+      final result = isAndroid
+          ? await _channel.invokeMethod<List<dynamic>>('networkLinks')
+          : await _desktopChannel.invokeMethod<List<dynamic>>('networkLinks');
+      return [
+        for (final item in result ?? const [])
+          if (item is Map)
+            LocalLinkInfo.fromJson(Map<String, dynamic>.from(item)),
+      ];
+    } catch (error) {
+      debugPrint('sparkdrop: network links unavailable: $error');
+      return const [];
+    }
+  }
+
+  /// Opens the system network panel. `target` is `internet`, `wifi`,
+  /// `hotspot` or `usb`.
+  static Future<bool> openNetworkSettings({String target = 'internet'}) async {
+    if (kIsWeb) return false;
+    try {
+      final result = isAndroid
+          ? await _channel.invokeMethod<bool>('openNetworkSettings', {
+              'target': target,
+            })
+          : Platform.isWindows
+          ? await _desktopChannel.invokeMethod<bool>('openNetworkSettings', {
+              'target': target,
+            })
+          : false;
+      return result ?? false;
+    } catch (error) {
+      debugPrint('sparkdrop: network settings failed: $error');
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Android Wi-Fi Direct (peer-to-peer groups). These calls are no-ops on
+  // other platforms; the UI hides the controls there.
+  // ---------------------------------------------------------------------
+
+  static bool get wifiDirectSupported => isAndroid;
+
+  static Future<bool> requestWifiDirectPermissions() async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'requestWifiDirectPermissions',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Map<String, dynamic>> wifiDirectStatus() async {
+    if (!isAndroid) return const {'supported': false};
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'wifiDirectStatus',
+      );
+      return result == null ? const {} : Map<String, dynamic>.from(result);
+    } catch (error) {
+      return {'error': error.toString()};
+    }
+  }
+
+  static Future<Map<String, dynamic>> wifiDirectCreate() async {
+    if (!isAndroid) return const {'ok': false, 'error': 'unsupported'};
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'wifiDirectCreate',
+      );
+      return result == null ? const {} : Map<String, dynamic>.from(result);
+    } catch (error) {
+      return {'ok': false, 'error': error.toString()};
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> wifiDirectDiscover({
+    int timeoutMs = 8000,
+  }) async {
+    if (!isAndroid) return const [];
+    try {
+      final result = await _channel.invokeMethod<List<dynamic>>(
+        'wifiDirectDiscover',
+        {'timeoutMs': timeoutMs},
+      );
+      return [
+        for (final item in result ?? const [])
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    } catch (error) {
+      debugPrint('sparkdrop: wifi direct discovery failed: $error');
+      return const [];
+    }
+  }
+
+  static Future<Map<String, dynamic>> wifiDirectConnect(
+    String deviceAddress,
+  ) async {
+    if (!isAndroid) return const {'ok': false, 'error': 'unsupported'};
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'wifiDirectConnect',
+        {'address': deviceAddress},
+      );
+      return result == null ? const {} : Map<String, dynamic>.from(result);
+    } catch (error) {
+      return {'ok': false, 'error': error.toString()};
+    }
+  }
+
+  static Future<void> wifiDirectRemove() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('wifiDirectRemove');
+    } catch (_) {}
+  }
 
   static Future<PlatformPaths?> paths() async {
     if (!isAndroid) return null;

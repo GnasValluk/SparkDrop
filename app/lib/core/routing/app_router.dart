@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/theme/motion_scope.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/features/connection/presentation/connection_center_screen.dart';
 import 'package:sparkdrop/features/devices/presentation/devices_screen.dart';
 import 'package:sparkdrop/features/diagnostics/presentation/diagnostics_screen.dart';
 import 'package:sparkdrop/features/history/presentation/history_screen.dart';
@@ -96,6 +97,12 @@ final appRouter = GoRouter(
           initialPaths: _paths(state.uri.queryParameters['paths']),
         ),
       ),
+    ),
+    GoRoute(
+      path: '/connection',
+      name: 'connection',
+      pageBuilder: (context, state) =>
+          _fadePage(state: state, child: const ConnectionCenterScreen()),
     ),
     GoRoute(
       path: '/diagnostics',

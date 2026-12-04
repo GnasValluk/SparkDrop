@@ -161,6 +161,18 @@ class AppLocalizationsVi extends AppLocalizations {
   String get eta => 'Còn lại';
 
   @override
+  String get transferConnecting => 'Đang kết nối';
+
+  @override
+  String get transferWaiting => 'Đang chờ dữ liệu';
+
+  @override
+  String get transferWaitingHint => 'Vẫn đang kết nối, chưa có dữ liệu mới.';
+
+  @override
+  String get transferSlow => 'Kết nối có vẻ chậm';
+
+  @override
   String sendTitle(String device) {
     return 'Gửi tới $device';
   }
@@ -556,6 +568,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get pairAddress => 'Địa chỉ';
 
   @override
+  String get pairAddressHint =>
+      'IPv4, IPv6 hoặc host:port · mặc định cổng 47200';
+
+  @override
   String get pairReject => 'Từ chối';
 
   @override
@@ -883,4 +899,253 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get shortcutFailed => 'Không tạo được lối tắt Desktop.';
+
+  @override
+  String get connectionCenter => 'Trung tâm kết nối';
+
+  @override
+  String get connectionCenterSubtitle =>
+      'Đường mạng đang có và lộ trình tới từng thiết bị';
+
+  @override
+  String get connectionLinks => 'Đường đang có';
+
+  @override
+  String get connectionLinksHint =>
+      'Chia sẻ qua Wi-Fi, Ethernet, USB, hotspot hoặc Wi-Fi Direct';
+
+  @override
+  String get connectionPeers => 'Đường tới thiết bị';
+
+  @override
+  String get connectionPeersHint =>
+      'Đề xuất dựa trên tốc độ, độ ổn định và độ trễ đo được';
+
+  @override
+  String get connectionNoLinks => 'Chưa có đường nào';
+
+  @override
+  String get connectionNoLinksBody =>
+      'Bật Wi-Fi, cắm cáp Ethernet hoặc bật hotspot rồi làm mới.';
+
+  @override
+  String get connectionNoPeers => 'Chưa có thiết bị';
+
+  @override
+  String get connectionNoPeersBody =>
+      'Ghép đôi hoặc nhập IP thủ công để thấy đường tới thiết bị.';
+
+  @override
+  String get connectionActions => 'Hành động';
+
+  @override
+  String get connectionShareVia => 'Chia sẻ qua đường này';
+
+  @override
+  String get connectionOpenSettings => 'Mở cài đặt mạng';
+
+  @override
+  String get connectionRefreshLinks => 'Làm mới đường';
+
+  @override
+  String get connectionManualIp => 'Nhập IP / Quét QR';
+
+  @override
+  String get connectionLinkEmpty => 'Chưa có đường';
+
+  @override
+  String get openHotspotSettings => 'Bật hotspot';
+
+  @override
+  String get openWifiSettings => 'Mở Wi-Fi';
+
+  @override
+  String get usbHint => 'Bật USB tethering trên điện thoại rồi cắm cáp.';
+
+  @override
+  String get hotspotHint =>
+      'App không tự bật hotspot; mở cài đặt hệ thống để bật.';
+
+  @override
+  String get wifiDirectTitle => 'Wi-Fi Direct';
+
+  @override
+  String get wifiDirectCreate => 'Tạo nhóm';
+
+  @override
+  String get wifiDirectJoin => 'Tìm & tham gia';
+
+  @override
+  String get wifiDirectLeave => 'Rời nhóm';
+
+  @override
+  String get wifiDirectScanning => 'Đang tìm nhóm Wi-Fi Direct…';
+
+  @override
+  String get wifiDirectNoPeers => 'Không thấy thiết bị Wi-Fi Direct nào';
+
+  @override
+  String get wifiDirectOwner => 'Máy phát nhóm';
+
+  @override
+  String get wifiDirectClient => 'Máy tham gia';
+
+  @override
+  String wifiDirectGroupReady(String address) {
+    return 'Nhóm đã sẵn sàng tại $address';
+  }
+
+  @override
+  String get wifiDirectUnsupported => 'Wi-Fi Direct chỉ hỗ trợ trên Android';
+
+  @override
+  String get wifiDirectPermission =>
+      'Hãy cấp quyền thiết bị lân cận rồi thử lại.';
+
+  @override
+  String wifiDirectError(String error) {
+    return 'Wi-Fi Direct gặp lỗi: $error';
+  }
+
+  @override
+  String get routeAuto => 'Tự động';
+
+  @override
+  String get routeChange => 'Đổi đường';
+
+  @override
+  String get routePin => 'Ghim đường này';
+
+  @override
+  String get routePinned => 'Đã ghim';
+
+  @override
+  String get routeUnpin => 'Bỏ ghim';
+
+  @override
+  String get routeUseAnyway => 'Vẫn dùng';
+
+  @override
+  String get routeProbeAgain => 'Đo lại đường';
+
+  @override
+  String get routeAutoHint => 'SparkDrop tự chọn đường nhanh và ổn định nhất';
+
+  @override
+  String get routePinHint =>
+      'Ghim một đường cho thiết bị này; bỏ ghim để quay lại tự động.';
+
+  @override
+  String routePickerTitle(String name) {
+    return 'Chọn đường tới $name';
+  }
+
+  @override
+  String get recommendBest => 'Nhanh nhất và ổn định nhất';
+
+  @override
+  String recommendFastest(int count, String speed) {
+    return 'Nhanh nhất trong $count đường · $speed';
+  }
+
+  @override
+  String recommendStable(int ok, int total, int rtt) {
+    return '$ok/$total lần ổn định · RTT $rtt ms';
+  }
+
+  @override
+  String get recommendOverall => 'Cân bằng tốc độ và độ ổn định';
+
+  @override
+  String get recommendColdStart => 'Tạm tính theo loại kết nối, chưa đủ số đo';
+
+  @override
+  String recommendSlower(String factor) {
+    return 'Chậm hơn đề xuất khoảng $factor×';
+  }
+
+  @override
+  String get recommendUnreachable => 'Không kết nối được ở lần thử gần nhất';
+
+  @override
+  String get recommendPinned => 'Bạn đã chọn đường này';
+
+  @override
+  String get labelFastest => 'Nhanh nhất';
+
+  @override
+  String get labelStable => 'Ổn định nhất';
+
+  @override
+  String failoverSwitched(String link) {
+    return 'Đã chuyển sang $link';
+  }
+
+  @override
+  String get failoverNoRoute => 'Không còn đường nào để chuyển';
+
+  @override
+  String get linkWifi => 'Wi-Fi';
+
+  @override
+  String get linkEthernet => 'Ethernet';
+
+  @override
+  String get linkUsb => 'USB';
+
+  @override
+  String get linkHotspot => 'Hotspot';
+
+  @override
+  String get linkWifiDirect => 'Wi-Fi Direct';
+
+  @override
+  String get linkManual => 'Thủ công';
+
+  @override
+  String get linkUnknown => 'Không rõ';
+
+  @override
+  String get linkNoMeasurement => 'Chưa đo';
+
+  @override
+  String linkMeasured(String mbps, int rtt) {
+    return '$mbps MB/s · RTT $rtt ms';
+  }
+
+  @override
+  String get linkSpeed => 'Tốc độ liên kết';
+
+  @override
+  String get linkInfoHint =>
+      'SSID, băng tần, kênh và tốc độ liên kết do hệ điều hành báo';
+
+  @override
+  String get transferProfile => 'Hồ sơ truyền';
+
+  @override
+  String get profileAuto => 'Tự động';
+
+  @override
+  String get profileWeakWifi => 'Wi-Fi yếu';
+
+  @override
+  String get profileFastLan => 'LAN nhanh';
+
+  @override
+  String get profileCustom => 'Tùy chỉnh';
+
+  @override
+  String get profileHint =>
+      'Tự động thích nghi; Wi-Fi yếu dùng ít luồng; LAN nhanh dùng 8 luồng.';
+
+  @override
+  String get autoSelectRoutes => 'Tự chọn đường';
+
+  @override
+  String get autoSelectRoutesHint =>
+      'Chọn đường nhanh và ổn định nhất; có thể ghi đè theo từng thiết bị';
+
+  @override
+  String get diagnosticsSparkline => '60 giây gần nhất';
 }

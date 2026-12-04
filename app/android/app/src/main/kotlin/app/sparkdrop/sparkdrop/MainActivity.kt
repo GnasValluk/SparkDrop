@@ -40,6 +40,8 @@ class MainActivity : FlutterActivity() {
     private var pendingPick: MethodChannel.Result? = null
     private var pendingFolders = false
     private var pendingRoute: String? = null
+    private val wifiDirect by lazy { WifiDirectBridge(this) }
+    private val wifiDirectPermissionRequest = 4102
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,6 +132,32 @@ class MainActivity : FlutterActivity() {
                         requestNotificationPermission()
                         result.success(true)
                     }
+                    "networkLinks" -> result.success(NetworkBridge.links(this))
+                    "openNetworkSettings" -> result.success(
+                        NetworkBridge.openSettings(
+                            this,
+                            call.argument<String>("target") ?: "internet",
+                        ),
+                    )
+                    "requestWifiDirectPermissions" ->
+                        result.success(requestWifiDirectPermissions())
+                    "wifiDirectStatus" -> result.success(wifiDirect.status())
+                    "wifiDirectCreate" -> wifiDirect.create(result)
+                    "wifiDirectDiscover" -> wifiDirect.discover(
+                        call.argument<Int>("timeoutMs") ?: 8000,
+                        result,
+                    )
+                    "wifiDirectConnect" -> {
+                        val address = call.argument<String>("address")
+                        if (address.isNullOrEmpty()) {
+                            result.success(
+                                mapOf("ok" to false, "error" to "missing address"),
+                            )
+                        } else {
+                            wifiDirect.connect(address, result)
+                        }
+                    }
+                    "wifiDirectRemove" -> wifiDirect.remove(result)
                     "onboardingState" -> result.success(onboardingState())
                     "setOnboardingState" -> {
                         setOnboardingState(call.argument<Int>("state") ?: 1)
@@ -158,6 +186,24 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        wifiDirect.stop()
+        super.onDestroy()
+    }
+
+    private fun requestWifiDirectPermissions(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.NEARBY_WIFI_DEVICES
+        } else {
+            Manifest.permission.ACCESS_FINE_LOCATION
+        }
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            return true
+        }
+        requestPermissions(arrayOf(permission), wifiDirectPermissionRequest)
+        return false
     }
 
     private fun paths(): Map<String, String> {

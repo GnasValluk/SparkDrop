@@ -62,7 +62,7 @@ class _FakeNode extends NodeController {
   Future<List<HistoryEntry>> history() async => historyEntries;
 
   @override
-  Future<void> startPairReceive() async => _showPairing();
+  Future<void> startPairReceive({String? kind}) async => _showPairing();
 
   @override
   Future<void> startPairSend({

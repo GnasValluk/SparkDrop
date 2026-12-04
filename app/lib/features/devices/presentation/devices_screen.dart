@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/device_status.dart';
 import 'package:sparkdrop/core/widgets/empty_state.dart';
+import 'package:sparkdrop/core/widgets/link_badge.dart';
 import 'package:sparkdrop/core/widgets/motion_enter.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/features/connection/widgets/route_picker_sheet.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
 import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -31,10 +34,21 @@ class DevicesScreen extends ConsumerWidget {
       header: PageHeader(
         title: l10n.devicesTitle,
         subtitle: l10n.devicesSubtitle,
-        trailing: FilledButton.icon(
-          onPressed: () => PairDeviceDialog.show(context),
-          icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-          label: Text(l10n.pairDevice),
+        trailing: Wrap(
+          spacing: SparkSpacing.sm,
+          runSpacing: SparkSpacing.sm,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => context.push('/connection'),
+              icon: const Icon(Icons.hub_rounded, size: 18),
+              label: Text(l10n.connectionCenter),
+            ),
+            FilledButton.icon(
+              onPressed: () => PairDeviceDialog.show(context),
+              icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+              label: Text(l10n.pairDevice),
+            ),
+          ],
         ),
       ),
       child: empty
@@ -185,6 +199,29 @@ class _DeviceRow extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ],
+            if (device.addresses.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Wrap(
+                spacing: SparkSpacing.xs,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final address in device.addresses)
+                    LinkChip(
+                      kind: address.kind,
+                      mbps: address.mbps,
+                      rttMs: address.rttMs,
+                      highlighted: address.recommended || address.pinned,
+                      dense: true,
+                    ),
+                  if (device.recommendation != null)
+                    RecommendationBadge(
+                      recommendation: device.recommendation!,
+                      showReason: device.hasRoutes,
+                    ),
+                ],
+              ),
+            ],
           ],
         );
 
@@ -242,6 +279,14 @@ class _DeviceRow extends ConsumerWidget {
                 Text(
                   device.source,
                   style: SparkType.mono(size: 10, color: palette.textTertiary),
+                ),
+              ],
+              if (device.hasRoutes) ...[
+                const SizedBox(width: SparkSpacing.xs),
+                IconButton(
+                  tooltip: l10n.routeChange,
+                  onPressed: () => RoutePickerSheet.show(context, device),
+                  icon: const Icon(Icons.alt_route_rounded, size: 18),
                 ),
               ],
               if (device.online) ...[

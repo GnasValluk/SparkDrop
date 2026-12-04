@@ -15,6 +15,7 @@ class NodeState {
     this.error,
     this.bridgeVersion,
     this.protocolVersion,
+    this.platformLinks = const [],
   });
 
   const NodeState.loading()
@@ -22,7 +23,8 @@ class NodeState {
       loading = true,
       error = null,
       bridgeVersion = null,
-      protocolVersion = null;
+      protocolVersion = null,
+      platformLinks = const [];
 
   final NodeSnapshot snapshot;
   final bool loading;
@@ -30,12 +32,17 @@ class NodeState {
   final String? bridgeVersion;
   final int? protocolVersion;
 
+  /// SSID/band/link-rate details reported by the Android or Windows shell.
+  /// Rust remains the source of truth for which interfaces exist.
+  final List<LocalLinkInfo> platformLinks;
+
   NodeState copyWith({
     NodeSnapshot? snapshot,
     bool? loading,
     String? error,
     String? bridgeVersion,
     int? protocolVersion,
+    List<LocalLinkInfo>? platformLinks,
     bool clearError = false,
   }) {
     return NodeState(
@@ -44,6 +51,7 @@ class NodeState {
       error: clearError ? null : error ?? this.error,
       bridgeVersion: bridgeVersion ?? this.bridgeVersion,
       protocolVersion: protocolVersion ?? this.protocolVersion,
+      platformLinks: platformLinks ?? this.platformLinks,
     );
   }
 }
@@ -53,21 +61,31 @@ final nodeProvider = NotifierProvider<NodeController, NodeState>(
 );
 
 class NodeController extends Notifier<NodeState> {
-  static const _pollInterval = Duration(milliseconds: 600);
+  static const _pollInterval = Duration(milliseconds: 500);
 
   Timer? _timer;
   bool _polling = false;
   bool _bootstrapped = false;
+  int _pollTick = 0;
+  bool _disposed = false;
   final Map<String, String> _transferStates = <String, String>{};
+  final Map<String, String> _transferRouteKinds = <String, String>{};
+  final StreamController<String> _routeSwitches =
+      StreamController<String>.broadcast();
   bool _pairingWasSuccessful = false;
   DateTime? _lastForegroundAt;
   String? _lastForegroundText;
 
+  /// Link kinds that a live transfer switched to after a failover.
+  Stream<String> get routeSwitches => _routeSwitches.stream;
+
   @override
   NodeState build() {
     ref.onDispose(() {
+      _disposed = true;
       _timer?.cancel();
       _timer = null;
+      _routeSwitches.close();
     });
     try {
       NotificationService.instance.attach();
@@ -115,6 +133,7 @@ class NodeController extends Notifier<NodeState> {
       }
       _timer?.cancel();
       _timer = Timer.periodic(_pollInterval, (_) => _poll());
+      unawaited(_refreshPlatformLinks());
     } catch (error) {
       _bootstrapped = false;
       state = state.copyWith(loading: false, error: error.toString());
@@ -133,10 +152,26 @@ class NodeController extends Notifier<NodeState> {
         clearError: true,
       );
       if (PlatformIntegration.isAndroid) _updateForeground(snapshot);
+      _pollTick += 1;
+      if (_pollTick % 4 == 0) unawaited(_refreshPlatformLinks());
     } catch (error) {
       state = state.copyWith(error: error.toString());
     } finally {
       _polling = false;
+    }
+  }
+
+  /// Platform link metadata is display-only and best effort: a failure keeps
+  /// the previous values instead of showing an error banner.
+  Future<void> _refreshPlatformLinks() async {
+    if (!PlatformIntegration.supportsNetworkLinks) return;
+    try {
+      final links = await PlatformIntegration.networkLinks();
+      if (!_disposed && links.isNotEmpty) {
+        state = state.copyWith(platformLinks: links);
+      }
+    } catch (_) {
+      // Keep the last known values.
     }
   }
 
@@ -182,10 +217,20 @@ class NodeController extends Notifier<NodeState> {
       NotificationService.instance.markSeen('offer:${offer.sessionId}');
     }
     _pairingWasSuccessful = snapshot.pairing?.succeeded ?? false;
+    _transferRouteKinds
+      ..clear()
+      ..addEntries(
+        snapshot.transfers
+            .where((transfer) => transfer.route?.kind != null)
+            .map(
+              (transfer) => MapEntry(transfer.sessionId, transfer.route!.kind),
+            ),
+      );
     _track(snapshot);
   }
 
   void _track(NodeSnapshot snapshot) {
+    final previous = Map<String, String>.of(_transferRouteKinds);
     _transferStates
       ..clear()
       ..addEntries(
@@ -193,6 +238,16 @@ class NodeController extends Notifier<NodeState> {
           (transfer) => MapEntry(transfer.sessionId, transfer.state),
         ),
       );
+    _transferRouteKinds.clear();
+    for (final transfer in snapshot.transfers) {
+      final kind = transfer.route?.kind;
+      if (kind == null || kind.isEmpty) continue;
+      _transferRouteKinds[transfer.sessionId] = kind;
+      final before = previous[transfer.sessionId];
+      if (before != null && before != kind && !_routeSwitches.isClosed) {
+        _routeSwitches.add(kind);
+      }
+    }
   }
 
   void _maybeNotify(NodeSnapshot snapshot) {
@@ -321,8 +376,8 @@ class NodeController extends Notifier<NodeState> {
     await _poll();
   }
 
-  Future<void> startPairReceive() async {
-    await NodeService.instance.pairStartReceive();
+  Future<void> startPairReceive({String? kind}) async {
+    await NodeService.instance.pairStartReceive(kind: kind);
     await _poll();
   }
 
@@ -377,6 +432,22 @@ class NodeController extends Notifier<NodeState> {
 
   Future<void> setMaxThreads(int value) async {
     await NodeService.instance.updateSettings({'max_threads': value});
+    await _poll();
+  }
+
+  Future<void> setTransferProfile(String value) async {
+    await NodeService.instance.updateSettings({'transfer_profile': value});
+    await _poll();
+  }
+
+  Future<void> setAutoSelectRoutes(bool value) async {
+    await NodeService.instance.routeSet(autoSelect: value);
+    await _poll();
+  }
+
+  /// Pin a peer to one route key, or clear the override with `null`/`auto`.
+  Future<void> setRoutePin(String peer, String? route) async {
+    await NodeService.instance.routeSet(peer: peer, pin: route ?? 'auto');
     await _poll();
   }
 

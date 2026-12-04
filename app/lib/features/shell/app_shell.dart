@@ -1,21 +1,60 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/core/widgets/link_badge.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
 import 'package:sparkdrop/core/widgets/user_avatar.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  StreamSubscription<String>? _routeSwitches;
+
+  @override
+  void initState() {
+    super.initState();
+    _routeSwitches = ref
+        .read(nodeProvider.notifier)
+        .routeSwitches
+        .listen(_announceSwitch);
+  }
+
+  @override
+  void dispose() {
+    _routeSwitches?.cancel();
+    super.dispose();
+  }
+
+  void _announceSwitch(String kind) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(l10n.failoverSwitched(linkKindLabel(l10n, kind))),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final navigationShell = widget.navigationShell;
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final width = MediaQuery.sizeOf(context).width;
@@ -97,9 +136,9 @@ class AppShell extends ConsumerWidget {
   }
 
   void _go(int index) {
-    navigationShell.goBranch(
+    widget.navigationShell.goBranch(
       index,
-      initialLocation: index == navigationShell.currentIndex,
+      initialLocation: index == widget.navigationShell.currentIndex,
     );
   }
 }

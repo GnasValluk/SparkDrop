@@ -162,6 +162,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eta => 'ETA';
 
   @override
+  String get transferConnecting => 'Connecting';
+
+  @override
+  String get transferWaiting => 'Waiting for data';
+
+  @override
+  String get transferWaitingHint => 'Still connected, waiting for new data.';
+
+  @override
+  String get transferSlow => 'Connection looks slow';
+
+  @override
   String sendTitle(String device) {
     return 'Send to $device';
   }
@@ -560,6 +572,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairAddress => 'Address';
 
   @override
+  String get pairAddressHint =>
+      'IPv4, IPv6 or host:port · port defaults to 47200';
+
+  @override
   String get pairReject => 'Reject';
 
   @override
@@ -890,4 +906,255 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutFailed => 'Could not create the Desktop shortcut.';
+
+  @override
+  String get connectionCenter => 'Connection centre';
+
+  @override
+  String get connectionCenterSubtitle =>
+      'Available links and the route to each device';
+
+  @override
+  String get connectionLinks => 'Available links';
+
+  @override
+  String get connectionLinksHint =>
+      'Share over Wi-Fi, Ethernet, USB, hotspot or Wi-Fi Direct';
+
+  @override
+  String get connectionPeers => 'Routes to devices';
+
+  @override
+  String get connectionPeersHint =>
+      'Recommendations use measured speed, stability and latency';
+
+  @override
+  String get connectionNoLinks => 'No links yet';
+
+  @override
+  String get connectionNoLinksBody =>
+      'Turn on Wi-Fi, plug in Ethernet or start a hotspot, then refresh.';
+
+  @override
+  String get connectionNoPeers => 'No devices yet';
+
+  @override
+  String get connectionNoPeersBody =>
+      'Pair a device or enter an IP manually to see its routes.';
+
+  @override
+  String get connectionActions => 'Actions';
+
+  @override
+  String get connectionShareVia => 'Share over this link';
+
+  @override
+  String get connectionOpenSettings => 'Open network settings';
+
+  @override
+  String get connectionRefreshLinks => 'Refresh links';
+
+  @override
+  String get connectionManualIp => 'Enter IP / Scan QR';
+
+  @override
+  String get connectionLinkEmpty => 'No route';
+
+  @override
+  String get openHotspotSettings => 'Turn on hotspot';
+
+  @override
+  String get openWifiSettings => 'Open Wi-Fi';
+
+  @override
+  String get usbHint =>
+      'Turn on USB tethering on the phone, then plug in the cable.';
+
+  @override
+  String get hotspotHint =>
+      'SparkDrop never toggles the hotspot itself; open system settings.';
+
+  @override
+  String get wifiDirectTitle => 'Wi-Fi Direct';
+
+  @override
+  String get wifiDirectCreate => 'Create group';
+
+  @override
+  String get wifiDirectJoin => 'Find & join';
+
+  @override
+  String get wifiDirectLeave => 'Leave group';
+
+  @override
+  String get wifiDirectScanning => 'Looking for Wi-Fi Direct groups…';
+
+  @override
+  String get wifiDirectNoPeers => 'No Wi-Fi Direct device found';
+
+  @override
+  String get wifiDirectOwner => 'Group owner';
+
+  @override
+  String get wifiDirectClient => 'Group client';
+
+  @override
+  String wifiDirectGroupReady(String address) {
+    return 'Group ready at $address';
+  }
+
+  @override
+  String get wifiDirectUnsupported => 'Wi-Fi Direct is Android only';
+
+  @override
+  String get wifiDirectPermission =>
+      'Allow the nearby devices permission, then try again.';
+
+  @override
+  String wifiDirectError(String error) {
+    return 'Wi-Fi Direct error: $error';
+  }
+
+  @override
+  String get routeAuto => 'Automatic';
+
+  @override
+  String get routeChange => 'Change route';
+
+  @override
+  String get routePin => 'Pin this route';
+
+  @override
+  String get routePinned => 'Pinned';
+
+  @override
+  String get routeUnpin => 'Unpin';
+
+  @override
+  String get routeUseAnyway => 'Use anyway';
+
+  @override
+  String get routeProbeAgain => 'Measure again';
+
+  @override
+  String get routeAutoHint => 'SparkDrop picks the fastest, most stable route';
+
+  @override
+  String get routePinHint =>
+      'Pin one route for this device; unpin to return to automatic.';
+
+  @override
+  String routePickerTitle(String name) {
+    return 'Choose a route to $name';
+  }
+
+  @override
+  String get recommendBest => 'Fastest and most stable';
+
+  @override
+  String recommendFastest(int count, String speed) {
+    return 'Fastest of $count routes · $speed';
+  }
+
+  @override
+  String recommendStable(int ok, int total, int rtt) {
+    return '$ok/$total successful · RTT $rtt ms';
+  }
+
+  @override
+  String get recommendOverall => 'Balanced speed and stability';
+
+  @override
+  String get recommendColdStart =>
+      'Estimated from the link type; not measured yet';
+
+  @override
+  String recommendSlower(String factor) {
+    return 'About $factor× slower than the recommendation';
+  }
+
+  @override
+  String get recommendUnreachable => 'Could not connect on the last attempt';
+
+  @override
+  String get recommendPinned => 'You chose this route';
+
+  @override
+  String get labelFastest => 'Fastest';
+
+  @override
+  String get labelStable => 'Most stable';
+
+  @override
+  String failoverSwitched(String link) {
+    return 'Switched to $link';
+  }
+
+  @override
+  String get failoverNoRoute => 'No other route to switch to';
+
+  @override
+  String get linkWifi => 'Wi-Fi';
+
+  @override
+  String get linkEthernet => 'Ethernet';
+
+  @override
+  String get linkUsb => 'USB';
+
+  @override
+  String get linkHotspot => 'Hotspot';
+
+  @override
+  String get linkWifiDirect => 'Wi-Fi Direct';
+
+  @override
+  String get linkManual => 'Manual';
+
+  @override
+  String get linkUnknown => 'Unknown';
+
+  @override
+  String get linkNoMeasurement => 'Not measured';
+
+  @override
+  String linkMeasured(String mbps, int rtt) {
+    return '$mbps MB/s · RTT $rtt ms';
+  }
+
+  @override
+  String get linkSpeed => 'Link speed';
+
+  @override
+  String get linkInfoHint =>
+      'SSID, band, channel and link rate reported by the OS';
+
+  @override
+  String get transferProfile => 'Transfer profile';
+
+  @override
+  String get profileAuto => 'Automatic';
+
+  @override
+  String get profileWeakWifi => 'Weak Wi-Fi';
+
+  @override
+  String get profileFastLan => 'Fast LAN';
+
+  @override
+  String get profileCustom => 'Custom';
+
+  @override
+  String get profileHint =>
+      'Auto adapts; weak Wi-Fi uses fewer streams; fast LAN uses eight.';
+
+  @override
+  String get autoSelectRoutes => 'Choose routes automatically';
+
+  @override
+  String get autoSelectRoutesHint =>
+      'Pick the fastest, most stable route; override per device';
+
+  @override
+  String get diagnosticsSparkline => 'Last 60 seconds';
 }
