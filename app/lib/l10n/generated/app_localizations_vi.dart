@@ -44,6 +44,31 @@ class AppLocalizationsVi extends AppLocalizations {
   String get networkOnline => 'Mạng đang hoạt động';
 
   @override
+  String get homeReady => 'Sẵn sàng nhận tệp';
+
+  @override
+  String get quickSendTitle => 'Gửi tới thiết bị';
+
+  @override
+  String get quickSendHint => 'Chạm một thiết bị để gửi ngay.';
+
+  @override
+  String get quickSendOptions => 'Tùy chọn khác…';
+
+  @override
+  String get quickSendEmpty =>
+      'Chưa có thiết bị online. Bật máy kia rồi thử lại.';
+
+  @override
+  String get alertSentDone => 'Đã gửi xong';
+
+  @override
+  String get alertReceivedDone => 'Đã nhận xong';
+
+  @override
+  String get alertFailed => 'Truyền thất bại';
+
+  @override
   String get nearbyTitle => 'Thiết bị gần đây';
 
   @override
@@ -171,6 +196,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get transferSlow => 'Kết nối có vẻ chậm';
+
+  @override
+  String get sendFilesTitle => 'Gửi tệp';
 
   @override
   String sendTitle(String device) {
@@ -444,6 +472,69 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get diagnosticsSubtitle => 'Kiểm tra kết nối mạng và nhật ký ứng dụng';
+
+  @override
+  String get speedTestTitle => 'Đo tốc độ';
+
+  @override
+  String get speedTestSubtitle =>
+      'Đo thông lượng thật giữa hai thiết bị trong mạng LAN';
+
+  @override
+  String get speedTestSection => 'Đo tới thiết bị';
+
+  @override
+  String get speedTestHint =>
+      'Chọn một thiết bị rồi bấm Đo. Bài đo chỉ gửi byte thử qua TLS trong RAM — không ghi tệp lên máy nào và không vào lịch sử.';
+
+  @override
+  String speedTestPayload(String size) {
+    return 'Lưu lượng thử: $size';
+  }
+
+  @override
+  String get speedTestMeasure => 'Đo';
+
+  @override
+  String get speedTestAgainShort => 'Đo lại';
+
+  @override
+  String get speedTestMeasuring => 'Đang đo…';
+
+  @override
+  String get speedTestNoPeerTitle => 'Chưa có thiết bị để đo';
+
+  @override
+  String get speedTestNoPeerBody =>
+      'Bật thiết bị kia, đợi nó xuất hiện ở tab Gần đây rồi thử lại.';
+
+  @override
+  String get speedTestNoFiles => 'Không tạo tệp trên máy gửi hay máy nhận.';
+
+  @override
+  String speedTestRoute(String link) {
+    return 'Qua $link';
+  }
+
+  @override
+  String get technicalDetails => 'Chi tiết kỹ thuật';
+
+  @override
+  String get warningsTitle => 'Cảnh báo';
+
+  @override
+  String get advancedOptions => 'Tùy chọn nâng cao';
+
+  @override
+  String get sendNow => 'Gửi';
+
+  @override
+  String sendCount(int count) {
+    return 'Gửi ($count)';
+  }
+
+  @override
+  String get selectDevicesHint => 'Chọn một hoặc nhiều thiết bị';
 
   @override
   String get rawThroughput => 'Băng thông TCP thô';

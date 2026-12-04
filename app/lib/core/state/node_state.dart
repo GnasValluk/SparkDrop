@@ -8,6 +8,34 @@ import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 
+/// A user-facing transfer event raised by the polling controller.
+///
+/// The shell listens to this stream so a finished or failed transfer is
+/// announced in-app even when the OS notification is muted or the app is in
+/// the foreground.
+class NodeAlert {
+  const NodeAlert({
+    required this.kind,
+    required this.sessionId,
+    required this.peerName,
+    required this.direction,
+    required this.bytes,
+    this.error,
+  });
+
+  /// `completed` or `failed`.
+  final String kind;
+  final String sessionId;
+  final String peerName;
+
+  /// `send` or `receive`.
+  final String direction;
+  final int bytes;
+  final String? error;
+
+  bool get failed => kind == 'failed';
+}
+
 class NodeState {
   const NodeState({
     required this.snapshot,
@@ -72,12 +100,17 @@ class NodeController extends Notifier<NodeState> {
   final Map<String, String> _transferRouteKinds = <String, String>{};
   final StreamController<String> _routeSwitches =
       StreamController<String>.broadcast();
+  final StreamController<NodeAlert> _alerts =
+      StreamController<NodeAlert>.broadcast();
   bool _pairingWasSuccessful = false;
   DateTime? _lastForegroundAt;
   String? _lastForegroundText;
 
   /// Link kinds that a live transfer switched to after a failover.
   Stream<String> get routeSwitches => _routeSwitches.stream;
+
+  /// Completed and failed transfers, emitted once per state change.
+  Stream<NodeAlert> get alerts => _alerts.stream;
 
   @override
   NodeState build() {
@@ -86,6 +119,7 @@ class NodeController extends Notifier<NodeState> {
       _timer?.cancel();
       _timer = null;
       _routeSwitches.close();
+      _alerts.close();
     });
     try {
       NotificationService.instance.attach();
@@ -277,7 +311,10 @@ class NodeController extends Notifier<NodeState> {
 
     for (final transfer in snapshot.transfers) {
       final previous = _transferStates[transfer.sessionId];
-      if (previous == null || previous == transfer.state) continue;
+      if (previous == transfer.state) continue;
+      // A short transfer can start and finish between two polls. `previous`
+      // is then null, so terminal states still need to raise an alert once;
+      // `_prime` seeds sessions that already existed at launch.
       if (transfer.complete) {
         final title = transfer.direction == 'send'
             ? (vietnamese ? 'Đã gửi xong' : 'Transfer sent')
@@ -292,6 +329,15 @@ class NodeController extends Notifier<NodeState> {
             route: '/transfers',
           ),
         );
+        _emitAlert(
+          NodeAlert(
+            kind: 'completed',
+            sessionId: transfer.sessionId,
+            peerName: transfer.peerName,
+            direction: transfer.direction,
+            bytes: transfer.bytesDone,
+          ),
+        );
       } else if (transfer.failed) {
         unawaited(
           NotificationService.instance.notify(
@@ -303,6 +349,16 @@ class NodeController extends Notifier<NodeState> {
                 : '${transfer.peerName} · ${transfer.error}',
             settings: notificationSettings,
             route: '/transfers',
+          ),
+        );
+        _emitAlert(
+          NodeAlert(
+            kind: 'failed',
+            sessionId: transfer.sessionId,
+            peerName: transfer.peerName,
+            direction: transfer.direction,
+            bytes: transfer.bytesDone,
+            error: transfer.error,
           ),
         );
       }
@@ -325,6 +381,10 @@ class NodeController extends Notifier<NodeState> {
     }
     _pairingWasSuccessful = succeeded;
     _track(snapshot);
+  }
+
+  void _emitAlert(NodeAlert alert) {
+    if (!_alerts.isClosed) _alerts.add(alert);
   }
 
   Future<void> refresh() async {

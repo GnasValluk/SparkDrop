@@ -164,6 +164,54 @@ abstract class AppLocalizations {
   /// **'Network online'**
   String get networkOnline;
 
+  /// No description provided for @homeReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to receive files'**
+  String get homeReady;
+
+  /// No description provided for @quickSendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to a device'**
+  String get quickSendTitle;
+
+  /// No description provided for @quickSendHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a device to send right away.'**
+  String get quickSendHint;
+
+  /// No description provided for @quickSendOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'More options…'**
+  String get quickSendOptions;
+
+  /// No description provided for @quickSendEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No device is online. Turn the other device on and try again.'**
+  String get quickSendEmpty;
+
+  /// No description provided for @alertSentDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer sent'**
+  String get alertSentDone;
+
+  /// No description provided for @alertReceivedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer received'**
+  String get alertReceivedDone;
+
+  /// No description provided for @alertFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer failed'**
+  String get alertFailed;
+
   /// No description provided for @nearbyTitle.
   ///
   /// In en, this message translates to:
@@ -397,6 +445,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connection looks slow'**
   String get transferSlow;
+
+  /// No description provided for @sendFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send files'**
+  String get sendFilesTitle;
 
   /// No description provided for @sendTitle.
   ///
@@ -907,6 +961,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check the network link and application logs'**
   String get diagnosticsSubtitle;
+
+  /// No description provided for @speedTestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed test'**
+  String get speedTestTitle;
+
+  /// No description provided for @speedTestSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Measure real throughput between two devices on the LAN'**
+  String get speedTestSubtitle;
+
+  /// No description provided for @speedTestSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test to a device'**
+  String get speedTestSection;
+
+  /// No description provided for @speedTestHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a device and tap Test. The test only sends scratch bytes over TLS in RAM — no files are written on either device and nothing enters history.'**
+  String get speedTestHint;
+
+  /// No description provided for @speedTestPayload.
+  ///
+  /// In en, this message translates to:
+  /// **'Test payload: {size}'**
+  String speedTestPayload(String size);
+
+  /// No description provided for @speedTestMeasure.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get speedTestMeasure;
+
+  /// No description provided for @speedTestAgainShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Test again'**
+  String get speedTestAgainShort;
+
+  /// No description provided for @speedTestMeasuring.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get speedTestMeasuring;
+
+  /// No description provided for @speedTestNoPeerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No device to test'**
+  String get speedTestNoPeerTitle;
+
+  /// No description provided for @speedTestNoPeerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the other device on, wait for it on Nearby, then try again.'**
+  String get speedTestNoPeerBody;
+
+  /// No description provided for @speedTestNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No files are created on the sender or receiver.'**
+  String get speedTestNoFiles;
+
+  /// No description provided for @speedTestRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Over {link}'**
+  String speedTestRoute(String link);
+
+  /// No description provided for @technicalDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get technicalDetails;
+
+  /// No description provided for @warningsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Warnings'**
+  String get warningsTitle;
+
+  /// No description provided for @advancedOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced options'**
+  String get advancedOptions;
+
+  /// No description provided for @sendNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get sendNow;
+
+  /// No description provided for @sendCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Send ({count})'**
+  String sendCount(int count);
+
+  /// No description provided for @selectDevicesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick one or more devices'**
+  String get selectDevicesHint;
 
   /// No description provided for @rawThroughput.
   ///

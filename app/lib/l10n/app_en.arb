@@ -16,6 +16,14 @@
   },
   "networkScanning": "Looking for devices…",
   "networkOnline": "Network online",
+  "homeReady": "Ready to receive files",
+  "quickSendTitle": "Send to a device",
+  "quickSendHint": "Tap a device to send right away.",
+  "quickSendOptions": "More options…",
+  "quickSendEmpty": "No device is online. Turn the other device on and try again.",
+  "alertSentDone": "Transfer sent",
+  "alertReceivedDone": "Transfer received",
+  "alertFailed": "Transfer failed",
   "nearbyTitle": "Nearby devices",
   "nearbyCount": "{count} devices nearby",
   "@nearbyCount": {
@@ -86,6 +94,7 @@
   "transferWaiting": "Waiting for data",
   "transferWaitingHint": "Still connected, waiting for new data.",
   "transferSlow": "Connection looks slow",
+  "sendFilesTitle": "Send files",
   "sendTitle": "Send to {device}",
   "@sendTitle": {
     "placeholders": {
@@ -202,6 +211,39 @@
   "working": "Working…",
   "diagnosticsTitle": "Diagnostics",
   "diagnosticsSubtitle": "Check the network link and application logs",
+  "speedTestTitle": "Speed test",
+  "speedTestSubtitle": "Measure real throughput between two devices on the LAN",
+  "speedTestSection": "Test to a device",
+  "speedTestHint": "Pick a device and tap Test. The test only sends scratch bytes over TLS in RAM — no files are written on either device and nothing enters history.",
+  "speedTestPayload": "Test payload: {size}",
+  "@speedTestPayload": {
+    "placeholders": {
+      "size": { "type": "String" }
+    }
+  },
+  "speedTestMeasure": "Test",
+  "speedTestAgainShort": "Test again",
+  "speedTestMeasuring": "Testing…",
+  "speedTestNoPeerTitle": "No device to test",
+  "speedTestNoPeerBody": "Turn the other device on, wait for it on Nearby, then try again.",
+  "speedTestNoFiles": "No files are created on the sender or receiver.",
+  "speedTestRoute": "Over {link}",
+  "@speedTestRoute": {
+    "placeholders": {
+      "link": { "type": "String" }
+    }
+  },
+  "technicalDetails": "Technical details",
+  "warningsTitle": "Warnings",
+  "advancedOptions": "Advanced options",
+  "sendNow": "Send",
+  "sendCount": "Send ({count})",
+  "@sendCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "selectDevicesHint": "Pick one or more devices",
   "rawThroughput": "Raw TCP throughput",
   "runTest": "Run test",
   "networkInterfaces": "Network interfaces",

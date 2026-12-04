@@ -1,11 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
-import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
@@ -19,10 +19,11 @@ import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
-import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
 import 'package:sparkdrop/features/home/widgets/device_card.dart';
 import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
+
+enum _HomeAction { manualConnect, connectionCenter, diagnostics }
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -30,7 +31,6 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final locale = ref.watch(localeProvider);
     final node = ref.watch(nodeProvider);
     final snapshot = node.snapshot;
     final status = snapshot.status;
@@ -40,28 +40,52 @@ class HomeScreen extends ConsumerWidget {
 
     return PageScroll(
       header: PageHeader(
-        title: greetingFor(
-          DateTime.now(),
-          vietnamese: locale.languageCode == 'vi',
-        ),
-        subtitle: l10n.homeSubtitle(
-          status == null ? 'SparkDrop' : '${status.name} · :${status.port}',
-        ),
-        trailing: Wrap(
-          spacing: SparkSpacing.sm,
-          runSpacing: SparkSpacing.sm,
-          children: [
-            OutlinedButton.icon(
-              onPressed: () => context.push('/connection'),
-              icon: const Icon(Icons.hub_rounded, size: 18),
-              label: Text(l10n.connectionCenter),
+        title: 'SparkDrop',
+        subtitle: status == null
+            ? l10n.networkScanning
+            : '${status.name} · ${l10n.homeReady}',
+        trailing: PopupMenuButton<_HomeAction>(
+          tooltip: l10n.connectionCenter,
+          onSelected: (action) {
+            switch (action) {
+              case _HomeAction.manualConnect:
+                _pair(context, PairMode.send);
+              case _HomeAction.connectionCenter:
+                context.push('/connection');
+              case _HomeAction.diagnostics:
+                context.push('/diagnostics');
+            }
+          },
+          itemBuilder: (context) => [
+            PopupMenuItem(
+              value: _HomeAction.manualConnect,
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.link_rounded, size: 20),
+                title: Text(l10n.manualConnect),
+              ),
             ),
-            OutlinedButton.icon(
-              onPressed: () => _pair(context, PairMode.send),
-              icon: const Icon(Icons.link_rounded, size: 18),
-              label: Text(l10n.manualConnect),
+            PopupMenuItem(
+              value: _HomeAction.connectionCenter,
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.hub_rounded, size: 20),
+                title: Text(l10n.connectionCenter),
+              ),
+            ),
+            PopupMenuItem(
+              value: _HomeAction.diagnostics,
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.monitor_heart_outlined, size: 20),
+                title: Text(l10n.diagnostics),
+              ),
             ),
           ],
+          icon: const Icon(Icons.more_horiz_rounded),
         ),
       ),
       child: Column(
@@ -86,10 +110,10 @@ class HomeScreen extends ConsumerWidget {
             chooseFolderLabel: l10n.chooseFolder,
             textLabel: l10n.textPath,
             pasteLabel: l10n.pastePath,
-            onChooseFiles: () => _pickAndSend(context, folders: false),
-            onChooseFolder: () => _pickAndSend(context, folders: true),
-            onText: () => _enterPaths(context),
-            onPaste: () => _pasteAndSend(context),
+            onChooseFiles: () => _pickAndSend(context, ref, folders: false),
+            onChooseFolder: () => _pickAndSend(context, ref, folders: true),
+            onText: () => _enterPaths(context, ref),
+            onPaste: () => _pasteAndSend(context, ref),
           ),
           const SizedBox(height: SparkSpacing.xxxl),
           SectionHeader(
@@ -165,7 +189,8 @@ class HomeScreen extends ConsumerWidget {
   }
 
   Future<void> _pickAndSend(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
     required bool folders,
   }) async {
     List<String> paths;
@@ -185,16 +210,16 @@ class HomeScreen extends ConsumerWidget {
       return;
     }
     if (paths.isEmpty || !context.mounted) return;
-    await _sendPaths(context, paths);
+    await _sendPaths(context, ref, paths);
   }
 
-  Future<void> _enterPaths(BuildContext context) async {
+  Future<void> _enterPaths(BuildContext context, WidgetRef ref) async {
     final paths = await PathTextDialog.show(context);
     if (paths.isEmpty || !context.mounted) return;
-    await _sendPaths(context, paths);
+    await _sendPaths(context, ref, paths);
   }
 
-  Future<void> _pasteAndSend(BuildContext context) async {
+  Future<void> _pasteAndSend(BuildContext context, WidgetRef ref) async {
     final paths = await readClipboardPaths();
     if (!context.mounted) return;
     if (paths.isEmpty) {
@@ -205,21 +230,213 @@ class HomeScreen extends ConsumerWidget {
       );
       return;
     }
-    await _sendPaths(context, paths);
+    await _sendPaths(context, ref, paths);
   }
 
-  Future<void> _sendPaths(BuildContext context, List<String> paths) async {
-    final peer = await showDialog<String>(
+  /// One tap after picking files: choose a device in a sheet and start.
+  ///
+  /// The dedicated send screen stays available for multi-device sends and
+  /// advanced options, but the common path never leaves the home screen.
+  Future<void> _sendPaths(
+    BuildContext context,
+    WidgetRef ref,
+    List<String> paths,
+  ) async {
+    final choice = await showModalBottomSheet<_SendChoice>(
       context: context,
-      builder: (context) => const _SelectPeerDialog(),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => _QuickSendSheet(paths: paths),
     );
-    if (peer == null || !context.mounted) return;
-    final encoded = Uri.encodeComponent(jsonEncode(paths));
-    context.push('/send?device=${Uri.encodeComponent(peer)}&paths=$encoded');
+    if (choice == null || !context.mounted) return;
+    if (choice.advanced) {
+      final encoded = Uri.encodeComponent(jsonEncode(paths));
+      context.push('/send?paths=$encoded');
+      return;
+    }
+    final peerId = choice.peerId;
+    if (peerId == null) return;
+    try {
+      await ref.read(nodeProvider.notifier).send(peer: peerId, paths: paths);
+      if (context.mounted) context.go('/transfers');
+    } catch (error) {
+      if (!context.mounted) return;
+      showSparkNotice(context, message: '$error', kind: SparkNoticeKind.error);
+    }
   }
 
   Future<void> _pair(BuildContext context, PairMode mode) async {
     await PairDeviceDialog.show(context, initialMode: mode);
+  }
+}
+
+/// Result of the quick-send sheet.
+class _SendChoice {
+  const _SendChoice.peer(this.peerId) : advanced = false;
+  const _SendChoice.advanced() : peerId = null, advanced = true;
+
+  final String? peerId;
+  final bool advanced;
+}
+
+class _QuickSendSheet extends ConsumerStatefulWidget {
+  const _QuickSendSheet({required this.paths});
+
+  final List<String> paths;
+
+  @override
+  ConsumerState<_QuickSendSheet> createState() => _QuickSendSheetState();
+}
+
+class _QuickSendSheetState extends ConsumerState<_QuickSendSheet> {
+  /// Measured once: walking a folder on every rebuild would jank the sheet
+  /// while the peer list polls.
+  late final ({int bytes, int files}) _stats = _measure(widget.paths);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final peers = ref.watch(
+      nodeProvider.select(
+        (state) => state.snapshot.peers.where((peer) => peer.online).toList(),
+      ),
+    );
+
+    return SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              SparkSpacing.xl,
+              0,
+              SparkSpacing.xl,
+              SparkSpacing.xl,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: palette.brandSoft,
+                        borderRadius: BorderRadius.circular(SparkRadii.md),
+                      ),
+                      child: Icon(
+                        Icons.arrow_upward_rounded,
+                        color: palette.primary,
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: SparkSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(l10n.quickSendTitle, style: text.titleMedium),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${l10n.itemsCount(_stats.files)} · '
+                            '${formatBytes(_stats.bytes)}',
+                            style: text.bodySmall?.copyWith(
+                              color: palette.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.commonClose,
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: SparkSpacing.sm),
+                Text(
+                  l10n.quickSendHint,
+                  style: text.bodySmall?.copyWith(color: palette.textSecondary),
+                ),
+                const SizedBox(height: SparkSpacing.md),
+                if (peers.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: SparkSpacing.xl,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.quickSendEmpty,
+                          style: text.bodyMedium?.copyWith(
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: SparkSpacing.sm),
+                        TextButton.icon(
+                          onPressed: () =>
+                              ref.read(nodeProvider.notifier).refresh(),
+                          icon: const Icon(Icons.refresh_rounded, size: 17),
+                          label: Text(l10n.refresh),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      itemCount: peers.length,
+                      separatorBuilder: (context, index) =>
+                          Divider(height: 1, color: palette.border),
+                      itemBuilder: (context, index) {
+                        final peer = peers[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(peer.icon, size: 22),
+                          title: Text(peer.name),
+                          subtitle: Text(
+                            '${platformLabel(peer.platform)} · ${peer.ip}'
+                            '${peer.trusted ? ' · ${l10n.trusted}' : ''}',
+                          ),
+                          trailing: const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 18,
+                          ),
+                          onTap: () => Navigator.of(
+                            context,
+                          ).pop(_SendChoice.peer(peer.id)),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: SparkSpacing.sm),
+                Divider(height: 1, color: palette.border),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context).pop(const _SendChoice.advanced()),
+                    icon: const Icon(Icons.tune_rounded, size: 17),
+                    label: Text(l10n.quickSendOptions),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -352,56 +569,30 @@ class _OfferBanner extends ConsumerWidget {
   }
 }
 
-class _SelectPeerDialog extends ConsumerWidget {
-  const _SelectPeerDialog();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final peers = ref.watch(nodeProvider).snapshot.peers.where((p) => p.online);
-    return AlertDialog(
-      title: Text(l10n.destination),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: peers.isEmpty
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    l10n.noOnlineDevicesTitle,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: SparkSpacing.xs),
-                  Text(
-                    l10n.noOnlineDevicesBody,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              )
-            : SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final peer in peers)
-                      ListTile(
-                        leading: Icon(peer.icon, size: 20),
-                        title: Text(peer.name),
-                        subtitle: Text('${peer.platform} · ${peer.ip}'),
-                        onTap: () => Navigator.of(context).pop(peer.id),
-                      ),
-                  ],
-                ),
-              ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-      ],
-    );
+({int bytes, int files}) _measure(List<String> paths) {
+  var bytes = 0;
+  var files = 0;
+  for (final path in paths) {
+    final type = FileSystemEntity.typeSync(path);
+    if (type == FileSystemEntityType.file) {
+      bytes += File(path).lengthSync();
+      files += 1;
+    } else if (type == FileSystemEntityType.directory) {
+      try {
+        for (final entry in Directory(path).listSync(followLinks: false)) {
+          if (entry is File) {
+            bytes += entry.lengthSync();
+            files += 1;
+          } else if (entry is Directory) {
+            files += 1;
+          }
+        }
+      } on FileSystemException {
+        files += 1;
+      }
+    }
   }
+  return (bytes: bytes, files: files);
 }
 
 class _DeviceGrid extends StatelessWidget {
@@ -438,11 +629,9 @@ class _DeviceGrid extends StatelessWidget {
                     sendLabel: l10n.send,
                     onlineLabel: l10n.online,
                     offlineLabel: l10n.offline,
-                    probeLabel: l10n.measureLink,
                     lastSeenLabel: lastSeenLabel(l10n, devices[index].lastSeen),
                     onSend: () =>
                         context.push('/send?device=${devices[index].id}'),
-                    onProbe: () => PeerProbeSheet.show(context, devices[index]),
                   ),
                   index: index,
                   slide: 0.04,

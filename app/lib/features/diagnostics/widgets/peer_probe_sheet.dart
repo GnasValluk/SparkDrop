@@ -5,19 +5,23 @@ import '../../../core/bridge/models.dart';
 import '../../../core/state/node_state.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/link_badge.dart';
 import '../../../l10n/generated/app_localizations.dart';
 
 /// Point-to-point throughput test between this device and one peer.
 ///
 /// The Rust node owns the probe (`net_test` → TLS 1.3 + `PROBE`/`PROBE_ACK`),
 /// so this sheet only starts it and renders `snapshot.probe`. A probe never
-/// creates an offer and never shows up in history.
+/// creates an offer and never shows up in history. The payload is generated in
+/// RAM and drained by the receiver; no file is written on either device.
 class PeerProbeSheet extends ConsumerStatefulWidget {
   const PeerProbeSheet({super.key, required this.peer});
 
   final PeerDevice peer;
 
-  static const sizes = <int>[8, 32, 128];
+  /// Fixed payload so the test is one tap and never asks the user to choose
+  /// how much "data" to send.
+  static const bytes = 32 * 1024 * 1024;
 
   static Future<void> show(BuildContext context, PeerDevice peer) {
     return showModalBottomSheet<void>(
@@ -34,7 +38,6 @@ class PeerProbeSheet extends ConsumerStatefulWidget {
 }
 
 class _PeerProbeSheetState extends ConsumerState<PeerProbeSheet> {
-  int _sizeMib = 32;
   String? _error;
 
   Future<void> _start() async {
@@ -42,7 +45,7 @@ class _PeerProbeSheetState extends ConsumerState<PeerProbeSheet> {
     try {
       await ref
           .read(nodeProvider.notifier)
-          .netTest(peer: widget.peer.id, bytes: _sizeMib * 1024 * 1024);
+          .netTest(peer: widget.peer.id, bytes: PeerProbeSheet.bytes);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     }
@@ -129,23 +132,25 @@ class _PeerProbeSheetState extends ConsumerState<PeerProbeSheet> {
               l10n.probeBody,
               style: text.bodySmall?.copyWith(color: palette.textSecondary),
             ),
-            const SizedBox(height: SparkSpacing.lg),
-            Text(
-              l10n.probeSize,
-              style: text.labelSmall?.copyWith(color: palette.textTertiary),
-            ),
-            const SizedBox(height: SparkSpacing.xs),
-            Wrap(
-              spacing: SparkSpacing.sm,
+            const SizedBox(height: SparkSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final size in PeerProbeSheet.sizes)
-                  ChoiceChip(
-                    label: Text(formatBytes(size * 1024 * 1024)),
-                    selected: _sizeMib == size,
-                    onSelected: busy || running
-                        ? null
-                        : (_) => setState(() => _sizeMib = size),
+                Icon(
+                  Icons.shield_outlined,
+                  size: 14,
+                  color: palette.textTertiary,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    '${l10n.speedTestPayload(formatBytes(PeerProbeSheet.bytes))}'
+                    ' · ${l10n.speedTestNoFiles}',
+                    style: text.labelSmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
                   ),
+                ),
               ],
             ),
             const SizedBox(height: SparkSpacing.lg),
@@ -169,12 +174,13 @@ class _PeerProbeSheetState extends ConsumerState<PeerProbeSheet> {
                     const LinearProgressIndicator(minHeight: 3),
                     const SizedBox(height: SparkSpacing.md),
                     Text(
-                      l10n.probeSending(formatBytes((probe.bytes).toDouble())),
+                      '${l10n.speedTestMeasuring} '
+                      '${formatBytes(probe.bytes)}',
                       style: text.bodySmall,
                     ),
                   ] else if (done) ...[
                     Text(
-                      '${speed.toStringAsFixed(0)} MB/s',
+                      '${speed.toStringAsFixed(speed >= 10 ? 0 : 1)} MB/s',
                       style: SparkType.mono(
                         size: 30,
                         weight: 600,
@@ -182,10 +188,8 @@ class _PeerProbeSheetState extends ConsumerState<PeerProbeSheet> {
                       ),
                     ),
                     Text(
-                      l10n.speedTestResult(
-                        formatSpeed(probe.bytesPerSecond),
-                        probe.elapsedMs,
-                      ),
+                      '${l10n.speedTestResult(formatSpeed(probe.bytesPerSecond), probe.elapsedMs)}'
+                      '${probe.routeKind == null ? '' : ' · ${l10n.speedTestRoute(linkKindLabel(l10n, probe.routeKind!))}'}',
                       style: text.bodySmall?.copyWith(
                         color: palette.textTertiary,
                       ),
@@ -235,7 +239,9 @@ class _PeerProbeSheetState extends ConsumerState<PeerProbeSheet> {
                     onPressed: busy ? null : _start,
                     icon: const Icon(Icons.speed_rounded, size: 18),
                     label: Text(
-                      done || failed ? l10n.probeAgain : l10n.probeStart,
+                      done || failed
+                          ? l10n.speedTestAgainShort
+                          : l10n.speedTestMeasure,
                     ),
                   ),
                 ),

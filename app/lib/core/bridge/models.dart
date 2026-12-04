@@ -602,6 +602,8 @@ class ProbeInfo {
     required this.elapsedMs,
     required this.bytesPerSecond,
     this.error,
+    this.routeKind,
+    this.routeAddress,
   });
 
   factory ProbeInfo.fromJson(Map<String, dynamic> json) {
@@ -613,6 +615,8 @@ class ProbeInfo {
       elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
       bytesPerSecond: (json['bytes_per_second'] as num?)?.toInt() ?? 0,
       error: json['error'] as String?,
+      routeKind: json['route_kind'] as String?,
+      routeAddress: json['route_address'] as String?,
     );
   }
 
@@ -623,6 +627,10 @@ class ProbeInfo {
   final int elapsedMs;
   final int bytesPerSecond;
   final String? error;
+
+  /// Link kind that carried the measured route (`wifi`, `ethernet`, …).
+  final String? routeKind;
+  final String? routeAddress;
 
   bool get running => state == 'running';
   bool get failed => state == 'failed';

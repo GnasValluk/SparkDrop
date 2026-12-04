@@ -44,6 +44,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get networkOnline => 'Network online';
 
   @override
+  String get homeReady => 'Ready to receive files';
+
+  @override
+  String get quickSendTitle => 'Send to a device';
+
+  @override
+  String get quickSendHint => 'Tap a device to send right away.';
+
+  @override
+  String get quickSendOptions => 'More options…';
+
+  @override
+  String get quickSendEmpty =>
+      'No device is online. Turn the other device on and try again.';
+
+  @override
+  String get alertSentDone => 'Transfer sent';
+
+  @override
+  String get alertReceivedDone => 'Transfer received';
+
+  @override
+  String get alertFailed => 'Transfer failed';
+
+  @override
   String get nearbyTitle => 'Nearby devices';
 
   @override
@@ -172,6 +197,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transferSlow => 'Connection looks slow';
+
+  @override
+  String get sendFilesTitle => 'Send files';
 
   @override
   String sendTitle(String device) {
@@ -447,6 +475,70 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get diagnosticsSubtitle =>
       'Check the network link and application logs';
+
+  @override
+  String get speedTestTitle => 'Speed test';
+
+  @override
+  String get speedTestSubtitle =>
+      'Measure real throughput between two devices on the LAN';
+
+  @override
+  String get speedTestSection => 'Test to a device';
+
+  @override
+  String get speedTestHint =>
+      'Pick a device and tap Test. The test only sends scratch bytes over TLS in RAM — no files are written on either device and nothing enters history.';
+
+  @override
+  String speedTestPayload(String size) {
+    return 'Test payload: $size';
+  }
+
+  @override
+  String get speedTestMeasure => 'Test';
+
+  @override
+  String get speedTestAgainShort => 'Test again';
+
+  @override
+  String get speedTestMeasuring => 'Testing…';
+
+  @override
+  String get speedTestNoPeerTitle => 'No device to test';
+
+  @override
+  String get speedTestNoPeerBody =>
+      'Turn the other device on, wait for it on Nearby, then try again.';
+
+  @override
+  String get speedTestNoFiles =>
+      'No files are created on the sender or receiver.';
+
+  @override
+  String speedTestRoute(String link) {
+    return 'Over $link';
+  }
+
+  @override
+  String get technicalDetails => 'Technical details';
+
+  @override
+  String get warningsTitle => 'Warnings';
+
+  @override
+  String get advancedOptions => 'Advanced options';
+
+  @override
+  String get sendNow => 'Send';
+
+  @override
+  String sendCount(int count) {
+    return 'Send ($count)';
+  }
+
+  @override
+  String get selectDevicesHint => 'Pick one or more devices';
 
   @override
   String get rawThroughput => 'Raw TCP throughput';

@@ -16,6 +16,14 @@
   },
   "networkScanning": "Đang tìm thiết bị…",
   "networkOnline": "Mạng đang hoạt động",
+  "homeReady": "Sẵn sàng nhận tệp",
+  "quickSendTitle": "Gửi tới thiết bị",
+  "quickSendHint": "Chạm một thiết bị để gửi ngay.",
+  "quickSendOptions": "Tùy chọn khác…",
+  "quickSendEmpty": "Chưa có thiết bị online. Bật máy kia rồi thử lại.",
+  "alertSentDone": "Đã gửi xong",
+  "alertReceivedDone": "Đã nhận xong",
+  "alertFailed": "Truyền thất bại",
   "nearbyTitle": "Thiết bị gần đây",
   "nearbyCount": "{count} thiết bị gần đây",
   "@nearbyCount": {
@@ -86,6 +94,7 @@
   "transferWaiting": "Đang chờ dữ liệu",
   "transferWaitingHint": "Vẫn đang kết nối, chưa có dữ liệu mới.",
   "transferSlow": "Kết nối có vẻ chậm",
+  "sendFilesTitle": "Gửi tệp",
   "sendTitle": "Gửi tới {device}",
   "@sendTitle": {
     "placeholders": {
@@ -202,6 +211,39 @@
   "working": "Đang xử lý…",
   "diagnosticsTitle": "Chẩn đoán",
   "diagnosticsSubtitle": "Kiểm tra kết nối mạng và nhật ký ứng dụng",
+  "speedTestTitle": "Đo tốc độ",
+  "speedTestSubtitle": "Đo thông lượng thật giữa hai thiết bị trong mạng LAN",
+  "speedTestSection": "Đo tới thiết bị",
+  "speedTestHint": "Chọn một thiết bị rồi bấm Đo. Bài đo chỉ gửi byte thử qua TLS trong RAM — không ghi tệp lên máy nào và không vào lịch sử.",
+  "speedTestPayload": "Lưu lượng thử: {size}",
+  "@speedTestPayload": {
+    "placeholders": {
+      "size": { "type": "String" }
+    }
+  },
+  "speedTestMeasure": "Đo",
+  "speedTestAgainShort": "Đo lại",
+  "speedTestMeasuring": "Đang đo…",
+  "speedTestNoPeerTitle": "Chưa có thiết bị để đo",
+  "speedTestNoPeerBody": "Bật thiết bị kia, đợi nó xuất hiện ở tab Gần đây rồi thử lại.",
+  "speedTestNoFiles": "Không tạo tệp trên máy gửi hay máy nhận.",
+  "speedTestRoute": "Qua {link}",
+  "@speedTestRoute": {
+    "placeholders": {
+      "link": { "type": "String" }
+    }
+  },
+  "technicalDetails": "Chi tiết kỹ thuật",
+  "warningsTitle": "Cảnh báo",
+  "advancedOptions": "Tùy chọn nâng cao",
+  "sendNow": "Gửi",
+  "sendCount": "Gửi ({count})",
+  "@sendCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "selectDevicesHint": "Chọn một hoặc nhiều thiết bị",
   "rawThroughput": "Băng thông TCP thô",
   "runTest": "Chạy đo",
   "networkInterfaces": "Giao diện mạng",
