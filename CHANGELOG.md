@@ -39,6 +39,16 @@
   khi failover; trang Gửi hiện chip đường và nút đổi đường trước khi gửi.
 - Cài đặt có công tắc tự chọn đường và bộ chọn hồ sơ truyền.
 - Protocol giữ **v5**; chỉ thêm field FFI/JSON và field `kind` tùy chọn trong QR.
+- Bộ ảnh README được chụp lại theo UI 0.2.0: Trung tâm kết nối, chip đường,
+  nhãn đề xuất và bố cục thiết bị trên mobile.
+
+### Fixed
+
+- Logo animation: tia sáng bị cắt trong hình tròn của mark và đi phía sau ngôi
+  sao, nên không còn bay ra ngoài logo hoặc phủ lên ngôi sao.
+- Hàng thiết bị trên mobile chuyển sang bố cục dọc khi hẹp; chip đường và nút
+  hành động không còn tràn ngang. Nút chia sẻ trong Trung tâm kết nối dùng icon
+  trên màn hẹp.
 
 ## [0.1.3] - 2026-12-04
 

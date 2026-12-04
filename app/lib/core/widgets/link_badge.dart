@@ -112,19 +112,27 @@ class LinkChip extends StatelessWidget {
         children: [
           Icon(linkKindIcon(kind), size: dense ? 12 : 14, color: color),
           const SizedBox(width: 5),
-          Text(
-            label ?? linkKindLabel(l10n, kind),
-            style: text.labelSmall?.copyWith(
-              color: highlighted ? palette.brand : palette.textSecondary,
+          Flexible(
+            child: Text(
+              label ?? linkKindLabel(l10n, kind),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.labelSmall?.copyWith(
+                color: highlighted ? palette.brand : palette.textSecondary,
+              ),
             ),
           ),
           if (suffix != null) ...[
             const SizedBox(width: 6),
-            Text(
-              suffix,
-              style: SparkType.mono(
-                size: dense ? 9 : 10,
-                color: palette.textTertiary,
+            Flexible(
+              child: Text(
+                suffix,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SparkType.mono(
+                  size: dense ? 9 : 10,
+                  color: palette.textTertiary,
+                ),
               ),
             ),
           ],

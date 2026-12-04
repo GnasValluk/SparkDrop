@@ -344,6 +344,14 @@ class _LinkRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final kindLabel = linkKindLabel(l10n, link.kind);
+    final details = <String>[
+      if (link.interface.isNotEmpty && link.interface != kindLabel)
+        link.interface,
+      if (link.address.isNotEmpty) link.address,
+      if (link.detail.isNotEmpty) link.detail,
+    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: SparkSpacing.md),
       child: Row(
@@ -367,32 +375,15 @@ class _LinkRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        linkKindLabel(l10n, link.kind),
-                        style: text.titleSmall,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (link.interface.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        link.interface,
-                        style: SparkType.mono(
-                          size: 10,
-                          color: palette.textTertiary,
-                        ),
-                      ),
-                    ],
-                  ],
+                Text(
+                  kindLabel,
+                  style: text.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  link.address.isEmpty
-                      ? link.detail
-                      : '${link.address}${link.detail.isEmpty ? '' : ' · ${link.detail}'}',
+                  details,
                   style: SparkType.mono(
                     size: 10.5,
                     color: palette.textSecondary,
@@ -404,7 +395,17 @@ class _LinkRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: SparkSpacing.sm),
-          TextButton(onPressed: onShare, child: Text(l10n.connectionShareVia)),
+          if (compact)
+            IconButton(
+              tooltip: l10n.connectionShareVia,
+              onPressed: onShare,
+              icon: const Icon(Icons.ios_share_rounded, size: 19),
+            )
+          else
+            TextButton(
+              onPressed: onShare,
+              child: Text(l10n.connectionShareVia),
+            ),
         ],
       ),
     );
@@ -492,7 +493,11 @@ class _PeerCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: SparkSpacing.sm),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: SparkSpacing.sm,
+            runSpacing: SparkSpacing.xs,
             children: [
               if (peer.online)
                 TextButton.icon(
@@ -500,7 +505,6 @@ class _PeerCard extends ConsumerWidget {
                   icon: const Icon(Icons.speed_rounded, size: 16),
                   label: Text(l10n.routeProbeAgain),
                 ),
-              const Spacer(),
               if (peer.online)
                 FilledButton.tonalIcon(
                   onPressed: () => context.push(

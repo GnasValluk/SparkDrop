@@ -347,7 +347,9 @@ class _SparkMarkPainter extends CustomPainter {
     // transparent cut-outs to show the surface underneath.
     canvas.saveLayer(const Rect.fromLTWH(0, 0, _size, _size), Paint());
 
-    canvas.drawCircle(_centre, 130, fill);
+    final sphere = Path()
+      ..addOval(Rect.fromCircle(center: _centre, radius: 130));
+    canvas.drawPath(sphere, fill);
 
     // Three curved data bands cut through the sphere.
     final arcs = Path();
@@ -356,9 +358,36 @@ class _SparkMarkPainter extends CustomPainter {
     }
     canvas.drawPath(arcs, cut);
 
-    // The outer star restores the middle of the sphere; the inner star is a
-    // transparent hole. Both pulse together so the mark feels alive without
-    // rotating or distorting the brand geometry.
+    // Light travelling through the cut bands. The bands run past the sphere so
+    // they can be sampled along their whole length, but the visible highlight
+    // is clipped to the sphere: a spark may never leave the mark.
+    final highlight = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true
+      ..color = Colors.white.withValues(alpha: 0.5);
+
+    canvas.save();
+    canvas.clipPath(sphere);
+    if (starGrow >= 0) {
+      for (var i = 0; i < _bands.length; i++) {
+        final local = ((t - 0.06 - i * 0.07) / 0.42).clamp(0.0, 1.0);
+        if (local <= 0) continue;
+        _drawPartial(canvas, _bands[i], local, highlight);
+      }
+    } else if (shimmer >= 0) {
+      for (var i = 0; i < _bands.length; i++) {
+        final position = (shimmer + i * 0.16) % 1.0;
+        _drawSegment(canvas, _bands[i], position, highlight);
+      }
+    }
+    canvas.restore();
+
+    // The star is painted after the highlight, so the spark passes *behind*
+    // the star instead of over it. The outer star restores the middle of the
+    // sphere; the inner star is a transparent hole. Both pulse together so the
+    // mark feels alive without rotating or distorting the brand geometry.
     final grow = starGrow >= 0 ? _easeOutBack(starGrow) : 1.0;
     canvas.save();
     canvas.translate(_centre.dx, _centre.dy);
@@ -384,28 +413,6 @@ class _SparkMarkPainter extends CustomPainter {
     canvas.drawPath(innerStar, clearFill);
 
     canvas.restore();
-
-    // Light travelling through the cut bands. It is drawn after the clear
-    // star so it reads as energy inside the transparent channels.
-    final highlight = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true
-      ..color = Colors.white.withValues(alpha: 0.5);
-
-    if (starGrow >= 0) {
-      for (var i = 0; i < _bands.length; i++) {
-        final local = ((t - 0.06 - i * 0.07) / 0.42).clamp(0.0, 1.0);
-        if (local <= 0) continue;
-        _drawPartial(canvas, _bands[i], local, highlight);
-      }
-    } else if (shimmer >= 0) {
-      for (var i = 0; i < _bands.length; i++) {
-        final position = (shimmer + i * 0.16) % 1.0;
-        _drawSegment(canvas, _bands[i], position, highlight);
-      }
-    }
 
     canvas.restore();
     canvas.restore();

@@ -166,7 +166,7 @@ class _DeviceRow extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (device.trusted) ...[
+                if (device.trusted && wide) ...[
                   const SizedBox(width: 5),
                   Icon(
                     Icons.verified_user_rounded,
@@ -246,14 +246,67 @@ class _DeviceRow extends ConsumerWidget {
               )
             : null;
 
+        final actions = <Widget>[
+          if (device.hasRoutes)
+            IconButton(
+              tooltip: l10n.routeChange,
+              onPressed: () => RoutePickerSheet.show(context, device),
+              icon: const Icon(Icons.alt_route_rounded, size: 18),
+            ),
+          if (device.online)
+            IconButton(
+              tooltip: l10n.measureLink,
+              onPressed: () => PeerProbeSheet.show(context, device),
+              icon: const Icon(Icons.speed_rounded, size: 18),
+            ),
+          if (!device.trusted && device.online && device.address != null)
+            IconButton(
+              tooltip: l10n.pairDevice,
+              onPressed: () => PairDeviceDialog.show(
+                context,
+                initialMode: PairMode.send,
+                initialAddress: device.address,
+              ),
+              icon: const Icon(Icons.link_rounded, size: 18),
+            ),
+          ?menu,
+        ];
+
+        final padding = const EdgeInsets.symmetric(vertical: SparkSpacing.md);
+        if (!wide) {
+          return Padding(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    avatar,
+                    const SizedBox(width: SparkSpacing.md),
+                    Expanded(child: copy),
+                  ],
+                ),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: SparkSpacing.xs),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(spacing: SparkSpacing.xs, children: actions),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+
         return Padding(
-          padding: const EdgeInsets.symmetric(vertical: SparkSpacing.md),
+          padding: padding,
           child: Row(
             children: [
               avatar,
               const SizedBox(width: SparkSpacing.md),
               Expanded(child: copy),
-              if (wide && (device.fingerprint?.isNotEmpty ?? false)) ...[
+              if (device.fingerprint?.isNotEmpty ?? false) ...[
                 const SizedBox(width: SparkSpacing.md),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -274,46 +327,16 @@ class _DeviceRow extends ConsumerWidget {
                   ),
                 ),
               ],
-              if (wide && !device.trusted) ...[
+              if (!device.trusted) ...[
                 const SizedBox(width: SparkSpacing.sm),
                 Text(
                   device.source,
                   style: SparkType.mono(size: 10, color: palette.textTertiary),
                 ),
               ],
-              if (device.hasRoutes) ...[
+              if (actions.isNotEmpty) ...[
                 const SizedBox(width: SparkSpacing.xs),
-                IconButton(
-                  tooltip: l10n.routeChange,
-                  onPressed: () => RoutePickerSheet.show(context, device),
-                  icon: const Icon(Icons.alt_route_rounded, size: 18),
-                ),
-              ],
-              if (device.online) ...[
-                const SizedBox(width: SparkSpacing.xs),
-                IconButton(
-                  tooltip: l10n.measureLink,
-                  onPressed: () => PeerProbeSheet.show(context, device),
-                  icon: const Icon(Icons.speed_rounded, size: 18),
-                ),
-              ],
-              if (!device.trusted &&
-                  device.online &&
-                  device.address != null) ...[
-                const SizedBox(width: SparkSpacing.xs),
-                IconButton(
-                  tooltip: l10n.pairDevice,
-                  onPressed: () => PairDeviceDialog.show(
-                    context,
-                    initialMode: PairMode.send,
-                    initialAddress: device.address,
-                  ),
-                  icon: const Icon(Icons.link_rounded, size: 18),
-                ),
-              ],
-              if (menu != null) ...[
-                const SizedBox(width: SparkSpacing.xs),
-                menu,
+                Wrap(spacing: SparkSpacing.xs, children: actions),
               ],
             ],
           ),

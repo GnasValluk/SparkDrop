@@ -109,6 +109,8 @@ trắng hoặc `#0B0B0C` bo góc.
   **Tắt** (hoặc cờ giảm chuyển động của hệ thống) chỉ vẽ mark tĩnh, không tạo
   ticker.
 - Không xoay, lật hay méo hình học mark trong bất kỳ pha nào.
+- Tia sáng chỉ chạy trong hình tròn của mark và luôn đi **phía sau** ngôi sao:
+  ngôi sao che tia, không để tia phủ lên mặt sao.
 - Ảnh WebP ở trên được render trực tiếp từ `SparkLogo` bằng
   `app/tool/logo/export_logo_test.dart`, sau đó ghép khung hình bằng
   `scripts/render-logo.ps1` (cần ImageMagick 7 hoặc ffmpeg).

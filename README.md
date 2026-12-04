@@ -52,6 +52,7 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 | Desktop | Mobile |
 |---|---|
 | ![Nearby devices, dark](docs/screenshots/desktop-home.png)<br/><sub>Home — online and known devices, dark</sub> | ![Nearby devices, mobile](docs/screenshots/mobile-home.png)<br/><sub>Home — compact layout</sub> |
+| ![Connection center](docs/screenshots/desktop-connection.png)<br/><sub>Connection center — links, routes and recommendation</sub> | ![Connection center, mobile](docs/screenshots/mobile-connection.png)<br/><sub>Connection center — compact layout</sub> |
 | ![Multi-recipient send](docs/screenshots/desktop-send-multi.png)<br/><sub>Send to two devices at once</sub> | ![Diagnostics](docs/screenshots/mobile-diagnostics.png)<br/><sub>Network diagnostics</sub> |
 | ![Network diagnostics](docs/screenshots/desktop-diagnostics.png)<br/><sub>Combined throughput and per-device probes</sub> | ![Transfer list](docs/screenshots/mobile-transfers.png)<br/><sub>Active and finished transfers</sub> |
 
@@ -74,6 +75,9 @@ SparkDrop keeps one visual language across Windows and Android:
   state is never carried by colour alone.
 - **Navigation:** a rail on wide windows, a bottom bar on compact windows and
   mobile; the same screens and keyboard focus order on both.
+- **Routes:** device rows show one chip per known path with the measured speed
+  and RTT; the recommended path carries a plain-language label. The Connection
+  Center lists every local link and the routes to each peer.
 - **Diagnostics:** the network screen reports total active throughput, peak,
   send/receive split and the online device list. Per-device tests live in a
   focused sheet so a long measurement does not block the rest of the screen.

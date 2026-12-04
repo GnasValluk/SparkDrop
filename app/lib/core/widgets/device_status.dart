@@ -40,11 +40,15 @@ class DeviceStatusPill extends StatelessWidget {
             color: color,
           ),
           const SizedBox(width: 4),
-          Text(
-            online ? onlineLabel : offlineLabel,
-            style: text.labelSmall?.copyWith(
-              color: color,
-              fontVariations: const [FontVariation('wght', 500)],
+          Flexible(
+            child: Text(
+              online ? onlineLabel : offlineLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.labelSmall?.copyWith(
+                color: color,
+                fontVariations: const [FontVariation('wght', 500)],
+              ),
             ),
           ),
         ],

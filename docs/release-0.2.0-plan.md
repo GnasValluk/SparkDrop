@@ -1,7 +1,7 @@
 # SparkDrop 0.2.0 — Kế hoạch "Đa kết nối, tự chọn đường & UI liền mạch"
 
-> Trạng thái: **đã triển khai xong trong working tree — chờ kiểm chứng phần cứng
-> và quyết định phát hành**.
+> Trạng thái: **đã phát hành 0.2.0 (2026-12-04); KPI phần cứng thật vẫn chờ
+> kiểm chứng thêm**.
 > Ngày lập: 2026-12-04 (bản 3, chốt phạm vi 6 loại kết nối + tự chọn/đề xuất + vá
 > khoảng lặng UI).
 > Căn cứ: phản hồi người dùng — chỉ thêm **Wi-Fi LAN, Ethernet, USB tethering,
@@ -51,7 +51,8 @@
 >   (release, loopback, 4 luồng) digest khớp, RSS +6,5 MiB.
 > - KPI phần cứng (2 Android khác hãng, router 5 GHz, USB/hotspot/Wi-Fi Direct
 >   thật) vẫn **chờ kiểm chứng**; xem `docs/benchmarks.md`.
-> Chưa commit/push.
+> - Đã phát hành: build Windows + APK release, commit, tag `v0.2.0`, push và tạo
+>   GitHub Release kèm `SHA256SUMS.txt`.
 
 ## 0. Tóm tắt điều hành
 
