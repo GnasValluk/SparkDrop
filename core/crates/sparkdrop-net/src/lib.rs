@@ -8,12 +8,17 @@
 pub mod discovery;
 pub mod framed;
 pub mod journal;
+pub mod link;
 pub mod pairing;
 pub mod probe;
 pub mod session;
 pub mod tls;
 
-use std::{fmt, net::SocketAddr, str::FromStr};
+use std::{
+    fmt,
+    net::{IpAddr, Ipv6Addr, SocketAddr},
+    str::FromStr,
+};
 
 use sparkdrop_proto::ErrorCode;
 use thiserror::Error;
@@ -25,12 +30,20 @@ pub use discovery::{
     local_ipv4_interfaces,
 };
 pub use journal::{SessionId, hex_session, parse_session, random_session};
+pub use link::{
+    HAPPY_EYEBALLS_DELAY, LinkKind, LocalLink, ROUTE_CONNECT_TIMEOUT, ROUTE_COOLDOWN,
+    RouteCandidate, RouteScore, RouteSet, RouteStats, connect_any, connect_via, local_links,
+    rank_routes, route_key, route_matches_pin, same_subnet,
+};
 pub use pairing::{
     PAIR_TIMEOUT, PairClientOptions, PairServerOptions, PairTrust, PairedPeer, PairingError,
     PairingTicket, SasConfirm, TrustLookup, format_sas, pair_connect, pair_connect_timeout,
     pair_listen, pair_listen_timeout, pairing_now, pin_from_token, random_pairing_secret, sas_code,
 };
-pub use probe::{DEFAULT_PROBE_BYTES, MAX_PROBE_BYTES, ProbeReport, probe_throughput};
+pub use probe::{
+    DEFAULT_PROBE_BYTES, MAX_PROBE_BYTES, ProbeReport, SCORE_PROBE_BYTES, SCORE_PROBE_TIMEOUT,
+    probe_route, probe_routes, probe_throughput, probe_throughput_via,
+};
 pub use session::{
     CONNECT_BURST, CONNECT_INTERVAL, ConfirmFn, ConnectionLimiter, DEFAULT_MAX_BYTES,
     DEFAULT_MAX_ITEMS, FLAG_LAST, FileCallback, FileEvent, FileStatus, MAX_STREAMS_DESKTOP,
@@ -135,6 +148,59 @@ impl PeerAddr {
         }
         Ok(Self::new(host.trim_matches(['[', ']']), port))
     }
+
+    /// Parse a manual/QR address, falling back to `default_port` when the user
+    /// typed only an IP. IPv4, IPv6, `[v6]:port`, `v6%scope` and `host:port`
+    /// are all accepted.
+    pub fn parse_default_port(input: &str, default_port: u16) -> Result<Self, AddrError> {
+        let input = input.trim();
+        if input.is_empty() {
+            return Err(AddrError::Empty);
+        }
+        if let Ok(addr) = input.parse::<SocketAddr>() {
+            return Ok(Self::new(addr.ip().to_string(), addr.port()));
+        }
+        if let Ok(ip) = input.parse::<IpAddr>() {
+            return Ok(Self::new(ip.to_string(), default_port));
+        }
+        // Bracketed literal, optionally with a scope: `[fe80::1%12]`.
+        if let Some(inner) = input
+            .strip_prefix('[')
+            .and_then(|text| text.strip_suffix(']'))
+        {
+            if let Some(ip) = ipv6_with_scope(inner) {
+                return Ok(Self::new(ip, default_port));
+            }
+        }
+        if let Some(ip) = ipv6_with_scope(input) {
+            return Ok(Self::new(ip, default_port));
+        }
+        match input.rsplit_once(':') {
+            Some((host, port)) if !host.is_empty() => {
+                let port: u16 = port.parse().map_err(|_| AddrError::InvalidPort)?;
+                if port == 0 {
+                    return Err(AddrError::InvalidPort);
+                }
+                Ok(Self::new(host.trim_matches(['[', ']']), port))
+            }
+            Some(_) => Err(AddrError::MissingHost),
+            None => Ok(Self::new(input, default_port)),
+        }
+    }
+}
+
+/// Keep a numeric IPv6 scope suffix (`fe80::1%12`) after validating the host
+/// part. Named scopes are left to the socket layer, which reports a clear error.
+fn ipv6_with_scope(input: &str) -> Option<String> {
+    let (host, scope) = match input.split_once('%') {
+        Some((host, scope)) => (host, Some(scope)),
+        None => (input, None),
+    };
+    host.parse::<Ipv6Addr>().ok()?;
+    Some(match scope {
+        Some(scope) if !scope.is_empty() => format!("{host}%{scope}"),
+        _ => host.to_owned(),
+    })
 }
 
 impl fmt::Display for PeerAddr {
@@ -195,6 +261,21 @@ mod tests {
     #[test]
     fn rejects_missing_port() {
         assert_eq!(PeerAddr::parse("laptop.local"), Err(AddrError::MissingPort));
+    }
+
+    #[test]
+    fn manual_addresses_default_to_the_control_port() {
+        let addr = PeerAddr::parse_default_port("192.168.1.20", 47_200).expect("ipv4");
+        assert_eq!(addr, PeerAddr::new("192.168.1.20", 47_200));
+        let v6 = PeerAddr::parse_default_port("[fe80::1%12]", 47_200).expect("ipv6 scope");
+        assert_eq!(v6.host, "fe80::1%12");
+        assert_eq!(v6.port, 47_200);
+        let v6 = PeerAddr::parse_default_port("fe80::1", 47_200).expect("bare ipv6");
+        assert_eq!(v6, PeerAddr::new("fe80::1", 47_200));
+        let named = PeerAddr::parse_default_port("laptop.local", 47_200).expect("hostname");
+        assert_eq!(named, PeerAddr::new("laptop.local", 47_200));
+        let explicit = PeerAddr::parse_default_port("laptop.local:47201", 47_200).expect("port");
+        assert_eq!(explicit.port, 47_201);
     }
 
     #[test]

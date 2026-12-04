@@ -8,6 +8,9 @@
 //! the Tokio runtime owned by [`NodeService`]. `poll` returns a complete
 //! snapshot, so a UI that misses a tick still converges.
 
+mod routes;
+mod speed;
+
 use std::{
     collections::HashMap,
     net::{IpAddr, Ipv4Addr},
@@ -20,22 +23,25 @@ use std::{
     time::{Duration, Instant},
 };
 
+use routes::{MAX_PROBE_ROUTES, PROBE_BUDGET, PROBE_BYTES, RouteBook};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sparkdrop_net::{
     Announcement, ConfirmFn, ConnectionLimiter, DEFAULT_MAX_BYTES, DEFAULT_PORT,
-    DEFAULT_PROBE_BYTES, DiscoveredPeer, DiscoverySession, DiscoverySource, Identity,
-    MAX_PROBE_BYTES, NetError, PairClientOptions, PairServerOptions, PairTrust, PairingTicket,
-    PeerAddr, Progress, ReceiveOptions, SendOptions, SessionCommand, TrustLookup, format_sas,
-    hex_fingerprint, hex_session, local_addresses, pair_connect_timeout, pair_listen_timeout,
-    parse_fingerprint, parse_session, probe_throughput, random_pairing_secret, random_session,
-    receive_once, send_path,
+    DEFAULT_PROBE_BYTES, DiscoveredPeer, DiscoverySession, DiscoverySource, Identity, LinkKind,
+    LocalLink, MAX_PROBE_BYTES, NetError, PairClientOptions, PairServerOptions, PairTrust,
+    PairingTicket, PeerAddr, Progress, ReceiveOptions, RouteCandidate, RouteSet, SendOptions,
+    SessionCommand, TrustLookup, format_sas, hex_fingerprint, hex_session, local_addresses,
+    local_links, pair_connect_timeout, pair_listen_timeout, parse_fingerprint, parse_session,
+    probe_route, random_pairing_secret, random_session, receive_once, send_path,
 };
 use sparkdrop_net::{FileEvent, FileStatus};
 use sparkdrop_proto::{ConflictPolicy, ErrorCode, Offer, PROTOCOL_VERSION, Platform};
 use sparkdrop_store::{
-    TransferDirection, TransferRecord, TrustStore, TrustVerdict, TrustedDevice, now_unix,
+    StoredAddress, TransferDirection, TransferRecord, TrustStore, TrustVerdict, TrustedDevice,
+    now_unix,
 };
+use speed::SpeedMeter;
 use tokio::{net::TcpListener, sync::broadcast};
 
 /// How long the UI has to answer an incoming offer or SAS prompt.
@@ -61,6 +67,8 @@ pub struct NodeConfig {
     pub auto_accept: Option<bool>,
     #[serde(default)]
     pub max_threads: Option<usize>,
+    #[serde(default)]
+    pub transfer_profile: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -72,8 +80,65 @@ struct Settings {
     store_path: PathBuf,
     auto_accept: bool,
     max_threads: usize,
+    transfer_profile: String,
     conflict: ConflictPolicy,
     max_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct PeerAddressView {
+    host: String,
+    port: u16,
+    kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interface: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rtt_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mbps: Option<f64>,
+    source: String,
+    /// Composite route score (0–100). Cold-start routes use the link prior.
+    score: f64,
+    /// At least one successful measurement exists.
+    measured: bool,
+    recommended: bool,
+    fastest: bool,
+    most_stable: bool,
+    /// Recently failed; kept as a last-resort path.
+    cooling: bool,
+    pinned: bool,
+    /// `unreachable` or `slower` when the UI should explain the path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+}
+
+impl PeerAddressView {
+    fn address(&self) -> String {
+        PeerAddr::new(self.host.clone(), self.port).to_string()
+    }
+
+    fn base(route: &RouteCandidate, links: &[LocalLink], source: String) -> Self {
+        Self {
+            host: route.peer.host.clone(),
+            port: route.peer.port,
+            kind: route.kind.as_str().to_owned(),
+            interface: links
+                .iter()
+                .find(|link| link.address == route.local_ip)
+                .map(|link| link.interface.clone()),
+            rtt_ms: None,
+            mbps: None,
+            source,
+            score: 100.0 * route.kind.prior(),
+            measured: false,
+            recommended: false,
+            fastest: false,
+            most_stable: false,
+            cooling: false,
+            pinned: false,
+            note: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -81,7 +146,10 @@ struct PeerView {
     id: String,
     name: String,
     platform: String,
+    /// Best route, kept for clients that predate `addresses`.
     address: Option<String>,
+    /// Every path currently known for this peer, best first.
+    addresses: Vec<PeerAddressView>,
     fingerprint: Option<String>,
     trusted: bool,
     online: bool,
@@ -89,6 +157,9 @@ struct PeerView {
     /// persisted by the trust store so the UI can say "seen 2 h ago".
     last_seen: Option<i64>,
     source: String,
+    /// Only present when the peer has at least two possible paths.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recommendation: Option<routes::RecommendationView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -104,6 +175,18 @@ struct FileView {
 const MAX_TRANSFER_FILES: usize = 256;
 
 #[derive(Debug, Clone, Serialize)]
+struct RouteView {
+    kind: String,
+    address: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interface: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mbps: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rtt_ms: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 struct TransferView {
     session_id: String,
     direction: String,
@@ -116,9 +199,19 @@ struct TransferView {
     files_total: u64,
     speed_bps: u64,
     eta_seconds: Option<u64>,
+    /// No byte progress for longer than the meter's stall threshold.
+    stalled: bool,
+    /// Unix milliseconds of the last byte increase; lets the UI show a stable
+    /// "waiting" state without flickering between polls.
+    last_progress_at: u64,
+    /// Unix milliseconds when the transfer became active.
+    started_at: u64,
     save_path: Option<String>,
     error: Option<String>,
     files: Vec<FileView>,
+    /// Route that actually carried the connection once it is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    route: Option<RouteView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -173,6 +266,14 @@ struct ProbeView {
     elapsed_ms: u64,
     bytes_per_second: u64,
     error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    route_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    route_address: Option<String>,
+    /// True when the pass measured every candidate instead of stopping at the
+    /// first success (route scoring).
+    #[serde(default)]
+    scored: bool,
 }
 
 #[derive(Debug, Default)]
@@ -195,6 +296,10 @@ struct Shared {
     offer_waiters: Mutex<HashMap<String, std_mpsc::Sender<bool>>>,
     sas_waiter: Mutex<Option<std_mpsc::Sender<bool>>>,
     send_commands: Mutex<HashMap<String, broadcast::Sender<SessionCommand>>>,
+    routes: Mutex<RouteBook>,
+    /// Handle used to run route probes without blocking the UI thread.
+    runtime: tokio::runtime::Handle,
+    probe_running: AtomicBool,
     running: AtomicBool,
 }
 
@@ -344,6 +449,7 @@ impl NodeService {
             "trusted_list" => self.trusted_list(shared),
             "trusted_remove" => self.trusted_remove(shared, &value),
             "trusted_auto" => self.trusted_auto(shared, &value),
+            "route_set" => self.route_set(shared, &value),
             "settings_get" => Ok(self.settings_json(shared)),
             "settings_set" => self.settings_set(shared, &value),
             "history" => self.history(shared),
@@ -394,6 +500,10 @@ impl NodeService {
             store_path,
             auto_accept: config.auto_accept.unwrap_or(false),
             max_threads: config.max_threads.unwrap_or(0),
+            transfer_profile: config
+                .transfer_profile
+                .clone()
+                .unwrap_or_else(|| "auto".to_owned()),
             conflict: ConflictPolicy::Rename,
             max_bytes: DEFAULT_MAX_BYTES,
         };
@@ -413,6 +523,16 @@ impl NodeService {
         }
         if let Some(value) = store.setting("max_threads").ok().flatten() {
             settings.max_threads = value.parse().unwrap_or(settings.max_threads);
+            // Migration: the old slider (0 = auto, 2–8 = manual) maps onto the
+            // 0.2.0 profile model without losing the user's intent.
+            if settings.transfer_profile == "auto" && (2..=8).contains(&settings.max_threads) {
+                settings.transfer_profile = "custom".to_owned();
+            }
+        }
+        if let Some(value) = store.setting("transfer_profile").ok().flatten() {
+            if normalize_profile(&value).is_some() {
+                settings.transfer_profile = normalize_profile(&value).unwrap_or(value);
+            }
         }
         if let Some(value) = store.setting("port").ok().flatten() {
             if let Ok(port) = value.parse::<u16>() {
@@ -434,6 +554,19 @@ impl NodeService {
             .map_err(|error| format!("local addr: {error}"))?
             .port();
 
+        let mut book = RouteBook::default();
+        if let Some(value) = store.setting("route_auto_select").ok().flatten() {
+            book.set_auto_select(value != "false");
+        }
+        if let Ok(devices) = store.list() {
+            for device in devices {
+                let key = format!("route_pin:{}", bytes_hex(&device.device_id));
+                if let Some(pin) = store.setting(&key).ok().flatten() {
+                    book.set_pin(&bytes_hex(&device.device_id), Some(&pin));
+                }
+            }
+        }
+
         let shared = Arc::new(Shared {
             identity: identity.clone(),
             store: Mutex::new(store),
@@ -446,6 +579,9 @@ impl NodeService {
             offer_waiters: Mutex::new(HashMap::new()),
             sas_waiter: Mutex::new(None),
             send_commands: Mutex::new(HashMap::new()),
+            routes: Mutex::new(book),
+            runtime: self.runtime.handle().clone(),
+            probe_running: AtomicBool::new(false),
             running: AtomicBool::new(true),
         });
 
@@ -498,13 +634,13 @@ impl NodeService {
             .and_then(Value::as_str)
             .unwrap_or("receive");
         match mode {
-            "receive" => self.pair_receive(shared),
+            "receive" => self.pair_receive(shared, value),
             "send" => self.pair_send(shared, value),
             other => Err(format!("unknown pairing mode: {other}")),
         }
     }
 
-    fn pair_receive(&self, shared: &Arc<Shared>) -> Result<Value, String> {
+    fn pair_receive(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
         let (token, pin) =
             random_pairing_secret().map_err(|error| format!("pairing secret: {error}"))?;
         let listener = self
@@ -515,12 +651,19 @@ impl NodeService {
             .local_addr()
             .map_err(|error| format!("pairing addr: {error}"))?
             .port();
-        let host = reachable_host();
+        let requested = value
+            .get("kind")
+            .or_else(|| value.get("link"))
+            .and_then(Value::as_str)
+            .map(LinkKind::parse)
+            .filter(|kind| *kind != LinkKind::Unknown);
+        let (host, link_kind) = reachable_link(requested);
         let ticket = PairingTicket::new(
             PeerAddr::new(host.clone(), port),
             shared.identity.fingerprint(),
             token,
-        );
+        )
+        .with_kind(link_kind.map(LinkKind::as_str));
         let mut view = PairingView::waiting("receive");
         view.pin = Some(pin.clone());
         view.qr = Some(ticket.to_uri());
@@ -593,7 +736,10 @@ impl NodeService {
                 return Err("pairing needs a PIN or QR token".to_owned());
             }
             (
-                PeerAddr::parse(address).map_err(|error| error.to_string())?,
+                // Manual entry may omit the port; the QR path always carries
+                // one. Accept IPv4, host:port and [IPv6]:port here as well.
+                PeerAddr::parse_default_port(address, DEFAULT_PORT)
+                    .map_err(|error| error.to_string())?,
                 None,
             )
         };
@@ -692,7 +838,19 @@ impl NodeService {
         if paths.is_empty() {
             return Err("send needs at least one path".to_owned());
         }
-        let (addr, fingerprint, peer_id, peer_name) = self.resolve_target(shared, value)?;
+        let target = self.resolve_target(shared, value)?;
+        let peer_id = target.peer_id;
+        let peer_name = target.name;
+        let peer_key = bytes_hex(&peer_id);
+        let routes = match shared.routes.lock() {
+            Ok(book) => book.ordered(&peer_key, &target.routes, Instant::now()),
+            Err(_) => return Err("route state poisoned".to_owned()),
+        };
+        let addr = routes
+            .first()
+            .map(|route| route.peer.clone())
+            .unwrap_or(target.addr);
+        let fingerprint = target.fingerprint;
         let resume_id = value
             .get("resume")
             .and_then(Value::as_str)
@@ -706,6 +864,7 @@ impl NodeService {
         let session_text = resume_id
             .map(|id| hex_session(&id))
             .unwrap_or_else(|| bytes_hex(&random_session().unwrap_or_default()));
+        let started_at = now_unix_ms();
         let view = TransferView {
             session_id: session_text.clone(),
             direction: "send".to_owned(),
@@ -718,9 +877,13 @@ impl NodeService {
             files_total: total_files,
             speed_bps: 0,
             eta_seconds: None,
+            stalled: false,
+            last_progress_at: started_at,
+            started_at,
             save_path: None,
             error: None,
             files: Vec::new(),
+            route: None,
         };
         shared.upsert_transfer(view.clone());
 
@@ -752,41 +915,69 @@ impl NodeService {
 
         let shared_task = Arc::clone(shared);
         let identity = shared.identity.clone();
-        let name = shared
-            .settings
-            .lock()
-            .expect("settings")
-            .device_name
-            .clone();
+        let (name, default_profile, default_threads) = {
+            let settings = shared.settings.lock().expect("settings");
+            (
+                settings.device_name.clone(),
+                settings.transfer_profile.clone(),
+                settings.max_threads,
+            )
+        };
+        let profile = value
+            .get("profile")
+            .and_then(Value::as_str)
+            .and_then(normalize_profile)
+            .unwrap_or(default_profile);
+        let (profile_streams, profile_chunk) = profile_tuning(&profile, default_threads);
         let streams = value
             .get("streams")
             .and_then(Value::as_u64)
-            .and_then(|streams| usize::try_from(streams).ok());
+            .and_then(|streams| usize::try_from(streams).ok())
+            .or(profile_streams);
+        let chunk_size = value
+            .get("chunk_size")
+            .and_then(Value::as_u64)
+            .and_then(|chunk| usize::try_from(chunk).ok())
+            .or(profile_chunk);
         let single_path = paths.len() == 1;
 
         self.runtime.spawn(async move {
-            let committed = Arc::new(AtomicU64::new(0));
             let bytes_target = total_bytes;
             let progress = Arc::new(AtomicU64::new(0));
+            let skipped = Arc::new(AtomicU64::new(0));
+            let started = Instant::now();
             let mut done_files = 0_u64;
             let mut failures: Vec<String> = Vec::new();
+            // The winning route of the latest attempt, filled in by the
+            // session layer so a failure is charged to the path that ran.
+            let route_trace: Arc<Mutex<Option<sparkdrop_net::RouteCandidate>>> =
+                Arc::new(Mutex::new(None));
 
             let monitor = {
                 let shared = Arc::clone(&shared_task);
                 let session_text = session_text.clone();
                 let progress = Arc::clone(&progress);
-                let committed = Arc::clone(&committed);
+                let skipped = Arc::clone(&skipped);
                 tokio::spawn(async move {
-                    let mut last = 0_u64;
-                    let mut tick = Instant::now();
+                    let mut meter = SpeedMeter::new(Instant::now());
+                    let mut last_bytes = 0_u64;
+                    let mut last_progress_at = now_unix_ms();
                     loop {
-                        let bytes =
-                            committed.load(Ordering::Relaxed) + progress.load(Ordering::Relaxed);
-                        let speed = speed_of(&mut last, &mut tick, bytes);
+                        let bytes = progress
+                            .load(Ordering::Relaxed)
+                            .saturating_add(skipped.load(Ordering::Relaxed))
+                            .min(bytes_target);
+                        let sample = meter.observe(Instant::now(), bytes);
+                        if bytes > last_bytes {
+                            last_bytes = bytes;
+                            last_progress_at = now_unix_ms();
+                        }
                         shared.update_transfer(&session_text, |view| {
                             view.bytes_done = bytes;
-                            view.speed_bps = speed;
-                            view.eta_seconds = eta(bytes, bytes_target);
+                            view.speed_bps = sample.bps;
+                            view.stalled = sample.stalled;
+                            view.last_progress_at = last_progress_at;
+                            view.eta_seconds = eta(bytes, bytes_target, sample.bps, sample.stalled);
                         });
                         tokio::time::sleep(TICK).await;
                     }
@@ -808,7 +999,13 @@ impl NodeService {
                 options.expected_fingerprint = Some(fingerprint);
                 options.progress = Some(Arc::clone(&progress));
                 options.streams = streams;
+                options.chunk_size = chunk_size;
                 options.commands = Some(path_rx);
+                // Every path retries the same ordered route list. The session
+                // keeps the local bind address that won the control connection.
+                options.routes = routes.clone();
+                options.local_ip = routes.first().and_then(RouteCandidate::bind_addr);
+                options.route_trace = Some(Arc::clone(&route_trace));
                 if let Some(session) = resume_id {
                     options.resume = Some(session);
                 } else if single_path {
@@ -843,25 +1040,84 @@ impl NodeService {
                         }
                     });
                 }));
-                progress.store(0, Ordering::Relaxed);
 
+                if let Ok(mut slot) = route_trace.lock() {
+                    *slot = None;
+                }
+                let progress_before = progress.load(Ordering::Relaxed);
                 let result = send_path(&addr, &path, &identity, options).await;
                 forward.abort();
                 match result {
                     Ok(report) => {
-                        committed.fetch_add(report.bytes + report.skipped_bytes, Ordering::Relaxed);
+                        // Sent bytes are already in `progress`; only skipped
+                        // bytes need the extra counter.
+                        skipped.fetch_add(report.skipped_bytes, Ordering::Relaxed);
                         done_files += report.files + report.skipped_files;
+                        let seconds = report.elapsed.as_secs_f64();
+                        let throughput =
+                            (seconds > 0.0).then(|| (report.bytes as f64 / seconds).round() as u64);
+                        if let Some(route) = report.route.as_ref() {
+                            if let Ok(mut book) = shared_task.routes.lock() {
+                                book.observe(
+                                    route,
+                                    report.connect_rtt_ms.unwrap_or(0),
+                                    throughput,
+                                    Instant::now(),
+                                );
+                            }
+                            let view = route_view(
+                                route,
+                                throughput.map(|bps| bps as f64 / 1_000_000.0),
+                                report.connect_rtt_ms,
+                            );
+                            shared_task.update_transfer(&session_text, |view_state| {
+                                view_state.route = Some(view);
+                            });
+                        }
                     }
-                    Err(error) => failures.push(error.to_string()),
+                    Err(error) => {
+                        // Only connectivity failures are evidence about a
+                        // route. A cancel, rejection, digest mismatch or a
+                        // local disk error must not cool down a healthy path.
+                        if error.is_retryable() {
+                            let attempted =
+                                route_trace.lock().ok().and_then(|mut slot| slot.take());
+                            if let Ok(mut book) = shared_task.routes.lock() {
+                                let now = Instant::now();
+                                match attempted {
+                                    Some(route) => {
+                                        book.fail(&route, now);
+                                        if progress.load(Ordering::Relaxed) > progress_before {
+                                            book.dropped(&route, now);
+                                        }
+                                    }
+                                    // Nothing connected: every candidate was
+                                    // tried, so charge all of them.
+                                    None => {
+                                        for route in &routes {
+                                            book.fail(route, now);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        failures.push(error.to_string());
+                    }
                 }
                 shared_task.update_transfer(&session_text, |view| {
-                    view.bytes_done = committed.load(Ordering::Relaxed);
+                    view.bytes_done = progress
+                        .load(Ordering::Relaxed)
+                        .saturating_add(skipped.load(Ordering::Relaxed))
+                        .min(bytes_target);
                     view.files_done = done_files;
                 });
             }
             monitor.abort();
 
-            let done_bytes = committed.load(Ordering::Relaxed);
+            let done_bytes = progress
+                .load(Ordering::Relaxed)
+                .saturating_add(skipped.load(Ordering::Relaxed))
+                .min(bytes_target);
             let state = if failures.is_empty() {
                 "completed"
             } else {
@@ -884,8 +1140,18 @@ impl NodeService {
                 } else {
                     done_files
                 };
-                view.speed_bps = 0;
+                view.speed_bps = if failures.is_empty() {
+                    let seconds = started.elapsed().as_secs_f64();
+                    if seconds > 0.0 {
+                        (done_bytes as f64 / seconds) as u64
+                    } else {
+                        0
+                    }
+                } else {
+                    0
+                };
                 view.eta_seconds = None;
+                view.stalled = false;
                 view.error = error.clone();
             });
             let mut record = TransferRecord::new(
@@ -914,7 +1180,7 @@ impl NodeService {
         &self,
         shared: &Arc<Shared>,
         value: &Value,
-    ) -> Result<(PeerAddr, [u8; 32], [u8; 16], String), String> {
+    ) -> Result<ResolvedTarget, String> {
         let trusted = shared
             .store
             .lock()
@@ -923,7 +1189,8 @@ impl NodeService {
             .unwrap_or_default();
 
         if let Some(address) = value.get("address").and_then(Value::as_str) {
-            let addr = PeerAddr::parse(address).map_err(|error| error.to_string())?;
+            let addr = PeerAddr::parse_default_port(address, DEFAULT_PORT)
+                .map_err(|error| error.to_string())?;
             let fingerprint = if let Some(text) = value.get("fingerprint").and_then(Value::as_str) {
                 parse_fingerprint(text).map_err(|error| error.to_string())?
             } else if let Some(id) = value.get("peer").and_then(Value::as_str) {
@@ -942,7 +1209,8 @@ impl NodeService {
                 .iter()
                 .find(|item| item.device_id == peer_id)
                 .map_or_else(|| addr.host.clone(), |item| item.name.clone());
-            return Ok((addr, fingerprint, peer_id, name));
+            let routes = routes_for_address(&addr, &local_links(), DiscoverySource::MANUAL);
+            return resolved_target(routes, fingerprint, peer_id, name);
         }
 
         let peer = value
@@ -955,25 +1223,35 @@ impl NodeService {
             .iter()
             .find(|item| bytes_hex(&item.device_id).starts_with(peer))
         {
-            let address = {
+            let live_addresses = {
                 let live = shared.live.lock().map_err(|_| "live state".to_owned())?;
-                let discovered = live
-                    .peers
+                live.peers
                     .iter()
                     .find(|item| item.id == bytes_hex(&record.device_id))
-                    .ok_or_else(|| format!("peer {} is offline", record.name))?;
-                discovered
-                    .address
-                    .clone()
-                    .ok_or_else(|| format!("peer {} has no address", record.name))?
+                    .map_or_else(Vec::new, |item| item.addresses.clone())
             };
-            let addr = PeerAddr::parse(&address).map_err(|error| error.to_string())?;
-            return Ok((
-                addr,
+            let links = local_links();
+            let routes = if live_addresses.is_empty() {
+                // Discovery may be blocked on USB/hotspot/P2P networks. Use the
+                // last known paths so the connect attempt can still succeed.
+                let stored = record
+                    .addresses
+                    .iter()
+                    .map(stored_address_view)
+                    .collect::<Vec<_>>();
+                routes_from_views(&stored, &links)
+            } else {
+                routes_from_views(&live_addresses, &links)
+            };
+            if routes.is_empty() {
+                return Err(format!("peer {} is offline", record.name));
+            }
+            return resolved_target(
+                routes,
                 record.fingerprint,
                 record.device_id,
                 record.name.clone(),
-            ));
+            );
         }
 
         // One-off transfer to a device that was discovered but never paired.
@@ -1077,22 +1355,92 @@ impl NodeService {
         Ok(json!({ "changed": changed }))
     }
 
+    fn route_set(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let store = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?;
+        if let Some(enabled) = value.get("auto_select").and_then(Value::as_bool) {
+            if let Ok(mut book) = shared.routes.lock() {
+                book.set_auto_select(enabled);
+            }
+            store
+                .set_setting("route_auto_select", if enabled { "true" } else { "false" })
+                .map_err(|error| error.to_string())?;
+        }
+        let mut changed_peer = None;
+        if let Some(peer) = value.get("peer").and_then(Value::as_str) {
+            let id = parse_device_id(peer)?;
+            let id_text = bytes_hex(&id);
+            let pin = value.get("pin").and_then(Value::as_str);
+            if let Ok(mut book) = shared.routes.lock() {
+                book.set_pin(&id_text, pin);
+            }
+            store
+                .set_setting(
+                    &format!("route_pin:{id_text}"),
+                    pin.map(str::trim)
+                        .filter(|pin| !pin.is_empty())
+                        .unwrap_or("auto"),
+                )
+                .map_err(|error| error.to_string())?;
+            changed_peer = Some(id_text);
+        }
+        drop(store);
+        if let Some(id) = changed_peer {
+            rerank_peer(shared, &id);
+        }
+        Ok(self.settings_json(shared))
+    }
+
     fn settings_json(&self, shared: &Arc<Shared>) -> Value {
-        let settings = shared.settings.lock().expect("settings");
+        // Clone the fields first: holding `settings` while locking `live` or
+        // `routes` inverts the order used elsewhere and can deadlock.
+        let (
+            device_name,
+            configured_port,
+            receive_dir,
+            auto_accept,
+            max_threads,
+            transfer_profile,
+            conflict,
+            identity,
+            store_path,
+        ) = {
+            let settings = shared.settings.lock().expect("settings");
+            (
+                settings.device_name.clone(),
+                settings.port,
+                settings.receive_dir.display().to_string(),
+                settings.auto_accept,
+                settings.max_threads,
+                settings.transfer_profile.clone(),
+                conflict_str(settings.conflict),
+                settings.identity_path.display().to_string(),
+                settings.store_path.display().to_string(),
+            )
+        };
         let actual_port = shared
             .live
             .lock()
             .map(|live| live.actual_port)
-            .unwrap_or(settings.port);
+            .unwrap_or(configured_port);
+        let auto_select_routes = shared
+            .routes
+            .lock()
+            .map(|book| book.auto_select())
+            .unwrap_or(true);
         json!({
-            "device_name": &settings.device_name,
+            "device_name": device_name,
             "port": actual_port,
-            "receive_dir": settings.receive_dir.display().to_string(),
-            "auto_accept": settings.auto_accept,
-            "max_threads": settings.max_threads,
-            "conflict": conflict_str(settings.conflict),
-            "identity": settings.identity_path.display().to_string(),
-            "store": settings.store_path.display().to_string(),
+            "receive_dir": receive_dir,
+            "auto_accept": auto_accept,
+            "max_threads": max_threads,
+            "transfer_profile": transfer_profile,
+            "auto_select_routes": auto_select_routes,
+            "conflict": conflict,
+            "identity": identity,
+            "store": store_path,
         })
     }
 
@@ -1139,6 +1487,15 @@ impl NodeService {
                 .set_setting("max_threads", &threads.to_string())
                 .map_err(|error| error.to_string())?;
         }
+        if let Some(profile) = value.get("transfer_profile").and_then(Value::as_str) {
+            let profile = normalize_profile(profile).ok_or_else(|| {
+                "transfer_profile must be auto, weak_wifi, fast_lan or custom".to_owned()
+            })?;
+            settings.transfer_profile = profile.clone();
+            store
+                .set_setting("transfer_profile", &profile)
+                .map_err(|error| error.to_string())?;
+        }
         if let Some(port) = value.get("port").and_then(Value::as_u64) {
             let port = u16::try_from(port)
                 .map_err(|_| "port must be between 1024 and 65535".to_owned())?;
@@ -1180,13 +1537,24 @@ impl NodeService {
     }
 
     fn net_test(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
-        let (addr, fingerprint, peer_id, peer_name) = self.resolve_target(shared, value)?;
+        let target = self.resolve_target(shared, value)?;
+        let fingerprint = target.fingerprint;
+        let peer_id = bytes_hex(&target.peer_id);
+        let peer_name = target.name;
         let bytes = value
             .get("bytes")
             .and_then(Value::as_u64)
             .unwrap_or(DEFAULT_PROBE_BYTES)
             .clamp(1, MAX_PROBE_BYTES);
-        let peer_id = bytes_hex(&peer_id);
+        let now = Instant::now();
+        let routes = match shared.routes.lock() {
+            Ok(book) => book.ordered(&peer_id, &target.routes, now),
+            Err(_) => return Err("route state poisoned".to_owned()),
+        };
+        let routes: Vec<RouteCandidate> = routes.into_iter().take(MAX_PROBE_ROUTES).collect();
+        if shared.probe_running.swap(true, Ordering::AcqRel) {
+            return Err("a route measurement is already running".to_owned());
+        }
         shared.update(|live| {
             live.probe = Some(ProbeView {
                 state: "running".to_owned(),
@@ -1196,34 +1564,18 @@ impl NodeService {
                 elapsed_ms: 0,
                 bytes_per_second: 0,
                 error: None,
+                route_kind: None,
+                route_address: None,
+                scored: true,
             });
         });
         let shared_task = Arc::clone(shared);
-        let identity = shared.identity.clone();
-        self.runtime.spawn(async move {
-            let report = probe_throughput(&addr, &identity, Some(fingerprint), bytes).await;
-            shared_task.update(|live| {
-                live.probe = Some(match report {
-                    Ok(report) => ProbeView {
-                        state: "done".to_owned(),
-                        peer_id,
-                        peer_name,
-                        bytes: report.bytes,
-                        elapsed_ms: u64::try_from(report.elapsed.as_millis()).unwrap_or(u64::MAX),
-                        bytes_per_second: report.bytes_per_second(),
-                        error: None,
-                    },
-                    Err(error) => ProbeView {
-                        state: "failed".to_owned(),
-                        peer_id,
-                        peer_name,
-                        bytes,
-                        elapsed_ms: 0,
-                        bytes_per_second: 0,
-                        error: Some(error.to_string()),
-                    },
-                });
-            });
+        shared.runtime.spawn(async move {
+            probe_pass(&shared_task, peer_id, peer_name, fingerprint, routes, bytes).await;
+            shared_task.probe_running.store(false, Ordering::Release);
+            // Refresh the peer rows immediately so the new labels show up
+            // without waiting for the next discovery tick.
+            refresh_from_discovery(&shared_task, &[]);
         });
         Ok(json!({ "started": true, "bytes": bytes }))
     }
@@ -1282,8 +1634,25 @@ impl NodeService {
 }
 
 fn snapshot_value(shared: &Arc<Shared>) -> Result<Value, String> {
+    // Take the settings snapshot before the live lock so the order stays
+    // settings -> live, matching the rest of the node.
+    let (name, receive_dir, auto_accept, max_threads, transfer_profile, conflict) = {
+        let settings = shared.settings.lock().map_err(|_| "settings".to_owned())?;
+        (
+            settings.device_name.clone(),
+            settings.receive_dir.display().to_string(),
+            settings.auto_accept,
+            settings.max_threads,
+            settings.transfer_profile.clone(),
+            conflict_str(settings.conflict),
+        )
+    };
+    let auto_select_routes = shared
+        .routes
+        .lock()
+        .map(|book| book.auto_select())
+        .unwrap_or(true);
     let live = shared.live.lock().map_err(|_| "live state".to_owned())?;
-    let settings = shared.settings.lock().expect("settings");
     let fingerprint = hex_fingerprint(shared.identity.fingerprint());
     let device_id = bytes_hex(&shared.identity.device_id());
     Ok(json!({
@@ -1291,19 +1660,24 @@ fn snapshot_value(shared: &Arc<Shared>) -> Result<Value, String> {
         "status": {
             "device_id": device_id,
             "fingerprint": fingerprint,
-            "name": settings.device_name,
+            "name": name,
             "platform": platform_str(platform_from_os()),
             "port": live.actual_port,
-            "receive_dir": settings.receive_dir.display().to_string(),
-            "auto_accept": settings.auto_accept,
-            "max_threads": settings.max_threads,
-            "conflict": conflict_str(settings.conflict),
+            "receive_dir": receive_dir,
+            "auto_accept": auto_accept,
+            "max_threads": max_threads,
+            "transfer_profile": transfer_profile,
+            "auto_select_routes": auto_select_routes,
+            "conflict": conflict,
             "started_at": live.started_at,
             "interfaces": local_addresses()
                 .into_iter()
                 .filter(|addr| !addr.is_loopback())
                 .map(|addr| addr.to_string())
                 .collect::<Vec<_>>(),
+            // Interface names, link kinds and metadata for the connection
+            // centre. Kept beside `interfaces` so older clients still work.
+            "links": sparkdrop_net::local_links(),
         },
         "peers": &live.peers,
         "transfers": &live.transfers,
@@ -1446,24 +1820,43 @@ fn spawn_discovery(shared: Arc<Shared>, identity: Identity) {
         .ok();
 }
 
-fn refresh_from_discovery(shared: &Shared, discovered: &[DiscoveredPeer]) {
+fn refresh_from_discovery(shared: &Arc<Shared>, discovered: &[DiscoveredPeer]) {
     let trusted = shared
         .store
         .lock()
         .map(|store| store.list().unwrap_or_default())
         .unwrap_or_default();
     let now = now_unix();
-    let mut peers: Vec<PeerView> = discovered
-        .iter()
-        .map(|peer| {
+    let links = local_links();
+    let clock = Instant::now();
+    let mut persist: Vec<([u8; 16], Vec<StoredAddress>)> = Vec::new();
+    let mut peers: Vec<PeerView> = Vec::new();
+    {
+        let Ok(book) = shared.routes.lock() else {
+            return;
+        };
+        for peer in discovered {
             let record = trusted.iter().find(|item| item.device_id == peer.device_id);
-            PeerView {
-                id: bytes_hex(&peer.device_id),
+            let id = bytes_hex(&peer.device_id);
+            let base = peer_address_views(peer, &links);
+            let route_list = routes_from_views(&base, &links);
+            let addresses = apply_ranked(base, &book.ranked(&id, &route_list, clock));
+            let recommendation = book.recommendation(&id, &route_list, clock);
+            if let Some(record) = record {
+                let stored = addresses.iter().map(stored_from_view).collect::<Vec<_>>();
+                if !stored.is_empty() && stored != record.addresses {
+                    persist.push((peer.device_id, stored));
+                }
+            }
+            let address = addresses.first().map(PeerAddressView::address);
+            peers.push(PeerView {
+                id,
                 name: record.map_or_else(|| peer.name.clone(), |item| item.name.clone()),
                 platform: platform_str(
                     record.map_or(peer.platform, |item| platform_from_str(&item.platform)),
                 ),
-                address: peer.addr().map(|addr| addr.to_string()),
+                address,
+                addresses,
                 fingerprint: peer
                     .fingerprint
                     .map(hex_fingerprint)
@@ -1472,27 +1865,37 @@ fn refresh_from_discovery(shared: &Shared, discovered: &[DiscoveredPeer]) {
                 online: true,
                 last_seen: Some(now),
                 source: source_str(peer.sources),
-            }
-        })
-        .collect();
-    for record in trusted {
-        if peers
-            .iter()
-            .any(|peer| peer.id == bytes_hex(&record.device_id))
-        {
-            continue;
+                recommendation,
+            });
         }
-        peers.push(PeerView {
-            id: bytes_hex(&record.device_id),
-            name: record.name,
-            platform: record.platform,
-            address: None,
-            fingerprint: Some(hex_fingerprint(record.fingerprint)),
-            trusted: true,
-            online: false,
-            last_seen: record.last_seen,
-            source: "trusted".to_owned(),
-        });
+        for record in trusted {
+            if peers
+                .iter()
+                .any(|peer| peer.id == bytes_hex(&record.device_id))
+            {
+                continue;
+            }
+            let id = bytes_hex(&record.device_id);
+            let base: Vec<PeerAddressView> =
+                record.addresses.iter().map(stored_address_view).collect();
+            let route_list = routes_from_views(&base, &links);
+            let addresses = apply_ranked(base, &book.ranked(&id, &route_list, clock));
+            let recommendation = book.recommendation(&id, &route_list, clock);
+            let address = addresses.first().map(PeerAddressView::address);
+            peers.push(PeerView {
+                id,
+                name: record.name,
+                platform: record.platform,
+                address,
+                addresses,
+                fingerprint: Some(hex_fingerprint(record.fingerprint)),
+                trusted: true,
+                online: false,
+                last_seen: record.last_seen,
+                source: "trusted".to_owned(),
+                recommendation,
+            });
+        }
     }
     peers.sort_by(|left, right| {
         right
@@ -1502,6 +1905,263 @@ fn refresh_from_discovery(shared: &Shared, discovered: &[DiscoveredPeer]) {
             .then(left.name.to_lowercase().cmp(&right.name.to_lowercase()))
     });
     shared.update(|live| live.peers = peers);
+    if !persist.is_empty() {
+        if let Ok(store) = shared.store.lock() {
+            for (device_id, addresses) in persist {
+                let _ = store.set_addresses(device_id, &addresses);
+            }
+        }
+    }
+    maybe_probe(shared);
+}
+
+/// Recompute one peer's rows after a user override without waiting for the
+/// next discovery tick.
+fn rerank_peer(shared: &Arc<Shared>, id: &str) {
+    let addresses = shared
+        .live
+        .lock()
+        .ok()
+        .and_then(|live| {
+            live.peers
+                .iter()
+                .find(|peer| peer.id == id)
+                .map(|peer| peer.addresses.clone())
+        })
+        .unwrap_or_default();
+    if addresses.is_empty() {
+        return;
+    }
+    let links = local_links();
+    let routes = routes_from_views(&addresses, &links);
+    let clock = Instant::now();
+    let (ranked, recommendation) = match shared.routes.lock() {
+        Ok(book) => (
+            apply_ranked(addresses, &book.ranked(id, &routes, clock)),
+            book.recommendation(id, &routes, clock),
+        ),
+        Err(_) => return,
+    };
+    shared.update(|live| {
+        if let Some(peer) = live.peers.iter_mut().find(|peer| peer.id == id) {
+            peer.address = ranked.first().map(PeerAddressView::address);
+            peer.addresses = ranked;
+            peer.recommendation = recommendation;
+        }
+    });
+}
+
+fn route_view(route: &RouteCandidate, mbps: Option<f64>, rtt_ms: Option<u32>) -> RouteView {
+    let links = local_links();
+    RouteView {
+        kind: route.kind.as_str().to_owned(),
+        address: route.peer.to_string(),
+        interface: links
+            .iter()
+            .find(|link| link.address == route.local_ip)
+            .map(|link| link.interface.clone()),
+        mbps,
+        rtt_ms,
+    }
+}
+
+/// Copy ranking measurements onto the UI rows and order them like the routes.
+fn apply_ranked(base: Vec<PeerAddressView>, ranked: &[routes::RankedView]) -> Vec<PeerAddressView> {
+    let mut result = Vec::with_capacity(base.len());
+    for view in ranked {
+        let Some(mut address) = base
+            .iter()
+            .find(|address| {
+                format!("{}|{}|{}", address.kind, address.host, address.port) == view.key
+            })
+            .cloned()
+        else {
+            continue;
+        };
+        address.score = view.score;
+        address.measured = view.measured;
+        address.recommended = view.recommended;
+        address.fastest = view.fastest;
+        address.most_stable = view.most_stable;
+        address.cooling = view.cooling;
+        address.pinned = view.pinned;
+        address.rtt_ms = view.stats.rtt_ms;
+        address.mbps = view
+            .stats
+            .throughput_bps
+            .map(|bps| bps as f64 / 1_000_000.0);
+        address.note = view.cooling.then(|| "unreachable".to_owned());
+        result.push(address);
+    }
+    for address in base {
+        if !result
+            .iter()
+            .any(|item| item.host == address.host && item.port == address.port)
+        {
+            result.push(address);
+        }
+    }
+    result
+}
+
+/// Run a scoring probe in the background when a peer has several paths and the
+/// last measurement is stale. The UI never waits for this; it only changes the
+/// next recommendation.
+fn maybe_probe(shared: &Arc<Shared>) {
+    if shared.probe_running.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let busy = shared
+        .live
+        .lock()
+        .map(|live| {
+            live.transfers
+                .iter()
+                .any(|view| matches!(view.state.as_str(), "active" | "paused"))
+        })
+        .unwrap_or(true);
+    if busy {
+        shared.probe_running.store(false, Ordering::Release);
+        return;
+    }
+
+    let peer = shared.live.lock().ok().and_then(|live| {
+        live.peers
+            .iter()
+            .find(|peer| peer.online && peer.addresses.len() >= 2 && peer.fingerprint.is_some())
+            .map(|peer| {
+                (
+                    peer.id.clone(),
+                    peer.name.clone(),
+                    peer.fingerprint.clone().unwrap_or_default(),
+                    peer.addresses.clone(),
+                )
+            })
+    });
+    let Some((peer_id, peer_name, fingerprint_text, addresses)) = peer else {
+        shared.probe_running.store(false, Ordering::Release);
+        return;
+    };
+    let Ok(fingerprint) = parse_fingerprint(&fingerprint_text) else {
+        shared.probe_running.store(false, Ordering::Release);
+        return;
+    };
+    let links = local_links();
+    let routes = routes_from_views(&addresses, &links);
+    let now = Instant::now();
+    let needs = shared
+        .routes
+        .lock()
+        .map(|book| book.needs_probe(&routes, now))
+        .unwrap_or(false);
+    if !needs {
+        shared.probe_running.store(false, Ordering::Release);
+        return;
+    }
+    let routes: Vec<RouteCandidate> = routes.into_iter().take(MAX_PROBE_ROUTES).collect();
+    shared.update(|live| {
+        live.probe = Some(ProbeView {
+            state: "running".to_owned(),
+            peer_id: peer_id.clone(),
+            peer_name: peer_name.clone(),
+            bytes: PROBE_BYTES,
+            elapsed_ms: 0,
+            bytes_per_second: 0,
+            error: None,
+            route_kind: None,
+            route_address: None,
+            scored: true,
+        });
+    });
+    let shared_task = Arc::clone(shared);
+    shared.runtime.spawn(async move {
+        probe_pass(
+            &shared_task,
+            peer_id,
+            peer_name,
+            fingerprint,
+            routes,
+            PROBE_BYTES,
+        )
+        .await;
+        shared_task.probe_running.store(false, Ordering::Release);
+    });
+}
+
+/// Probe candidates sequentially and attribute each result to its route.
+async fn probe_pass(
+    shared: &Arc<Shared>,
+    peer_id: String,
+    peer_name: String,
+    fingerprint: [u8; 32],
+    routes: Vec<RouteCandidate>,
+    bytes: u64,
+) {
+    let identity = shared.identity.clone();
+    let started = Instant::now();
+    let mut best: Option<(sparkdrop_net::ProbeReport, RouteCandidate)> = None;
+    let mut last_error: Option<String> = None;
+    for route in routes {
+        if started.elapsed() >= PROBE_BUDGET {
+            break;
+        }
+        let result = probe_route(&route, &identity, Some(fingerprint), bytes).await;
+        let finished = Instant::now();
+        if let Ok(mut book) = shared.routes.lock() {
+            book.mark_probed(&route, finished);
+            match &result {
+                Ok(report) => {
+                    let rtt = u32::try_from(report.elapsed.as_millis()).unwrap_or(u32::MAX);
+                    book.observe(&route, rtt, Some(report.bytes_per_second()), finished);
+                }
+                Err(_) => book.fail(&route, finished),
+            }
+        }
+        match result {
+            Ok(report) => {
+                if best.as_ref().is_none_or(|(current, _)| {
+                    report.bytes_per_second() > current.bytes_per_second()
+                }) {
+                    best = Some((report, route));
+                }
+            }
+            Err(error) => {
+                last_error = Some(error.to_string());
+                if !error.is_retryable() {
+                    break;
+                }
+            }
+        }
+    }
+    let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    shared.update(|live| {
+        live.probe = Some(match best {
+            Some((report, route)) => ProbeView {
+                state: "done".to_owned(),
+                peer_id,
+                peer_name,
+                bytes: report.bytes,
+                elapsed_ms,
+                bytes_per_second: report.bytes_per_second(),
+                error: None,
+                route_kind: Some(route.kind.as_str().to_owned()),
+                route_address: Some(route.peer.to_string()),
+                scored: true,
+            },
+            None => ProbeView {
+                state: "failed".to_owned(),
+                peer_id,
+                peer_name,
+                bytes,
+                elapsed_ms,
+                bytes_per_second: 0,
+                error: last_error.or_else(|| Some("no route answered".to_owned())),
+                route_kind: None,
+                route_address: None,
+                scored: true,
+            },
+        });
+    });
 }
 
 fn source_str(source: DiscoverySource) -> String {
@@ -1514,6 +2174,9 @@ fn source_str(source: DiscoverySource) -> String {
     }
     if source.contains(DiscoverySource::MANUAL) {
         parts.push("manual");
+    }
+    if source.contains(DiscoverySource::UNICAST) {
+        parts.push("unicast");
     }
     if parts.is_empty() {
         "unknown".to_owned()
@@ -1630,8 +2293,14 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                     view.state = "completed".to_owned();
                     view.bytes_done = view.bytes_total.max(report.bytes);
                     view.files_done = view.files_total.max(report.files);
-                    view.speed_bps = 0;
+                    let seconds = now_unix_ms().saturating_sub(view.started_at) as f64 / 1000.0;
+                    view.speed_bps = if seconds > 0.0 {
+                        (report.bytes as f64 / seconds) as u64
+                    } else {
+                        view.speed_bps
+                    };
                     view.eta_seconds = None;
+                    view.stalled = false;
                     view.save_path = Some(report.path.display().to_string());
                     view.peer_id = peer_id.clone();
                     view.peer_name = peer_name.clone();
@@ -1705,6 +2374,7 @@ fn confirm_offer(
 /// Create the live transfer view and progress monitor for an accepted offer.
 fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
     let session = hex_session(&offer.session_id);
+    let started_at = now_unix_ms();
     shared.upsert_transfer(TransferView {
         session_id: session.clone(),
         direction: "receive".to_owned(),
@@ -1717,25 +2387,36 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
         files_total: offer.estimated_items,
         speed_bps: 0,
         eta_seconds: None,
+        stalled: false,
+        last_progress_at: started_at,
+        started_at,
         save_path: None,
         error: None,
         files: Vec::new(),
+        route: None,
     });
 
     let target = offer.estimated_bytes;
     let shared_for_monitor = Arc::clone(shared);
     let session_for_monitor = session;
     tokio::spawn(async move {
-        let mut last = 0_u64;
-        let mut tick = Instant::now();
+        let mut meter = SpeedMeter::new(Instant::now());
+        let mut last_bytes = 0_u64;
+        let mut last_progress_at = now_unix_ms();
         loop {
-            let done = progress.load(Ordering::Relaxed);
-            let speed = speed_of(&mut last, &mut tick, done);
+            let done = progress.load(Ordering::Relaxed).min(target);
+            let sample = meter.observe(Instant::now(), done);
+            if done > last_bytes {
+                last_bytes = done;
+                last_progress_at = now_unix_ms();
+            }
             let mut finished = false;
             shared_for_monitor.update_transfer(&session_for_monitor, |view| {
                 view.bytes_done = done;
-                view.speed_bps = speed;
-                view.eta_seconds = eta(done, target);
+                view.speed_bps = sample.bps;
+                view.stalled = sample.stalled;
+                view.last_progress_at = last_progress_at;
+                view.eta_seconds = eta(done, target, sample.bps, sample.stalled);
                 finished = view.state != "active";
             });
             if finished {
@@ -1775,23 +2456,19 @@ fn estimate_path(path: &Path, bytes: &mut u64, files: &mut u64) {
     }
 }
 
-fn speed_of(last_bytes: &mut u64, last_tick: &mut Instant, done: u64) -> u64 {
-    let elapsed = last_tick.elapsed();
-    if elapsed < Duration::from_millis(200) {
-        return 0;
-    }
-    let delta = done.saturating_sub(*last_bytes);
-    *last_bytes = done;
-    *last_tick = Instant::now();
-    (delta as f64 / elapsed.as_secs_f64()) as u64
-}
-
-fn eta(done: u64, total: u64) -> Option<u64> {
-    if total == 0 || done >= total {
+fn eta(done: u64, total: u64, bps: u64, stalled: bool) -> Option<u64> {
+    if stalled || total == 0 || done >= total || bps < 100_000 {
         return None;
     }
-    // The monitor refreshes twice a second; the estimate smooths that out.
-    Some((total - done) / 4_000_000)
+    let remaining = total - done;
+    Some(remaining.saturating_add(bps - 1) / bps)
+}
+
+/// Unix time in milliseconds for UI-facing timestamps.
+fn now_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
 fn platform_from_os() -> Platform {
@@ -1843,6 +2520,30 @@ fn conflict_from_str(value: &str) -> ConflictPolicy {
     }
 }
 
+fn normalize_profile(value: &str) -> Option<String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" | "auto" => Some("auto".to_owned()),
+        "weak_wifi" | "weak-wifi" | "wifi_weak" | "weak" => Some("weak_wifi".to_owned()),
+        "fast_lan" | "fast-lan" | "lan" | "fast" => Some("fast_lan".to_owned()),
+        "custom" => Some("custom".to_owned()),
+        _ => None,
+    }
+}
+
+/// Stream count and chunk override for a transfer profile.
+///
+/// `auto` leaves both to the existing adaptive controller. The fixed profiles
+/// are deliberately conservative: a weak 2.4 GHz link benefits more from four
+/// steady streams than from eight streams fighting for airtime.
+fn profile_tuning(profile: &str, max_threads: usize) -> (Option<usize>, Option<usize>) {
+    match profile {
+        "weak_wifi" => (Some(4), Some(1024 * 1024)),
+        "fast_lan" => (Some(8), Some(4 * 1024 * 1024)),
+        "custom" => ((2..=8).contains(&max_threads).then_some(max_threads), None),
+        _ => (None, None),
+    }
+}
+
 fn conflict_str(policy: ConflictPolicy) -> &'static str {
     match policy {
         ConflictPolicy::Ask => "ask",
@@ -1884,15 +2585,163 @@ fn device_id_from_fp(fingerprint: [u8; 32]) -> [u8; 16] {
     id
 }
 
+/// A resolved send/probe target: the preferred address plus every candidate
+/// route in preference order.
+struct ResolvedTarget {
+    addr: PeerAddr,
+    routes: Vec<RouteCandidate>,
+    fingerprint: [u8; 32],
+    peer_id: [u8; 16],
+    name: String,
+}
+
+fn resolved_target(
+    routes: Vec<RouteCandidate>,
+    fingerprint: [u8; 32],
+    peer_id: [u8; 16],
+    name: String,
+) -> Result<ResolvedTarget, String> {
+    let addr = routes
+        .first()
+        .ok_or_else(|| format!("no route to {name}"))?
+        .peer
+        .clone();
+    Ok(ResolvedTarget {
+        addr,
+        routes,
+        fingerprint,
+        peer_id,
+        name,
+    })
+}
+
+/// Build the UI-facing address list from discovery, deduplicated by host:port
+/// and ordered by cold-start preference.
+fn peer_address_views(peer: &DiscoveredPeer, links: &[LocalLink]) -> Vec<PeerAddressView> {
+    let set = RouteSet::from_addresses(
+        peer.addresses.iter().copied(),
+        peer.port,
+        links,
+        peer.sources,
+    );
+    set.routes()
+        .iter()
+        .map(|route| peer_address_view(route, links))
+        .collect()
+}
+
+fn peer_address_view(route: &RouteCandidate, links: &[LocalLink]) -> PeerAddressView {
+    PeerAddressView::base(route, links, source_str(route.source))
+}
+
+fn stored_address_view(address: &StoredAddress) -> PeerAddressView {
+    let host = address.host.clone();
+    let port = address.port;
+    let kind = address
+        .kind
+        .clone()
+        .unwrap_or_else(|| LinkKind::Unknown.as_str().to_owned());
+    let kind_enum = LinkKind::parse(&kind);
+    PeerAddressView {
+        host,
+        port,
+        kind,
+        interface: address.interface.clone(),
+        rtt_ms: address.rtt_ms,
+        mbps: address.mbps,
+        source: "stored".to_owned(),
+        score: 100.0 * kind_enum.prior(),
+        measured: address.mbps.is_some() || address.rtt_ms.is_some(),
+        recommended: false,
+        fastest: false,
+        most_stable: false,
+        cooling: false,
+        pinned: false,
+        note: None,
+    }
+}
+
+fn stored_from_view(address: &PeerAddressView) -> StoredAddress {
+    StoredAddress {
+        host: address.host.clone(),
+        port: address.port,
+        kind: Some(address.kind.clone()),
+        interface: address.interface.clone(),
+        rtt_ms: address.rtt_ms,
+        mbps: address.mbps,
+    }
+}
+
+/// Convert saved/UI address records back into routes, matching each peer
+/// address to the local link that can reach it. Saved interface names win when
+/// the adapter still exists; otherwise the highest-priority subnet match does.
+fn routes_from_views(addresses: &[PeerAddressView], links: &[LocalLink]) -> Vec<RouteCandidate> {
+    let mut routes: Vec<RouteCandidate> = Vec::new();
+    for address in addresses {
+        if routes
+            .iter()
+            .any(|route| route.peer.host == address.host && route.peer.port == address.port)
+        {
+            continue;
+        }
+        let ip = address.host.parse::<IpAddr>().ok();
+        let matched = ip.and_then(|ip| {
+            let subnet: Vec<&LocalLink> = links
+                .iter()
+                .filter(|link| link.address.is_ipv4() == ip.is_ipv4() && link.contains(ip))
+                .collect();
+            address
+                .interface
+                .as_deref()
+                .and_then(|name| subnet.iter().copied().find(|link| link.interface == name))
+                .or_else(|| {
+                    subnet
+                        .into_iter()
+                        .max_by(|left, right| left.kind.prior().total_cmp(&right.kind.prior()))
+                })
+        });
+        let local_ip = matched.map_or_else(|| unspecified_for(ip), |link| link.address);
+        routes.push(RouteCandidate::new(
+            PeerAddr::new(address.host.clone(), address.port),
+            local_ip,
+            LinkKind::parse(&address.kind),
+            DiscoverySource::MANUAL,
+        ));
+    }
+    routes
+}
+
+fn routes_for_address(
+    addr: &PeerAddr,
+    links: &[LocalLink],
+    source: DiscoverySource,
+) -> Vec<RouteCandidate> {
+    match addr.host.parse::<IpAddr>() {
+        Ok(ip) => RouteSet::from_addresses([ip], addr.port, links, source)
+            .routes()
+            .to_vec(),
+        Err(_) => vec![RouteCandidate::new(
+            addr.clone(),
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            LinkKind::Manual,
+            source,
+        )],
+    }
+}
+
+fn unspecified_for(address: Option<IpAddr>) -> IpAddr {
+    match address {
+        Some(IpAddr::V6(_)) => IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED),
+        _ => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+    }
+}
+
 /// Resolve a one-off send target from the discovery table.
 ///
 /// Discovery records are not trusted identities, but they are enough to pin
 /// the TLS handshake to the certificate the device announced. The receiver
 /// remains authoritative: it shows the offer dialog before any file is read.
-fn resolve_discovered_target(
-    peers: &[PeerView],
-    peer: &str,
-) -> Result<(PeerAddr, [u8; 32], [u8; 16], String), String> {
+fn resolve_discovered_target(peers: &[PeerView], peer: &str) -> Result<ResolvedTarget, String> {
     let discovered = peers
         .iter()
         .find(|item| item.online && item.id.starts_with(peer))
@@ -1914,20 +2763,51 @@ fn resolve_discovered_target(
             discovered.name
         ));
     }
-    let address = discovered
-        .address
-        .as_deref()
-        .ok_or_else(|| format!("peer {} has no address", discovered.name))?;
-    let addr = PeerAddr::parse(address).map_err(|error| error.to_string())?;
-    Ok((addr, fingerprint, peer_id, discovered.name.clone()))
+    let links = local_links();
+    let routes = if discovered.addresses.is_empty() {
+        let address = discovered
+            .address
+            .as_deref()
+            .ok_or_else(|| format!("peer {} has no address", discovered.name))?;
+        let addr = PeerAddr::parse(address).map_err(|error| error.to_string())?;
+        routes_for_address(&addr, &links, DiscoverySource::MANUAL)
+    } else {
+        routes_from_views(&discovered.addresses, &links)
+    };
+    resolved_target(routes, fingerprint, peer_id, discovered.name.clone())
 }
 
-fn reachable_host() -> String {
-    sparkdrop_net::local_addresses()
-        .into_iter()
-        .find(|addr| !addr.is_loopback() && matches!(addr, IpAddr::V4(_)))
-        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
-        .to_string()
+/// Pick the link a QR/manual address should advertise.
+///
+/// `requested` is the user's "share via" choice; without it the highest-ranked
+/// active IPv4 link wins (Ethernet → USB → Wi-Fi Direct → Wi-Fi → hotspot).
+fn reachable_link(requested: Option<LinkKind>) -> (String, Option<LinkKind>) {
+    let links = local_links();
+    let chosen = requested
+        .and_then(|kind| {
+            links
+                .iter()
+                .filter(|link| link.kind == kind)
+                .max_by(|left, right| {
+                    left.address
+                        .is_ipv4()
+                        .cmp(&right.address.is_ipv4())
+                        .then_with(|| left.interface.cmp(&right.interface))
+                })
+        })
+        .or_else(|| links.iter().find(|link| link.address.is_ipv4()))
+        .or_else(|| links.first());
+    match chosen {
+        Some(link) => (link.address.to_string(), Some(link.kind)),
+        None => (
+            local_addresses()
+                .into_iter()
+                .find(|addr| !addr.is_loopback() && matches!(addr, IpAddr::V4(_)))
+                .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
+                .to_string(),
+            None,
+        ),
+    }
 }
 
 fn default_device_name() -> String {
@@ -2019,20 +2899,165 @@ mod tests {
             name: "laptop".to_owned(),
             platform: "windows".to_owned(),
             address: Some("192.168.1.9:47200".to_owned()),
+            addresses: vec![PeerAddressView {
+                host: "192.168.1.9".to_owned(),
+                port: 47_200,
+                kind: "wifi".to_owned(),
+                interface: Some("wlan0".to_owned()),
+                rtt_ms: None,
+                mbps: None,
+                source: "udp".to_owned(),
+                score: 80.0,
+                measured: false,
+                recommended: false,
+                fastest: false,
+                most_stable: false,
+                cooling: false,
+                pinned: false,
+                note: None,
+            }],
             fingerprint: Some(hex_fingerprint(fingerprint)),
             trusted: false,
             online: true,
             last_seen: Some(now_unix()),
             source: "udp".to_owned(),
+            recommendation: None,
         }];
 
-        let (addr, resolved, peer_id, name) =
-            resolve_discovered_target(&peers, &id[..8]).expect("one-off target");
-        assert_eq!(addr.host, "192.168.1.9");
-        assert_eq!(addr.port, 47_200);
-        assert_eq!(resolved, fingerprint);
-        assert_eq!(peer_id, device_id_from_fp(fingerprint));
-        assert_eq!(name, "laptop");
+        let target = resolve_discovered_target(&peers, &id[..8]).expect("one-off target");
+        assert_eq!(target.addr.host, "192.168.1.9");
+        assert_eq!(target.addr.port, 47_200);
+        assert_eq!(target.routes.len(), 1);
+        assert_eq!(target.fingerprint, fingerprint);
+        assert_eq!(target.peer_id, device_id_from_fp(fingerprint));
+        assert_eq!(target.name, "laptop");
+    }
+
+    #[test]
+    fn discovered_peer_keeps_every_known_route() {
+        let fingerprint = [0xEF_u8; 32];
+        let id = bytes_hex(&device_id_from_fp(fingerprint));
+        let peer = PeerView {
+            id: id.clone(),
+            name: "phone".to_owned(),
+            platform: "android".to_owned(),
+            address: Some("192.168.42.129:47200".to_owned()),
+            addresses: vec![
+                PeerAddressView {
+                    host: "192.168.42.129".to_owned(),
+                    port: 47_200,
+                    kind: "usb".to_owned(),
+                    interface: Some("rndis0".to_owned()),
+                    rtt_ms: None,
+                    mbps: None,
+                    source: "udp+unicast".to_owned(),
+                    score: 95.0,
+                    measured: false,
+                    recommended: true,
+                    fastest: false,
+                    most_stable: false,
+                    cooling: false,
+                    pinned: false,
+                    note: None,
+                },
+                PeerAddressView {
+                    host: "192.168.1.8".to_owned(),
+                    port: 47_200,
+                    kind: "wifi".to_owned(),
+                    interface: Some("wlan0".to_owned()),
+                    rtt_ms: None,
+                    mbps: None,
+                    source: "udp".to_owned(),
+                    score: 80.0,
+                    measured: false,
+                    recommended: false,
+                    fastest: false,
+                    most_stable: false,
+                    cooling: false,
+                    pinned: false,
+                    note: None,
+                },
+            ],
+            fingerprint: Some(hex_fingerprint(fingerprint)),
+            trusted: false,
+            online: true,
+            last_seen: Some(now_unix()),
+            source: "udp+unicast".to_owned(),
+            recommendation: None,
+        };
+
+        let target = resolve_discovered_target(&[peer], &id[..8]).expect("multi-route target");
+        assert_eq!(target.routes.len(), 2);
+        assert_eq!(target.addr.host, "192.168.42.129");
+        assert_eq!(target.routes[0].kind, LinkKind::Usb);
+        assert_eq!(target.routes[1].kind, LinkKind::WifiLan);
+    }
+
+    #[test]
+    fn address_views_follow_link_priority_and_deduplicate() {
+        let fingerprint = [0x11_u8; 32];
+        let peer = DiscoveredPeer {
+            device_id: device_id_from_fp(fingerprint),
+            name: "desktop".to_owned(),
+            platform: Platform::Windows,
+            version: PROTOCOL_VERSION,
+            port: 47_200,
+            fingerprint: Some(fingerprint),
+            addresses: vec![
+                "192.168.1.20".parse().expect("wifi ip"),
+                "192.168.42.129".parse().expect("usb ip"),
+                "192.168.1.20".parse().expect("duplicate"),
+            ],
+            sources: DiscoverySource::MULTICAST | DiscoverySource::UNICAST,
+            last_seen: Instant::now(),
+        };
+        let links = vec![
+            LocalLink::new("wlan0", "192.168.1.5".parse().expect("ip"), 24),
+            LocalLink::new("rndis0", "192.168.42.5".parse().expect("ip"), 24),
+        ];
+
+        let addresses = peer_address_views(&peer, &links);
+        assert_eq!(addresses.len(), 2, "duplicate host:port is dropped");
+        assert_eq!(addresses[0].kind, "usb");
+        assert_eq!(addresses[0].interface.as_deref(), Some("rndis0"));
+        assert_eq!(addresses[1].kind, "wifi");
+        assert_eq!(addresses[1].interface.as_deref(), Some("wlan0"));
+    }
+
+    #[test]
+    fn stored_addresses_become_routes_with_the_saved_interface() {
+        let stored = [
+            StoredAddress {
+                host: "192.168.42.129".to_owned(),
+                port: 47_200,
+                kind: Some("usb".to_owned()),
+                interface: Some("rndis0".to_owned()),
+                rtt_ms: Some(1),
+                mbps: Some(38.4),
+            },
+            StoredAddress {
+                host: "192.168.42.129".to_owned(),
+                port: 47_200,
+                kind: Some("usb".to_owned()),
+                interface: Some("rndis0".to_owned()),
+                rtt_ms: None,
+                mbps: None,
+            },
+        ];
+        let views = stored.iter().map(stored_address_view).collect::<Vec<_>>();
+        let links = vec![
+            LocalLink::new("wlan0", "192.168.1.5".parse().expect("ip"), 24),
+            LocalLink::new("rndis0", "192.168.42.5".parse().expect("ip"), 24),
+        ];
+
+        let routes = routes_from_views(&views, &links);
+        assert_eq!(routes.len(), 1, "duplicate saved paths are dropped");
+        assert_eq!(routes[0].kind, LinkKind::Usb);
+        assert_eq!(
+            routes[0].local_ip,
+            "192.168.42.5".parse::<IpAddr>().expect("ip")
+        );
+        assert_eq!(routes[0].peer, PeerAddr::new("192.168.42.129", 47_200));
     }
 
     #[test]
@@ -2044,11 +3069,29 @@ mod tests {
             name: "phone".to_owned(),
             platform: "android".to_owned(),
             address: Some("192.168.1.8:47200".to_owned()),
+            addresses: vec![PeerAddressView {
+                host: "192.168.1.8".to_owned(),
+                port: 47_200,
+                kind: "wifi".to_owned(),
+                interface: None,
+                rtt_ms: None,
+                mbps: None,
+                source: "mdns".to_owned(),
+                score: 80.0,
+                measured: false,
+                recommended: false,
+                fastest: false,
+                most_stable: false,
+                cooling: false,
+                pinned: false,
+                note: None,
+            }],
             fingerprint: Some(hex_fingerprint(fingerprint)),
             trusted: false,
             online: true,
             last_seen: Some(now_unix()),
             source: "mdns".to_owned(),
+            recommendation: None,
         };
 
         peer.online = false;

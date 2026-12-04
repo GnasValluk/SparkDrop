@@ -166,16 +166,24 @@ pub enum StreamDecision {
 }
 
 /// Adaptive stream count (`plan.md` §4.6): start with two, probe by adding a
-/// stream, and keep it only while throughput improves by at least 10%. A failed
-/// probe removes the extra stream and stops adapting for the session.
+/// stream, and keep it only while throughput improves by at least 10%. A probe
+/// that does not help removes the extra stream and backs off for 30 seconds
+/// before trying again, up to three failed probes per session. The caller ticks
+/// this once per two-second interval.
 #[derive(Debug, Clone)]
 pub struct AdaptiveStreams {
     current: usize,
     max: usize,
     last_rate: Option<f64>,
     probe_baseline: Option<f64>,
-    exhausted: bool,
+    failed_probes: u8,
+    cooldown_ticks: u16,
 }
+
+/// Failed probes allowed before the controller stops adapting for this session.
+const MAX_FAILED_PROBES: u8 = 3;
+/// 30 seconds at the two-second adaptation interval.
+const COOLDOWN_TICKS: u16 = 15;
 
 impl AdaptiveStreams {
     #[must_use]
@@ -186,7 +194,8 @@ impl AdaptiveStreams {
             max,
             last_rate: None,
             probe_baseline: None,
-            exhausted: false,
+            failed_probes: 0,
+            cooldown_ticks: 0,
         }
     }
 
@@ -203,29 +212,34 @@ impl AdaptiveStreams {
     /// Feed one throughput sample (bytes per second) measured over the last
     /// interval. The first sample only seeds the baseline.
     pub fn observe(&mut self, rate: f64) -> StreamDecision {
+        if self.cooldown_ticks > 0 {
+            self.cooldown_ticks -= 1;
+            self.last_rate = Some(rate);
+            return StreamDecision::Keep;
+        }
         if self.last_rate.replace(rate).is_none() {
             return StreamDecision::Keep;
         }
 
         if let Some(baseline) = self.probe_baseline.take() {
-            if rate >= baseline * 1.10 && self.current < self.max {
-                // The extra stream paid off; probe once more.
-                self.probe_baseline = Some(rate);
-                self.current += 1;
-                return StreamDecision::Add;
-            }
             if rate >= baseline * 1.10 {
+                if self.current < self.max {
+                    // The extra stream paid off; probe once more.
+                    self.probe_baseline = Some(rate);
+                    self.current += 1;
+                    return StreamDecision::Add;
+                }
                 // It paid off but we are at the ceiling.
-                self.exhausted = true;
                 return StreamDecision::Keep;
             }
-            // No measurable gain: drop the stream we just added.
-            self.exhausted = true;
+            // No measurable gain: drop the stream we just added and back off.
             self.current = self.current.saturating_sub(1).max(1);
+            self.failed_probes = self.failed_probes.saturating_add(1);
+            self.cooldown_ticks = COOLDOWN_TICKS;
             return StreamDecision::Remove;
         }
 
-        if self.exhausted || self.current >= self.max {
+        if self.failed_probes >= MAX_FAILED_PROBES || self.current >= self.max {
             return StreamDecision::Keep;
         }
         self.probe_baseline = Some(rate);
@@ -326,8 +340,21 @@ mod tests {
         assert_eq!(adaptive.observe(100.0), StreamDecision::Add);
         assert_eq!(adaptive.observe(105.0), StreamDecision::Remove);
         assert_eq!(adaptive.current(), 2);
-        // A failed probe stops further attempts for this session.
+        // A failed probe backs off instead of retrying immediately.
         assert_eq!(adaptive.observe(500.0), StreamDecision::Keep);
+    }
+
+    #[test]
+    fn adaptive_retries_after_the_backoff_window() {
+        let mut adaptive = AdaptiveStreams::new(2, 8);
+        assert_eq!(adaptive.observe(100.0), StreamDecision::Keep);
+        assert_eq!(adaptive.observe(100.0), StreamDecision::Add);
+        assert_eq!(adaptive.observe(100.0), StreamDecision::Remove);
+        for _ in 0..15 {
+            assert_eq!(adaptive.observe(100.0), StreamDecision::Keep);
+        }
+        assert_eq!(adaptive.observe(100.0), StreamDecision::Add);
+        assert_eq!(adaptive.current(), 3);
     }
 
     #[test]

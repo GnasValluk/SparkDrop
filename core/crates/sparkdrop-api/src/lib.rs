@@ -31,13 +31,30 @@ pub enum Platform {
     Unknown,
 }
 
+/// One network path to a peer (Wi-Fi, Ethernet, USB, hotspot, Wi-Fi Direct or
+/// a manually entered address).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeerAddress {
+    pub host: String,
+    pub port: u16,
+    /// Stable link kind: `wifi`, `ethernet`, `usb`, `hotspot`, `wifi_direct`,
+    /// `manual` or `unknown`.
+    pub kind: String,
+    pub interface: Option<String>,
+    pub rtt_ms: Option<u32>,
+    pub mbps: Option<f32>,
+}
+
 /// A device visible on the local network or in the trust store.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Peer {
     pub id: DeviceId,
     pub name: String,
     pub platform: Platform,
+    /// Best route, kept for clients that predate [`Peer::addresses`].
     pub address: Option<String>,
+    /// Every known path, best first.
+    pub addresses: Vec<PeerAddress>,
     pub trusted: bool,
     pub online: bool,
 }

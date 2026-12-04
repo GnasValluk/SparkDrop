@@ -201,6 +201,9 @@ impl DiscoverySource {
     pub const MULTICAST: Self = Self(0b0001);
     pub const MDNS: Self = Self(0b0010);
     pub const MANUAL: Self = Self(0b0100);
+    /// A direct announcement sent to one address, used to bootstrap USB,
+    /// hotspot and Wi-Fi Direct paths where multicast may not cross.
+    pub const UNICAST: Self = Self(0b1000);
 
     #[must_use]
     pub fn contains(self, other: Self) -> bool {
@@ -257,6 +260,14 @@ impl DiscoveredPeer {
             sources: DiscoverySource::MULTICAST,
             last_seen: now,
         }
+    }
+
+    /// Build a peer record from a direct (unicast) announcement.
+    #[must_use]
+    pub fn from_unicast(announcement: &Announcement, addr: IpAddr, now: Instant) -> Self {
+        let mut peer = Self::from_announcement(announcement, addr, now);
+        peer.sources = DiscoverySource::UNICAST;
+        peer
     }
 
     /// Best address to connect to: prefer a non-loopback IPv4 literal.
@@ -720,6 +731,27 @@ impl DiscoverySession {
         self.table.observe(peer);
     }
 
+    /// Record a direct announcement that arrived outside multicast/mDNS, e.g.
+    /// after the user scans a QR code on a USB or hotspot network.
+    pub fn observe_unicast(&mut self, announcement: &Announcement, from: IpAddr) {
+        if Some(announcement.device_id) == self.announcement.as_ref().map(|item| item.device_id) {
+            return;
+        }
+        self.table.observe(DiscoveredPeer::from_unicast(
+            announcement,
+            from,
+            Instant::now(),
+        ));
+    }
+
+    /// Send one announcement straight to `target` (unicast bootstrap).
+    pub async fn announce_to(&self, target: SocketAddr) -> Result<usize, io::Error> {
+        match (&self.multicast, &self.announcement) {
+            (Some(multicast), Some(announcement)) => multicast.send_to(announcement, target).await,
+            _ => Ok(0),
+        }
+    }
+
     /// Drain queued multicast and mDNS events and expire stale peers.
     pub fn poll(&mut self) -> usize {
         let now = Instant::now();
@@ -1043,6 +1075,29 @@ mod tests {
         assert!(peer.sources.contains(DiscoverySource::MDNS));
         assert_eq!(peer.addresses.len(), 2);
         assert_eq!(peer.name, "test laptop");
+    }
+
+    #[test]
+    fn unicast_peers_merge_with_multicast_routes() {
+        let now = Instant::now();
+        let announcement = announcement();
+        let mut table = DiscoveryTable::new();
+        table.observe(DiscoveredPeer::from_announcement(
+            &announcement,
+            IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)),
+            now,
+        ));
+        table.observe(DiscoveredPeer::from_unicast(
+            &announcement,
+            IpAddr::V4(Ipv4Addr::new(192, 168, 42, 129)),
+            now,
+        ));
+
+        assert_eq!(table.len(), 1, "one device, two paths");
+        let peer = table.list().remove(0);
+        assert!(peer.sources.contains(DiscoverySource::MULTICAST));
+        assert!(peer.sources.contains(DiscoverySource::UNICAST));
+        assert_eq!(peer.addresses.len(), 2);
     }
 
     #[test]

@@ -493,6 +493,10 @@ pub struct PairingTicket {
     pub addr: PeerAddr,
     pub fingerprint: [u8; 32],
     pub token: [u8; 32],
+    /// Link the receiver built the QR for (`wifi`, `usb`, `wifi_direct`, ...).
+    /// Old parsers ignore it; new senders use it only for labels and routing
+    /// hints, never for trust.
+    pub kind: Option<String>,
 }
 
 impl PairingTicket {
@@ -502,19 +506,35 @@ impl PairingTicket {
             addr,
             fingerprint,
             token,
+            kind: None,
         }
     }
 
-    /// Encode as `sparkdrop://pair?host=...&port=...&fp=...&token=...`.
+    /// Attach the link kind for a QR created after the IP path is up.
+    #[must_use]
+    pub fn with_kind(mut self, kind: Option<&str>) -> Self {
+        self.kind = kind
+            .map(str::trim)
+            .filter(|kind| !kind.is_empty())
+            .map(str::to_owned);
+        self
+    }
+
+    /// Encode as `sparkdrop://pair?host=...&port=...&fp=...&token=...[&kind=...]`.
     #[must_use]
     pub fn to_uri(&self) -> String {
-        format!(
+        let mut uri = format!(
             "sparkdrop://pair?host={}&port={}&fp={}&token={}",
             percent_encode(&self.addr.host),
             self.addr.port,
             hex_fingerprint(self.fingerprint),
             hex_fingerprint(self.token)
-        )
+        );
+        if let Some(kind) = &self.kind {
+            uri.push_str("&kind=");
+            uri.push_str(&percent_encode(kind));
+        }
+        uri
     }
 
     /// Parse a QR link. `ip` is accepted as an alias for `host`.
@@ -529,12 +549,22 @@ impl PairingTicket {
         let mut port: Option<u16> = None;
         let mut fingerprint: Option<[u8; 32]> = None;
         let mut token: Option<[u8; 32]> = None;
+        let mut kind: Option<String> = None;
 
         for item in query.split('&').filter(|item| !item.is_empty()) {
             let (key, value) = item.split_once('=').ok_or(PairingError::Malformed)?;
             let value = percent_decode(value)?;
             match key {
                 "host" | "ip" => set_once(&mut host, value, "host")?,
+                "kind" => {
+                    let parsed = value.trim().to_ascii_lowercase();
+                    if parsed.is_empty() || parsed.len() > 32 {
+                        return Err(PairingError::Invalid("kind", value));
+                    }
+                    if kind.replace(parsed).is_some() {
+                        return Err(PairingError::Duplicate("kind"));
+                    }
+                }
                 "port" => {
                     let parsed = value
                         .parse::<u16>()
@@ -575,6 +605,7 @@ impl PairingTicket {
             addr: PeerAddr::new(host, port),
             fingerprint,
             token,
+            kind,
         })
     }
 }
@@ -754,6 +785,24 @@ mod tests {
         assert!(uri.starts_with("sparkdrop://pair?"));
         assert!(!uri.contains("fe80::1"), "host must be percent-encoded");
         assert_eq!(PairingTicket::parse(&uri).expect("parse"), ticket);
+    }
+
+    #[test]
+    fn ticket_carries_the_link_kind_additively() {
+        let ticket = PairingTicket::new(
+            PeerAddr::new("192.168.49.1", 47_200),
+            [0xAB; 32],
+            [0xCD; 32],
+        )
+        .with_kind(Some("wifi_direct"));
+        let uri = ticket.to_uri();
+        assert!(uri.contains("kind=wifi_direct"));
+        let parsed = PairingTicket::parse(&uri).expect("parse");
+        assert_eq!(parsed.kind.as_deref(), Some("wifi_direct"));
+        // An old QR without `kind` still parses and has no label.
+        let legacy =
+            PairingTicket::parse(&uri.replace("&kind=wifi_direct", "")).expect("legacy parse");
+        assert!(legacy.kind.is_none());
     }
 
     #[test]

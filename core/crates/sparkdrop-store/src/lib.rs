@@ -15,10 +15,11 @@ use std::{
 };
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Current schema version. Bump on every migration.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// SQL executed when creating a fresh database.
 pub const SCHEMA_SQL: &str = r#"
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS trusted_devices (
     fingerprint BLOB NOT NULL,
     paired_at   INTEGER NOT NULL,
     last_seen   INTEGER,
-    auto_accept INTEGER NOT NULL DEFAULT 0
+    auto_accept INTEGER NOT NULL DEFAULT 0,
+    addresses   TEXT
 );
 
 CREATE TABLE IF NOT EXISTS transfers (
@@ -90,8 +92,43 @@ pub enum StoreError {
     Corrupt(String),
 }
 
+/// One network path remembered for a trusted device.
+///
+/// Addresses are advisory: discovery refreshes them while the peer is online,
+/// and they let a later session try a known USB or Wi-Fi Direct route before
+/// discovery finds the peer again. Invalid or stale paths simply fail to
+/// connect and are replaced on the next observation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredAddress {
+    pub host: String,
+    pub port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mbps: Option<f64>,
+}
+
+impl StoredAddress {
+    /// Build a remembered path from its host, port and link kind.
+    #[must_use]
+    pub fn new(host: impl Into<String>, port: u16, kind: Option<String>) -> Self {
+        Self {
+            host: host.into(),
+            port,
+            kind,
+            interface: None,
+            rtt_ms: None,
+            mbps: None,
+        }
+    }
+}
+
 /// A device the user chose to trust, as persisted in SQLite.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrustedDevice {
     pub device_id: [u8; 16],
     pub name: String,
@@ -104,6 +141,9 @@ pub struct TrustedDevice {
     pub last_seen: Option<i64>,
     /// Accept transfers from this device without asking.
     pub auto_accept: bool,
+    /// Last known network paths, best first. Empty until discovery sees the
+    /// device after this schema version is deployed.
+    pub addresses: Vec<StoredAddress>,
 }
 
 impl TrustedDevice {
@@ -124,6 +164,7 @@ impl TrustedDevice {
             paired_at: now,
             last_seen: None,
             auto_accept: false,
+            addresses: Vec::new(),
         }
     }
 }
@@ -175,10 +216,15 @@ impl TrustStore {
         }
         if found < SCHEMA_VERSION {
             connection.execute_batch(SCHEMA_SQL)?;
-            // v1 databases already had a `transfers` table; CREATE TABLE IF
-            // NOT EXISTS above leaves it untouched, so apply the v2 column.
-            if found == 1 {
+            // Existing tables keep their old columns because `CREATE TABLE IF
+            // NOT EXISTS` leaves them untouched. Apply one additive migration
+            // per column, checking first so a partial/fresh database is safe.
+            if !has_column(&connection, "transfers", "source_paths")? {
                 connection.execute_batch("ALTER TABLE transfers ADD COLUMN source_paths TEXT;")?;
+            }
+            if !has_column(&connection, "trusted_devices", "addresses")? {
+                connection
+                    .execute_batch("ALTER TABLE trusted_devices ADD COLUMN addresses TEXT;")?;
             }
             connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
@@ -218,7 +264,8 @@ impl TrustStore {
     pub fn get(&self, device_id: [u8; 16]) -> Result<Option<TrustedDevice>, StoreError> {
         self.connection
             .query_row(
-                "SELECT device_id, name, platform, fingerprint, paired_at, last_seen, auto_accept
+                "SELECT device_id, name, platform, fingerprint, paired_at, last_seen,
+                        auto_accept, addresses
                  FROM trusted_devices WHERE device_id = ?1",
                 params![device_id.as_slice()],
                 row_to_device,
@@ -232,8 +279,9 @@ impl TrustStore {
     pub fn upsert(&self, device: &TrustedDevice) -> Result<(), StoreError> {
         self.connection.execute(
             "INSERT INTO trusted_devices
-                 (device_id, name, platform, fingerprint, paired_at, last_seen, auto_accept)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 (device_id, name, platform, fingerprint, paired_at, last_seen,
+                  auto_accept, addresses)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(device_id) DO UPDATE SET
                  name = excluded.name,
                  platform = excluded.platform,
@@ -248,9 +296,24 @@ impl TrustStore {
                 device.paired_at,
                 device.last_seen,
                 i64::from(device.auto_accept),
+                encode_addresses(&device.addresses)?,
             ],
         )?;
         Ok(())
+    }
+
+    /// Replace the remembered paths for a trusted device. The address list is
+    /// advisory; callers use this after discovery observes a better path.
+    pub fn set_addresses(
+        &self,
+        device_id: [u8; 16],
+        addresses: &[StoredAddress],
+    ) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "UPDATE trusted_devices SET addresses = ?2 WHERE device_id = ?1",
+            params![device_id.as_slice(), encode_addresses(addresses)?],
+        )?;
+        Ok(changed > 0)
     }
 
     /// Remove a trusted device. Returns whether a row was deleted.
@@ -265,7 +328,8 @@ impl TrustStore {
     /// All trusted devices, ordered by display name.
     pub fn list(&self) -> Result<Vec<TrustedDevice>, StoreError> {
         let mut statement = self.connection.prepare(
-            "SELECT device_id, name, platform, fingerprint, paired_at, last_seen, auto_accept
+            "SELECT device_id, name, platform, fingerprint, paired_at, last_seen,
+                    auto_accept, addresses
              FROM trusted_devices ORDER BY name COLLATE NOCASE, device_id",
         )?;
         let rows = statement.query_map([], row_to_device)?;
@@ -497,10 +561,39 @@ pub fn now_unix() -> i64 {
         .map_or(0, |duration| duration.as_secs().min(i64::MAX as u64) as i64)
 }
 
+fn has_column(connection: &Connection, table: &str, column: &str) -> Result<bool, StoreError> {
+    let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn encode_addresses(addresses: &[StoredAddress]) -> Result<String, StoreError> {
+    serde_json::to_string(addresses)
+        .map_err(|error| StoreError::Corrupt(format!("trusted device addresses: {error}")))
+}
+
+fn decode_addresses(raw: Option<String>) -> rusqlite::Result<Vec<StoredAddress>> {
+    let Some(raw) = raw.filter(|text| !text.trim().is_empty()) else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_str(&raw).map_err(|error| {
+        to_sql_error(StoreError::Corrupt(format!(
+            "trusted device addresses: {error}"
+        )))
+    })
+}
+
 fn row_to_device(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrustedDevice> {
     let device_id: Vec<u8> = row.get(0)?;
     let fingerprint: Vec<u8> = row.get(3)?;
     let auto_accept: i64 = row.get(6)?;
+    let addresses: Option<String> = row.get(7)?;
     Ok(TrustedDevice {
         device_id: device_id_from_blob(&device_id).map_err(to_sql_error)?,
         name: row.get(1)?,
@@ -509,6 +602,7 @@ fn row_to_device(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrustedDevice> {
         paired_at: row.get(4)?,
         last_seen: row.get(5)?,
         auto_accept: auto_accept != 0,
+        addresses: decode_addresses(addresses)?,
     })
 }
 
@@ -544,6 +638,46 @@ mod tests {
         for table in ["trusted_devices", "transfers", "settings"] {
             assert!(SCHEMA_SQL.contains(table), "schema is missing {table}");
         }
+        assert!(
+            SCHEMA_SQL.contains("addresses"),
+            "trusted devices need the multi-address column"
+        );
+    }
+
+    #[test]
+    fn addresses_roundtrip_as_json() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let device = sample(1, 2);
+        store.upsert(&device).expect("upsert");
+
+        let mut wifi = StoredAddress::new("192.168.1.20", 47_200, Some("wifi".into()));
+        wifi.interface = Some("wlan0".into());
+        let mut usb = StoredAddress::new("192.168.42.129", 47_200, Some("usb".into()));
+        usb.interface = Some("rndis0".into());
+        usb.mbps = Some(38.4);
+        let addresses = vec![wifi, usb];
+
+        assert!(
+            store
+                .set_addresses(device.device_id, &addresses)
+                .expect("set addresses")
+        );
+        let stored = store
+            .get(device.device_id)
+            .expect("get")
+            .expect("trusted device");
+        assert_eq!(stored.addresses, addresses);
+
+        // A plain upsert (re-pairing) must not erase remembered paths.
+        store.upsert(&device).expect("upsert again");
+        assert_eq!(
+            store
+                .get(device.device_id)
+                .expect("get")
+                .expect("trusted device")
+                .addresses,
+            addresses
+        );
     }
 
     #[test]
@@ -746,6 +880,68 @@ mod tests {
             Some(r#"["C:\\tmp\\file.bin"]"#)
         );
         assert!(records[1].source_paths.is_none());
+    }
+
+    #[test]
+    fn migrates_v2_trusted_devices_to_addresses() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("v2.sqlite3");
+        {
+            let connection = Connection::open(&path).expect("open sqlite");
+            connection
+                .execute_batch(
+                    "CREATE TABLE trusted_devices (
+                         device_id   BLOB PRIMARY KEY NOT NULL,
+                         name        TEXT NOT NULL,
+                         platform    TEXT NOT NULL,
+                         fingerprint BLOB NOT NULL,
+                         paired_at   INTEGER NOT NULL,
+                         last_seen   INTEGER,
+                         auto_accept INTEGER NOT NULL DEFAULT 0
+                     );
+                     INSERT INTO trusted_devices (
+                         device_id, name, platform, fingerprint, paired_at, auto_accept
+                     ) VALUES (
+                         x'01010101010101010101010101010101',
+                         'old phone', 'android',
+                         x'0202020202020202020202020202020202020202020202020202020202020202',
+                         100, 0
+                     );",
+                )
+                .expect("create v2 schema");
+            connection
+                .pragma_update(None, "user_version", 2)
+                .expect("set version");
+        }
+
+        let store = TrustStore::open(&path).expect("migrate");
+        let version: u32 = store
+            .connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("user_version");
+        assert_eq!(version, SCHEMA_VERSION);
+
+        let device = store.get([1; 16]).expect("get").expect("trusted device");
+        assert!(device.addresses.is_empty());
+
+        let addresses = vec![StoredAddress::new(
+            "192.168.1.5",
+            47_200,
+            Some("wifi".into()),
+        )];
+        assert!(
+            store
+                .set_addresses(device.device_id, &addresses)
+                .expect("set addresses")
+        );
+        assert_eq!(
+            store
+                .get(device.device_id)
+                .expect("get")
+                .expect("trusted device")
+                .addresses,
+            addresses
+        );
     }
 
     #[test]

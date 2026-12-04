@@ -8,8 +8,8 @@ use std::{
 };
 
 use sparkdrop_net::{
-    FileStatus, Identity, PeerAddr, ReceiveOptions, SendOptions, SessionCommand, probe_throughput,
-    receive_once, send_file, send_path,
+    DiscoverySource, FileStatus, Identity, LinkKind, PeerAddr, ReceiveOptions, RouteCandidate,
+    SendOptions, SessionCommand, probe_throughput, receive_once, send_file, send_path,
 };
 use sparkdrop_proto::ConflictPolicy;
 use tokio::{net::TcpListener, sync::mpsc};
@@ -24,6 +24,12 @@ async fn listener() -> (TcpListener, PeerAddr) {
         .expect("bind loopback");
     let port = listener.local_addr().expect("local addr").port();
     (listener, PeerAddr::new("127.0.0.1", port))
+}
+
+/// A port that was just released, so a connect is refused immediately.
+fn closed_loopback_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    listener.local_addr().expect("local addr").port()
 }
 
 fn set_mtime(path: &Path, seconds: u64) {
@@ -90,6 +96,76 @@ async fn transfers_one_file_over_mutual_tls() {
     assert_eq!(
         std::fs::read(received.path.join("payload.bin")).expect("read file"),
         data
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn control_connection_fails_over_to_the_next_route() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("failover.bin");
+    let out_dir = dir.path().join("received");
+    let data = payload(512 * 1024 + 9);
+    std::fs::write(&source, &data).expect("write source");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let sender_fp = sender.fingerprint();
+    let receiver_fp = receiver.fingerprint();
+
+    let (listener, addr) = listener().await;
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.expected_fingerprint = Some(sender_fp);
+            receive_once(&listener, &receiver, options).await
+        }
+    });
+
+    let local_ip = "127.0.0.1".parse().expect("ip");
+    let dead = PeerAddr::new("127.0.0.1", closed_loopback_port());
+    // The `addr` argument points nowhere on purpose: with routes present, the
+    // data connections must follow the route that won the control connection.
+    let unused_addr = PeerAddr::new("127.0.0.1", closed_loopback_port());
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.chunk_size = Some(64 * 1024);
+    options.routes = vec![
+        RouteCandidate::new(dead, local_ip, LinkKind::WifiLan, DiscoverySource::MANUAL),
+        RouteCandidate::new(
+            addr.clone(),
+            local_ip,
+            LinkKind::Ethernet,
+            DiscoverySource::MANUAL,
+        ),
+    ];
+    let trace = Arc::new(Mutex::new(None));
+    options.route_trace = Some(Arc::clone(&trace));
+
+    let sent = tokio::time::timeout(
+        Duration::from_secs(30),
+        send_file(&unused_addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out")
+    .expect("the second route should succeed");
+
+    let received = tokio::time::timeout(Duration::from_secs(30), server)
+        .await
+        .expect("server timed out")
+        .expect("join")
+        .expect("receive");
+
+    assert_eq!(sent.bytes, data.len() as u64);
+    assert_eq!(sent.digest, received.digest);
+    assert_eq!(
+        trace
+            .lock()
+            .expect("trace")
+            .as_ref()
+            .map(|route| route.kind),
+        Some(LinkKind::Ethernet),
+        "the trace must name the route that actually carried the session"
     );
 }
 

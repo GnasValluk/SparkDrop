@@ -1965,14 +1965,14 @@ dependencies = [
 
 [[package]]
 name = "sparkdrop-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "sparkdrop-bridge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flutter_rust_bridge",
  "rfd",
@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "sparkdrop-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sparkdrop-net",
  "sparkdrop-proto",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "sparkdrop-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "tempfile",
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "sparkdrop-net"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "filetime",
@@ -2025,7 +2025,7 @@ dependencies = [
 
 [[package]]
 name = "sparkdrop-node"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2038,7 +2038,7 @@ dependencies = [
 
 [[package]]
 name = "sparkdrop-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "postcard",
  "proptest",
@@ -2048,9 +2048,11 @@ dependencies = [
 
 [[package]]
 name = "sparkdrop-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]

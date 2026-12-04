@@ -178,6 +178,17 @@ pub struct SendOptions {
     pub commands: Option<mpsc::UnboundedReceiver<SessionCommand>>,
     /// Per-file status updates for the UI.
     pub on_file: Option<FileCallback>,
+    /// Bind every outgoing socket to this local address. `None` lets the OS
+    /// choose the interface (manual IP, unusual networks).
+    pub local_ip: Option<IpAddr>,
+    /// Candidate routes tried in order for the control connection. The winning
+    /// route's local address is reused for all data connections. Empty keeps
+    /// the single `addr` argument passed to [`send_path`].
+    pub routes: Vec<crate::RouteCandidate>,
+    /// Receives the route that carried the control connection for the latest
+    /// attempt. Callers use it to attribute a later failure to the path that
+    /// actually ran instead of guessing from the preference order.
+    pub route_trace: Option<Arc<Mutex<Option<crate::RouteCandidate>>>>,
     /// Test hook: drop a data connection each time the cumulative payload
     /// crosses one of these byte offsets. The reconnect path must recover
     /// without losing data.
@@ -197,6 +208,9 @@ impl fmt::Debug for SendOptions {
             .field("session_id", &self.session_id.map(|id| hex_session(&id)))
             .field("has_commands", &self.commands.is_some())
             .field("has_file_events", &self.on_file.is_some())
+            .field("local_ip", &self.local_ip)
+            .field("routes", &self.routes.len())
+            .field("has_route_trace", &self.route_trace.is_some())
             .field("drop_at_bytes", &self.drop_at_bytes)
             .finish()
     }
@@ -215,6 +229,9 @@ impl SendOptions {
             session_id: None,
             commands: None,
             on_file: None,
+            local_ip: None,
+            routes: Vec::new(),
+            route_trace: None,
             drop_at_bytes: None,
         }
     }
@@ -365,6 +382,11 @@ pub struct SendReport {
     pub wire_bytes: u64,
     /// How many times the session had to reconnect.
     pub reconnects: u32,
+    /// Route that actually carried the control connection, when discovery
+    /// produced candidates. Used to feed the scoring cache.
+    pub route: Option<crate::RouteCandidate>,
+    /// Time from TCP connect start to the route being chosen.
+    pub connect_rtt_ms: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -594,7 +616,13 @@ async fn run_send_attempt(
 ) -> Result<SendReport, NetError> {
     let config = identity.client_config(options.expected_fingerprint)?;
     let connector = TlsConnector::from(config);
-    let mut control = connect_tls(&connector, addr).await?;
+    let (mut control, data_addr, local_ip, route, connect_rtt) =
+        connect_control(&connector, addr, options).await?;
+    if let Some(trace) = options.route_trace.as_ref() {
+        if let Ok(mut slot) = trace.lock() {
+            *slot = route.clone();
+        }
+    }
     let peer_fingerprint = peer_fingerprint(control.get_ref().1.peer_certificates())?;
 
     write_control(
@@ -676,7 +704,10 @@ async fn run_send_attempt(
 
     let queue = Arc::new(WorkQueue::new());
     let worker = SenderWorker {
-        addr: addr.clone(),
+        // Data connections must use the peer address that won the control
+        // connection, not the pre-failover candidate.
+        addr: data_addr,
+        local_ip,
         identity: identity.clone(),
         expected: Some(options.expected_fingerprint.unwrap_or(peer_fingerprint)),
         token,
@@ -862,6 +893,8 @@ async fn run_send_attempt(
             streams,
             &remote_completed,
             &options.on_file,
+            route.clone(),
+            connect_rtt,
         )
         .await;
     }
@@ -899,6 +932,8 @@ async fn run_send_attempt(
         streams,
         &remote_completed,
         &options.on_file,
+        route,
+        connect_rtt,
     )
     .await
 }
@@ -1134,6 +1169,8 @@ async fn finish_attempt(
     streams: usize,
     remote_completed: &HashSet<u32>,
     on_file: &Option<FileCallback>,
+    route: Option<crate::RouteCandidate>,
+    connect_rtt_ms: Option<u32>,
 ) -> Result<SendReport, NetError> {
     for file in &plan.chunk_files {
         if remote_completed.contains(&file.file_id) {
@@ -1209,6 +1246,8 @@ async fn finish_attempt(
         session_id: [0; 16],
         wire_bytes: 0,
         reconnects: 0,
+        route,
+        connect_rtt_ms,
     })
 }
 
@@ -1706,6 +1745,8 @@ impl WorkQueue {
 #[derive(Clone)]
 struct SenderWorker {
     addr: PeerAddr,
+    /// Bind data sockets to the same interface the control connection used.
+    local_ip: Option<IpAddr>,
     identity: Identity,
     expected: Option<[u8; 32]>,
     token: [u8; 32],
@@ -1798,6 +1839,7 @@ async fn run_sender_worker(
     }
     let tls = open_data_connection(
         &worker.addr,
+        worker.local_ip,
         &worker.identity,
         worker.expected,
         worker.token,
@@ -2189,13 +2231,14 @@ fn digest_from_digests(
 
 async fn open_data_connection(
     addr: &PeerAddr,
+    local_ip: Option<IpAddr>,
     identity: &Identity,
     expected: Option<[u8; 32]>,
     token: [u8; 32],
 ) -> Result<client::TlsStream<TcpStream>, NetError> {
     let config = identity.client_config(expected)?;
     let connector = TlsConnector::from(config);
-    let mut tls = connect_tls(&connector, addr).await?;
+    let mut tls = connect_tls_via(&connector, addr, local_ip).await?;
     write_control(
         &mut tls,
         &ControlMessage::DataHello {
@@ -2215,18 +2258,80 @@ async fn open_data_connection(
     }
 }
 
+/// Try candidate routes with happy eyeballs and return the first TLS session
+/// together with the route that produced it. Non-retryable failures
+/// (certificate pinning, protocol violations) abort instead of cycling
+/// through routes.
+async fn connect_control(
+    connector: &TlsConnector,
+    addr: &PeerAddr,
+    options: &SendOptions,
+) -> Result<
+    (
+        client::TlsStream<TcpStream>,
+        PeerAddr,
+        Option<IpAddr>,
+        Option<crate::RouteCandidate>,
+        Option<u32>,
+    ),
+    NetError,
+> {
+    if options.routes.is_empty() {
+        let started = Instant::now();
+        let local = options.local_ip.filter(|ip| !ip.is_unspecified());
+        let tls = connect_tls_via(connector, addr, local).await?;
+        let rtt = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        return Ok((tls, addr.clone(), local, None, Some(rtt)));
+    }
+
+    let started = Instant::now();
+    let mut remaining = options.routes.clone();
+    let mut last_error = None;
+    while !remaining.is_empty() {
+        let (tcp, route) = crate::connect_any(&remaining).await?;
+        let rtt = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        remaining.retain(|candidate| candidate.peer != route.peer || candidate.kind != route.kind);
+        match tls_over_tcp(connector, tcp).await {
+            Ok(tls) => {
+                return Ok((
+                    tls,
+                    route.peer.clone(),
+                    route.bind_addr(),
+                    Some(route),
+                    Some(rtt),
+                ));
+            }
+            Err(error) if !error.is_retryable() => return Err(error),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| NetError::Protocol("no route candidates".into())))
+}
+
 pub(crate) async fn connect_tls(
     connector: &TlsConnector,
     addr: &PeerAddr,
+) -> Result<client::TlsStream<TcpStream>, NetError> {
+    connect_tls_via(connector, addr, None).await
+}
+
+pub(crate) async fn connect_tls_via(
+    connector: &TlsConnector,
+    addr: &PeerAddr,
+    local_ip: Option<IpAddr>,
+) -> Result<client::TlsStream<TcpStream>, NetError> {
+    let tcp = crate::connect_via(local_ip, addr).await?;
+    tls_over_tcp(connector, tcp).await
+}
+
+async fn tls_over_tcp(
+    connector: &TlsConnector,
+    tcp: TcpStream,
 ) -> Result<client::TlsStream<TcpStream>, NetError> {
     let server_name = SERVER_NAME
         .to_owned()
         .try_into()
         .map_err(|_| NetError::Protocol("invalid TLS server name".into()))?;
-    let tcp = TcpStream::connect((addr.host.as_str(), addr.port))
-        .await
-        .map_err(NetError::Io)?;
-    tcp.set_nodelay(true).map_err(NetError::Io)?;
     connector.connect(server_name, tcp).await.map_err(|error| {
         // A failed certificate pin is a configuration problem, not a flaky
         // network. Surfacing it as a TLS error keeps it out of the retry loop.
