@@ -119,6 +119,16 @@ người dùng bấm biểu tượng lần nữa.
 - Dart quyết định có gửi hay không qua `NotificationService` (bật tổng, lời mời,
   kết quả, chỉ khi chạy nền, chống trùng theo phiên).
 
+## Thông tin link và cài đặt mạng
+
+- Runner trả lời `sparkdrop/desktop.networkLinks` bằng `GetAdaptersAddresses`
+  (không parse `netsh`): loại link, tên adapter, IPv4/IPv6, prefix, tốc độ liên
+  kết. APIPA `169.254/16` vẫn hiện để Ethernet cáp trực tiếp dùng được.
+- `openNetworkSettings` mở `ms-settings:network-mobilehotspot`,
+  `ms-settings:network-wifi` hoặc `ms-settings:network-status`. SparkDrop không
+  tự bật hotspot; người dùng bật trong Windows Settings rồi làm mới.
+- Wi-Fi Direct không được hỗ trợ trên Windows; chỉ Android ↔ Android.
+
 ## Giới hạn đã biết
 
 - Chưa ký số: Windows SmartScreen có thể cảnh báo ở lần chạy đầu.

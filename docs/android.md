@@ -41,11 +41,29 @@ Nếu `cargo ndk` báo thiếu NDK, đặt `ANDROID_NDK_HOME` trỏ tới
 
 | Thành phần | Vai trò |
 |---|---|
-| `MainActivity.kt` | Kênh `sparkdrop/platform`: đường dẫn ứng dụng, multicast lock, SAF picker, mở file, điều khiển foreground service |
+| `MainActivity.kt` | Kênh `sparkdrop/platform`: đường dẫn ứng dụng, multicast lock, SAF picker, mở file, điều khiển foreground service, link info, Wi-Fi Direct |
+| `NetworkBridge.kt` | Đọc loại link/SSID/băng tần/kênh/tốc độ adapter từ `ConnectivityManager` + `WifiManager`; mở panel cài đặt mạng |
+| `WifiDirectBridge.kt` | `WifiP2pManager`: tạo/tham gia/rời nhóm, nhận `groupOwnerAddress` cho QR |
 | `TransferService.kt` | Foreground service `dataSync` giữ tiến trình sống khi tắt màn hình; notification tiến trình |
 | `mobile_scanner` | Quét QR ghép đôi bằng camera; cần quyền `CAMERA`, khai báo camera là không bắt buộc |
 | `jniLibs/libsparkdrop_bridge.so` | Cầu nối FRB do Gradle build |
 | Rust `sparkdrop-node` | Runtime, discovery, pairing, truyền file (không đổi so với desktop) |
+
+### Link info và Wi-Fi Direct
+
+- `networkLinks` trả `kind`, `interface`, `address`, `prefix_len`, `link_mbps`,
+  `ssid`, `band_ghz`, `channel`. Dart chỉ coi đây là metadata hiển thị; Rust vẫn
+  là nguồn quyết định interface/route.
+- Quyền: `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `NEARBY_WIFI_DEVICES`
+  (`neverForLocation`, API 33+) và `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`
+  (tối đa API 32). Ứng dụng không tự bật Wi-Fi/hotspot/USB tethering; chỉ mở
+  `Settings.ACTION_WIFI_SETTINGS`, `android.settings.TETHER_SETTINGS` hoặc
+  `Settings.ACTION_WIRELESS_SETTINGS`.
+- Wi-Fi Direct chỉ Android ↔ Android: `createGroup` hoặc `connect` với WPS PBC.
+  Sau khi nhóm lên, owner phát QR `kind=wifi_direct` dùng IP `p2p0`. Multicast
+  trên `p2p0` có thể bị chặn nên QR/IP thủ công là đường chính.
+- Nhóm Wi-Fi Direct **không** phải trust: vẫn TLS 1.3 mutual + fingerprint và
+  SAS khi ghép mới. `removeGroup` được gọi khi rời nhóm hoặc activity bị huỷ.
 
 ### Đường dẫn dữ liệu
 

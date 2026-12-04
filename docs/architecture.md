@@ -121,13 +121,44 @@ discovery::DiscoverySession
 - Ghép đôi trên mobile có nút quét QR (`mobile_scanner`); desktop dán liên kết
   `sparkdrop://pair?...` hoặc chọn thiết bị gần để điền địa chỉ.
 - Announce phát trên mọi interface IPv4; bản ghi trùng `device_id` chỉ hiện một lần.
+- Bảng discovery giữ mọi địa chỉ nguồn của một `device_id`; `PeerView.addresses[]`
+  dedup theo `host:port` rồi ghép với `LocalLink` cùng subnet thành
+  `RouteCandidate` (USB, hotspot, Wi-Fi Direct, Wi-Fi/Ethernet). Đường có ưu tiên
+  cold-start cao hơn đứng đầu và vẫn giữ `address` cho client cũ.
+- Khi discovery im lặng (USB, hotspot, Wi-Fi Direct), node thử các địa chỉ đã lưu
+  trong `trusted_devices.addresses`. Send và probe đi lần lượt qua route set;
+  lỗi TLS/pinning dừng failover thay vì che mất sai lệch danh tính.
+
+### Link provider và chọn đường
+
+```
+if_addrs ─→ link::local_links() ─┐
+                                  ├→ RouteCandidate{peer, local_ip, kind, source}
+discovery addresses ──────────────┘
+        → RouteBook (SQLite pin + đo tạm thời)
+          ├─ score = 0,55 tốc độ + 0,30 ổn định + 0,10 RTT + 0,05 prior loại link
+          ├─ nhãn: recommended / fastest / most_stable
+          ├─ route lỗi → cooling 30 s, vẫn giữ làm phương án cuối
+          └─ probe 1 MiB khi route mới hoặc số đo cũ
+```
+
+- Chỉ 6 loại link: Wi-Fi LAN, Ethernet, USB tethering, hotspot, Wi-Fi Direct
+  (Android ↔ Android) và IP/QR thủ công. Không có Bluetooth PAN, NAN, NFC, relay
+  hay Wi-Fi Direct trên Windows.
+- Mọi đường dùng chung TLS 1.3 mutual + fingerprint pinning. Wi-Fi Direct/hotspot
+  không được tin mặc định; ghép mới vẫn qua PIN/SAS.
+- Dart chỉ hiển thị metadata (SSID, băng tần, kênh, link rate) do shell Android
+  hoặc Windows báo; Rust vẫn quyết định interface nào tồn tại và route nào thắng.
+- `route_set` lưu `route_auto_select` toàn cục và `route_pin:<peer>` theo thiết bị.
+- Không đổi wire protocol: `kind` chỉ là field tùy chọn trong QR bootstrap và
+  `status.links`, `addresses[]`, `recommendation` là field JSON/FFI.
 
 ## 4. FFI
 
 - `flutter_rust_bridge` v2, code sinh trong `app/lib/src/rust/` (không sửa tay).
 - Bề mặt bridge tối thiểu: `sd_call(cmd: String) -> String`, `sd_version`,
   `sd_protocol_version`, `sd_pick_paths`, `sd_open_path`; Dart trao đổi JSON với
-  `sparkdrop-node` và poll snapshot 600 ms.
+  `sparkdrop-node` và poll snapshot 500 ms.
 - Lệnh trả về nhanh; việc dài (gửi/nhận/probe) chạy trong task của node và tiến
   trình được đọc từ snapshot. Lệnh điều khiển phiên (`pause`/`resume`/`cancel`)
   gửi qua kênh riêng, không chờ engine.
@@ -190,6 +221,10 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
 - `transfers.source_paths` (schema v2) lưu JSON các path nguồn của phiên gửi để UI
   có thể "Tiếp tục" sau khi khởi động lại; phiên nhận để `NULL`. Resume thủ công
   dùng lại `session_id` + journal ở bên nhận.
+- `trusted_devices.addresses` (schema v3) lưu JSON danh sách đường gần nhất
+  (`host`, `port`, `kind`, `interface`, `rtt_ms`, `mbps`). Ghi best-effort khi
+  discovery thấy danh sách đổi; lỗi JSON chỉ làm mất gợi ý offline, không chặn
+  ghép đôi hay gửi file.
 - Log: `tracing` JSON, xoay vòng, không chứa nội dung file; "Xuất chẩn đoán" ghi
   snapshot JSON (trạng thái, peer, transfer, cảnh báo) vào `<store>/logs/`.
 

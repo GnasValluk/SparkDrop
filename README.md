@@ -21,9 +21,9 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.1.3.exe` | Single file, runs directly; shows setup on first launch |
-| Windows 11 ARM64 | `SparkDrop-0.1.3.exe` | Runs the x64 build under Windows 11 emulation |
-| Android 7.0+ | `SparkDrop-0.1.3-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| Windows 10/11 x64 | `SparkDrop-0.2.0.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.2.0.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.2.0-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
@@ -33,6 +33,8 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 ## Features
 
 - **Local network only:** mDNS and UDP multicast discovery, PIN/QR pairing with SAS confirmation, no relay server.
+- **Six links, one flow:** Wi-Fi LAN, Ethernet, USB tethering, hotspot, Android ↔ Android Wi-Fi Direct and manual IP/QR. Every path uses the same TLS 1.3 mutual + pinned fingerprint handshake; manual IP and Wi-Fi Direct still require PIN/SAS when pairing.
+- **Automatic route choice:** every peer advertises all known addresses; SparkDrop measures the routes, labels the recommended/fastest/most stable one with a plain-language reason, and fails over over when a route drops.
 - **Send first, pair later:** devices on the same network can receive a one-off transfer after accepting the prompt, without pairing first.
 - **Secure by default:** mutual TLS 1.3, pinned fingerprints, and changed fingerprints are rejected before the PIN check.
 - **Built for large transfers:** paged manifests, small-file batching, adaptive streams, resume after network loss, pause, resume and cancel.
@@ -41,7 +43,8 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 - **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
 - **Clear device state:** online and offline devices are separated, with an explicit status pill and last-seen time; sending and link tests are disabled while a device is offline.
 - **Send to several devices:** independent sessions to up to three peers on desktop (two on mobile), each with its own progress and cancel controls.
-- **Diagnostics that make sense:** a live combined throughput gauge for the whole node, plus a per-device TLS link test with 8, 32 or 128 MiB payloads.
+- **Diagnostics that make sense:** a live combined throughput gauge for the whole node, a 60-second sparkline, live link chips (SSID, band, channel, adapter rate) and a per-device TLS link test with 8, 32 or 128 MiB payloads.
+- **Connection Center:** one screen for every local link, the routes and recommendation for each peer, pin/unpin a route, re-probe, and open the OS network/hotspot panel.
 - **Maintenance:** reset the app or uninstall it from Settings.
 
 ## Screenshots
@@ -89,9 +92,9 @@ See [docs/ui-ux-plan.md](docs/ui-ux-plan.md) and [docs/brand.md](docs/brand.md).
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.1.3 |
+| Windows 10/11 x64 | Released 0.2.0 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.1.3, tested on an emulator |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.2.0, tested on an emulator |
 | macOS / iOS | Deferred |
 | Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 

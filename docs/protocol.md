@@ -195,10 +195,12 @@ Sender                                      Receiver
   cùng một SAS ở cả hai phía. Từ chối ở bất kỳ phía nào → `AUTH_FAILED`.
 - Thành công: mỗi phía lưu `{device_id, name, platform, fingerprint, paired_at}`
   vào SQLite. `auto_accept` chỉ áp dụng cho thiết bị đã tin cậy.
-- QR link: `sparkdrop://pair?host=<percent-encoded>&port=<u16>&fp=<64 hex>&token=<64 hex>`.
+- QR link: `sparkdrop://pair?host=<percent-encoded>&port=<u16>&fp=<64 hex>&token=<64 hex>[&kind=wifi|ethernet|usb|hotspot|wifi_direct|manual][&name=<percent-encoded>]`.
   Parser chấp nhận `ip` như bí danh của `host`, bỏ qua tham số lạ để tiến hóa,
-  và từ chối trùng khóa/giá trị sai. Nhập tay `host:port` + PIN là chế độ dự phòng
-  khi QR hoặc mDNS không dùng được.
+  và từ chối trùng khóa/giá trị sai. `kind`/`name` chỉ là bootstrap cục bộ; không
+  thay đổi frame hay `PROTOCOL_VERSION`. Nhập tay `host`/`host:port` (mặc định
+  cổng 47200) + PIN là chế độ dự phòng khi QR hoặc mDNS không dùng được; địa chỉ
+  IPv6 có thể kèm `%iface`/scope id.
 
 ### 3.4 Discovery
 

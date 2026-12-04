@@ -2,7 +2,43 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- **Tự chọn đường và đề xuất:** điểm tổng hợp từ tốc độ, độ ổn định, độ trễ và
+  loại link; nhãn **Đề xuất / Nhanh nhất / Ổn định nhất** kèm lý do lấy từ Rust.
+  Ghim đường theo từng thiết bị hoặc quay lại tự động; route thất bại tạm thời
+  bị hạ ưu tiên nhưng vẫn giữ làm phương án cuối.
+- **Trung tâm kết nối:** màn mới liệt kê đường đang có (Wi-Fi, Ethernet, USB,
+  hotspot, Wi-Fi Direct) với IP/SSID/băng tần/kênh/tốc độ adapter, route tới
+  từng thiết bị, đổi/ghim đường, đo lại và nút mở cài đặt mạng của hệ điều hành.
+- **QR và IP thủ công theo link:** chọn link phát QR; IP thủ công chấp nhận IPv4,
+  IPv6 và `host:port`, mặc định cổng 47200; thiết bị lạ vẫn phải ghép PIN/SAS.
+- **Wi-Fi Direct (Android ↔ Android):** tạo/tham gia nhóm qua `WifiP2pManager`,
+  QR dùng IP nhóm; không tin nhóm mặc định, vẫn TLS + SAS.
+- **Hồ sơ truyền:** tự động, Wi-Fi yếu, LAN nhanh hoặc tùy chỉnh; số luồng và
+  chunk thích nghi theo hồ sơ.
+- **Thông tin link trên desktop:** Windows đọc adapter qua `GetAdaptersAddresses`
+  để hiển thị loại link, tốc độ liên kết và mở Mobile Hotspot settings.
+- **Nhiều đường kết nối cho mỗi thiết bị:** danh sách thiết bị công bố mọi địa
+  chỉ đã thấy (`addresses[]` kèm loại link, interface và độ ưu tiên); gửi và đo
+  đường truyền thử lần lượt từng đường, tự chuyển khi đường đầu không nối được.
+  Địa chỉ gần nhất được lưu vào SQLite (schema v3) nên vẫn gửi được khi UDP/mDNS
+  bị chặn trên USB, hotspot hoặc Wi-Fi Direct.
+- **Tốc độ và thời gian còn lại thật:** tốc độ tính trên cửa sổ 1,5 giây và giữ
+  2 giây, ETA theo tiến trình thực; thẻ truyền phân biệt "Đang kết nối", "Đang
+  chờ dữ liệu" và "Kết nối có vẻ chậm" thay cho "—" giả.
+
+### Changed
+
+- Danh sách thiết bị tự làm mới mỗi 500 ms khi có phiên chạy; chẩn đoán có thêm
+  `links[]` (loại link, interface, SSID, băng tần, kênh, tốc độ adapter) và
+  sparkline 60 giây để hiển thị đường đang dùng.
+- Thẻ truyền hiện chip đường (`USB · 38 MB/s`) và snackbar "Đã chuyển sang …"
+  khi failover; trang Gửi hiện chip đường và nút đổi đường trước khi gửi.
+- Cài đặt có công tắc tự chọn đường và bộ chọn hồ sơ truyền.
+- Protocol giữ **v5**; chỉ thêm field FFI/JSON và field `kind` tùy chọn trong QR.
 
 ## [0.1.3] - 2026-12-04
 

@@ -156,6 +156,7 @@ LAN thật. Vì vậy các ô KPI LAN ở trên vẫn để trống thay vì suy
 
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
+| 2026-12-04 | 0.2.0 | Soak harness sau thay đổi route set/failover/`SpeedMeter` | Loopback release, 16 MiB × 4 luồng, 20,1 s: 268 vòng, 4,50 GB, 223,7 MB/s; RSS 13,2 → 17,3 MiB (+6,5 MiB); digest khớp |
 | 2026-12-03 | M9 | B3 + pool ghi batch cố định 8 luồng; node giữ 256 file gần nhất | 100k × 4 KB một thư mục: 940 file/s (trần tạo file thô 1.210 file/s); 20k chia 8 thư mục: 1.556 file/s; digest + SHA-256 khớp |
 | 2026-12-03 | M9 | Fuzz/proptest parser, soak harness, timeout handshake, rà soát bảo mật | proptest 10 property × 512 case pass; phát hiện và sửa panic UTF-8 trong `parse_fingerprint`; soak 20 s tăng RSS 5,4 MiB, digest khớp |
 | 2026-12-01 | M4 | Journal resume + pause/cancel + reconnect | Loopback 6 MiB cắt 3 lần: 3 reconnect, 0 byte gửi lại, digest + nội dung khớp; 256 MiB kill + `--resume`: gửi lại 92,3 MB, SHA-256 khớp |
@@ -163,3 +164,32 @@ LAN thật. Vì vậy các ô KPI LAN ở trên vẫn để trống thay vì suy
 | 2026-11-30 | M2 | N kết nối dữ liệu + adaptive streams | Loopback 1 GiB 4 luồng: hash khớp, 515 MB/s (debug) |
 | 2026-11-30 | M1 | TLS mutual + CLI send/receive | Loopback 1 GiB: hash khớp, 253 MB/s (debug) |
 | — | M0 | Khung dự án | Chưa đo |
+
+## KPI đa kết nối 0.2.0 — chờ kiểm chứng trên phần cứng
+
+Các số dưới đây **chưa được đo** trên phần cứng thật. Chúng chỉ là tiêu chí
+nghiệm thu; không dùng làm số liệu công bố. Ghi kết quả thật (ngày, máy, link,
+digest) vào bảng khi có thiết bị.
+
+| Kịch bản | Kỳ vọng | Trạng thái |
+|---|---|---|
+| Wi-Fi LAN 2,4 GHz, 1 GiB, 60 s | Không hiện "—"; không khoảng lặng; ETA đúng; digest khớp | chờ kiểm chứng |
+| Nghỉ dữ liệu 3 s (bóp băng thông) | `waiting` rồi `slow`, không báo mất kết nối | chờ kiểm chứng |
+| Ethernet cáp trực tiếp | Tự thấy hoặc manual IP; gửi thành công | chờ kiểm chứng |
+| USB tethering Windows ↔ Android | QR dùng IP RNDIS; gửi 100 MB; digest khớp | chờ kiểm chứng |
+| Hotspot Android | QR dùng IP AP; gửi thành công | chờ kiểm chứng |
+| Wi-Fi Direct Android ↔ Android | Tạo/tham gia nhóm < 15 s; gửi 100 MB; đóng nhóm sạch | chờ kiểm chứng |
+| Peer có Wi-Fi + USB | Đề xuất đúng đường nhanh hơn; chọn tay được | chờ kiểm chứng |
+| Rút USB giữa truyền | Failover sang Wi-Fi ≤ 5 s; resume đúng | chờ kiểm chứng |
+| Manual IP khác subnet (tắt mDNS) | Ghép PIN/SAS + gửi được | chờ kiểm chứng |
+| QR cũ không có `kind` | Vẫn parse và ghép bình thường | unit test Rust |
+| Fingerprint sai trên mọi route | Bị từ chối, không ghi trust | unit test Rust |
+
+### Kết quả đã kiểm chứng trong CI/loopback
+
+| Hạng mục | Kết quả |
+|---|---|
+| `cargo test --workspace -- --test-threads=1` | pass toàn bộ (gồm scoring, route book, SpeedMeter, pairing QR cũ/mới, store migration) |
+| `flutter analyze` / `flutter test` | pass; widget test cho waiting/slow/route chip, nhãn đề xuất, Connection Center empty state và parse model |
+| `cargo check --workspace --all-targets` | pass |
+| Protocol | v5, không đổi wire |
