@@ -670,6 +670,7 @@ pub struct DiscoverySession {
     table: DiscoveryTable,
     announcement: Option<Announcement>,
     warnings: Vec<String>,
+    started: Instant,
     next_announce: Instant,
 }
 
@@ -710,6 +711,7 @@ impl DiscoverySession {
             table: DiscoveryTable::new(),
             announcement,
             warnings,
+            started: Instant::now(),
             next_announce: Instant::now(),
         }
     }
@@ -780,6 +782,28 @@ impl DiscoverySession {
         }
         self.table.prune(now);
         updated
+    }
+
+    /// Poll for peers and send a scheduled multicast announcement when due.
+    ///
+    /// [`Self::poll`] only drains inbound events. The long-running node calls
+    /// this from its 1 s loop so every device keeps announcing for the life of
+    /// the process, not just during the first [`Self::run`] window. Without it
+    /// peers stop hearing us after the initial announcement and eventually
+    /// expire, which looked like random online/offline flicker.
+    pub async fn tick(&mut self) -> usize {
+        let now = Instant::now();
+        if self.announcement.is_some() && now >= self.next_announce {
+            self.send_announce().await;
+            let elapsed = now.saturating_duration_since(self.started);
+            let interval = if elapsed < ANNOUNCE_EARLY_WINDOW {
+                ANNOUNCE_INTERVAL_EARLY
+            } else {
+                ANNOUNCE_INTERVAL
+            };
+            self.next_announce = now + interval;
+        }
+        self.poll()
     }
 
     /// Run discovery for `duration`, announcing this device on the schedule from

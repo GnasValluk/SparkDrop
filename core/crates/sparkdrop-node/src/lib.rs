@@ -42,12 +42,22 @@ use sparkdrop_store::{
     now_unix,
 };
 use speed::SpeedMeter;
-use tokio::{net::TcpListener, sync::broadcast};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    sync::broadcast,
+};
 
 /// How long the UI has to answer an incoming offer or SAS prompt.
 const UI_TIMEOUT: Duration = Duration::from_secs(120);
 /// Snapshot cadence while a transfer is running.
 const TICK: Duration = Duration::from_millis(500);
+/// Local network self-test payload. Large enough to hide socket start-up on a
+/// gigabit link, small enough that a slow machine finishes in a few seconds.
+const DEFAULT_BENCH_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_BENCH_BYTES: u64 = 512 * 1024 * 1024;
+/// A self-test must never leave the UI spinning forever.
+const BENCH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Configuration supplied by the shell when the node starts.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -276,6 +286,21 @@ struct ProbeView {
     scored: bool,
 }
 
+/// Local network self-test result. This never involves a peer: the node moves
+/// bytes through a loopback TCP socket bound to the selected local link, so the
+/// diagnostics screen works even with a single device.
+#[derive(Debug, Clone, Serialize)]
+struct BenchView {
+    state: String,
+    host: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    bytes: u64,
+    elapsed_ms: u64,
+    bytes_per_second: u64,
+    error: Option<String>,
+}
+
 #[derive(Debug, Default)]
 struct Live {
     peers: Vec<PeerView>,
@@ -283,6 +308,7 @@ struct Live {
     offers: Vec<OfferView>,
     pairing: Option<PairingView>,
     probe: Option<ProbeView>,
+    bench: Option<BenchView>,
     warnings: Vec<String>,
     actual_port: u16,
     started_at: i64,
@@ -300,6 +326,7 @@ struct Shared {
     /// Handle used to run route probes without blocking the UI thread.
     runtime: tokio::runtime::Handle,
     probe_running: AtomicBool,
+    bench_running: AtomicBool,
     running: AtomicBool,
 }
 
@@ -454,6 +481,7 @@ impl NodeService {
             "settings_set" => self.settings_set(shared, &value),
             "history" => self.history(shared),
             "net_test" => self.net_test(shared, &value),
+            "net_bench" => self.net_bench(shared, &value),
             "export_logs" => self.export_logs(shared),
             other => Err(format!("unknown command: {other}")),
         }
@@ -582,6 +610,7 @@ impl NodeService {
             routes: Mutex::new(book),
             runtime: self.runtime.handle().clone(),
             probe_running: AtomicBool::new(false),
+            bench_running: AtomicBool::new(false),
             running: AtomicBool::new(true),
         });
 
@@ -597,7 +626,7 @@ impl NodeService {
         });
 
         spawn_discovery(Arc::clone(&shared), identity);
-        refresh_from_discovery(&shared, &[]);
+        refresh_from_discovery(&shared, None);
         self.snapshot(&shared)
     }
 
@@ -860,7 +889,15 @@ impl NodeService {
             return Err("resume needs exactly one path".to_owned());
         }
 
-        let (total_bytes, total_files) = estimate_paths(&paths);
+        // Walk each path once: the totals drive the UI/history card, and the
+        // per-path numbers travel with each wire session's OFFER so the
+        // receiver sees a real size for folders instead of 0 B.
+        let path_estimates: Vec<(u64, u64)> = paths
+            .iter()
+            .map(|path| estimate_paths(std::slice::from_ref(path)))
+            .collect();
+        let total_bytes = path_estimates.iter().map(|(bytes, _)| *bytes).sum();
+        let total_files = path_estimates.iter().map(|(_, files)| *files).sum();
         let session_text = resume_id
             .map(|id| hex_session(&id))
             .unwrap_or_else(|| bytes_hex(&random_session().unwrap_or_default()));
@@ -995,8 +1032,13 @@ impl NodeService {
                     }
                 });
 
+                // Each wire session carries its own path estimate so a folder
+                // OFFER tells the receiver the real size before the scan ends.
+                let (path_bytes, path_files) = path_estimates[path_index];
                 let mut options = SendOptions::new(name.clone());
                 options.expected_fingerprint = Some(fingerprint);
+                options.estimated_bytes = Some(path_bytes);
+                options.estimated_items = Some(path_files);
                 options.progress = Some(Arc::clone(&progress));
                 options.streams = streams;
                 options.chunk_size = chunk_size;
@@ -1332,7 +1374,7 @@ impl NodeService {
             .map_err(|_| "trust store poisoned".to_owned())?
             .remove(id)
             .map_err(|error| error.to_string())?;
-        refresh_from_discovery(shared, &[]);
+        refresh_from_discovery(shared, None);
         Ok(json!({ "removed": removed }))
     }
 
@@ -1575,7 +1617,79 @@ impl NodeService {
             shared_task.probe_running.store(false, Ordering::Release);
             // Refresh the peer rows immediately so the new labels show up
             // without waiting for the next discovery tick.
-            refresh_from_discovery(&shared_task, &[]);
+            refresh_from_discovery(&shared_task, None);
+        });
+        Ok(json!({ "started": true, "bytes": bytes }))
+    }
+
+    /// Run a local throughput self-test on the selected interface.
+    ///
+    /// No peer is needed: the node binds a TCP listener to `host` (default
+    /// loopback) and moves `bytes` through it. The result is exposed as
+    /// `snapshot.bench`, so the diagnostics screen works on a single device and
+    /// can be repeated for each link kind.
+    fn net_bench(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let host = value
+            .get("host")
+            .and_then(Value::as_str)
+            .unwrap_or("127.0.0.1")
+            .to_owned();
+        let bind = host
+            .parse::<IpAddr>()
+            .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+        let bytes = value
+            .get("bytes")
+            .and_then(Value::as_u64)
+            .unwrap_or(DEFAULT_BENCH_BYTES)
+            .clamp(1, MAX_BENCH_BYTES);
+        if shared.bench_running.swap(true, Ordering::AcqRel) {
+            return Err("a network self-test is already running".to_owned());
+        }
+        let kind = local_links()
+            .into_iter()
+            .find(|link| link.address == bind)
+            .map(|link| link.kind.as_str().to_owned());
+        shared.update(|live| {
+            live.bench = Some(BenchView {
+                state: "running".to_owned(),
+                host: host.clone(),
+                kind: kind.clone(),
+                bytes,
+                elapsed_ms: 0,
+                bytes_per_second: 0,
+                error: None,
+            });
+        });
+        let shared_task = Arc::clone(shared);
+        shared.runtime.spawn(async move {
+            let result =
+                match tokio::time::timeout(BENCH_TIMEOUT, bench_loopback(bind, bytes)).await {
+                    Ok(result) => result,
+                    Err(_) => Err("network self-test timed out".to_owned()),
+                };
+            shared_task.update(|live| {
+                live.bench = Some(match result {
+                    Ok((elapsed, rate)) => BenchView {
+                        state: "done".to_owned(),
+                        host: host.clone(),
+                        kind: kind.clone(),
+                        bytes,
+                        elapsed_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+                        bytes_per_second: rate,
+                        error: None,
+                    },
+                    Err(error) => BenchView {
+                        state: "failed".to_owned(),
+                        host: host.clone(),
+                        kind: kind.clone(),
+                        bytes,
+                        elapsed_ms: 0,
+                        bytes_per_second: 0,
+                        error: Some(error),
+                    },
+                });
+            });
+            shared_task.bench_running.store(false, Ordering::Release);
         });
         Ok(json!({ "started": true, "bytes": bytes }))
     }
@@ -1684,6 +1798,7 @@ fn snapshot_value(shared: &Arc<Shared>) -> Result<Value, String> {
         "offers": &live.offers,
         "pairing": &live.pairing,
         "probe": &live.probe,
+        "bench": &live.bench,
         "warnings": &live.warnings,
     }))
 }
@@ -1810,9 +1925,9 @@ fn spawn_discovery(shared: Arc<Shared>, identity: Identity) {
                     if !shared.running.load(Ordering::Relaxed) {
                         break;
                     }
-                    session.poll();
+                    session.tick().await;
                     let peers = session.peers();
-                    refresh_from_discovery(&shared, &peers);
+                    refresh_from_discovery(&shared, Some(&peers));
                     tokio::time::sleep(Duration::from_secs(1)).await;
                 }
             });
@@ -1820,7 +1935,29 @@ fn spawn_discovery(shared: Arc<Shared>, identity: Identity) {
         .ok();
 }
 
-fn refresh_from_discovery(shared: &Arc<Shared>, discovered: &[DiscoveredPeer]) {
+/// Rebuild the peer rows from a discovery snapshot.
+///
+/// `discovered == None` means "refresh without a snapshot" (startup, trust
+/// changes, probe completion). Online rows are preserved in that case, because
+/// replacing them with trusted-only rows made every device blink offline until
+/// the next 1 s discovery tick. `Some(&[])` is authoritative: every peer not in
+/// the table really is offline and must be shown as such.
+fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredPeer]>) {
+    let previous_online: Vec<PeerView> = if discovered.is_none() {
+        shared
+            .live
+            .lock()
+            .map(|live| {
+                live.peers
+                    .iter()
+                    .filter(|peer| peer.online)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let trusted = shared
         .store
         .lock()
@@ -1835,7 +1972,7 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: &[DiscoveredPeer]) {
         let Ok(book) = shared.routes.lock() else {
             return;
         };
-        for peer in discovered {
+        for peer in discovered.unwrap_or_default() {
             let record = trusted.iter().find(|item| item.device_id == peer.device_id);
             let id = bytes_hex(&peer.device_id);
             let base = peer_address_views(peer, &links);
@@ -1876,6 +2013,10 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: &[DiscoveredPeer]) {
                 continue;
             }
             let id = bytes_hex(&record.device_id);
+            if let Some(existing) = previous_online.iter().find(|peer| peer.id == id) {
+                peers.push(existing.clone());
+                continue;
+            }
             let base: Vec<PeerAddressView> =
                 record.addresses.iter().map(stored_address_view).collect();
             let route_list = routes_from_views(&base, &links);
@@ -1895,6 +2036,13 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: &[DiscoveredPeer]) {
                 source: "trusted".to_owned(),
                 recommendation,
             });
+        }
+        // Untrusted guests that were online when we refreshed without a
+        // discovery snapshot must survive the same way trusted peers do.
+        for peer in &previous_online {
+            if !peers.iter().any(|item| item.id == peer.id) {
+                peers.push(peer.clone());
+            }
         }
     }
     peers.sort_by(|left, right| {
@@ -2291,8 +2439,10 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                     .map_or_else(|| "incoming".to_owned(), |device| device.name);
                 shared.update_transfer(&session, |view| {
                     view.state = "completed".to_owned();
-                    view.bytes_done = view.bytes_total.max(report.bytes);
-                    view.files_done = view.files_total.max(report.files);
+                    view.bytes_total = view.bytes_total.max(report.bytes);
+                    view.bytes_done = view.bytes_total;
+                    view.files_total = view.files_total.max(report.files);
+                    view.files_done = view.files_total;
                     let seconds = now_unix_ms().saturating_sub(view.started_at) as f64 / 1000.0;
                     view.speed_bps = if seconds > 0.0 {
                         (report.bytes as f64 / seconds) as u64
@@ -2396,7 +2546,6 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
         route: None,
     });
 
-    let target = offer.estimated_bytes;
     let shared_for_monitor = Arc::clone(shared);
     let session_for_monitor = session;
     tokio::spawn(async move {
@@ -2404,7 +2553,7 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
         let mut last_bytes = 0_u64;
         let mut last_progress_at = now_unix_ms();
         loop {
-            let done = progress.load(Ordering::Relaxed).min(target);
+            let done = progress.load(Ordering::Relaxed);
             let sample = meter.observe(Instant::now(), done);
             if done > last_bytes {
                 last_bytes = done;
@@ -2413,10 +2562,13 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
             let mut finished = false;
             shared_for_monitor.update_transfer(&session_for_monitor, |view| {
                 view.bytes_done = done;
+                // A sender that only knew an estimate (or none at all) must not
+                // leave the card at "0 KB / 0%": grow the total as bytes land.
+                view.bytes_total = view.bytes_total.max(done);
                 view.speed_bps = sample.bps;
                 view.stalled = sample.stalled;
                 view.last_progress_at = last_progress_at;
-                view.eta_seconds = eta(done, target, sample.bps, sample.stalled);
+                view.eta_seconds = eta(done, view.bytes_total, sample.bps, sample.stalled);
                 finished = view.state != "active";
             });
             if finished {
@@ -2425,6 +2577,84 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
             tokio::time::sleep(TICK).await;
         }
     });
+}
+
+/// Move `bytes` through a local TCP socket bound to `bind`.
+///
+/// The server acknowledges after draining the payload, so the measured span
+/// includes delivery instead of stopping when the last write is enqueued.
+async fn bench_loopback(bind: IpAddr, bytes: u64) -> Result<(Duration, u64), String> {
+    let listener = TcpListener::bind((bind, 0))
+        .await
+        .map_err(|error| format!("bind {bind}: {error}"))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|error| format!("local address: {error}"))?;
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener
+            .accept()
+            .await
+            .map_err(|error| format!("accept: {error}"))?;
+        let _ = socket.set_nodelay(true);
+        let mut buffer = vec![0_u8; 256 * 1024];
+        let mut total = 0_u64;
+        loop {
+            let read = socket
+                .read(&mut buffer)
+                .await
+                .map_err(|error| format!("read: {error}"))?;
+            if read == 0 {
+                break;
+            }
+            total = total.saturating_add(read as u64);
+        }
+        socket
+            .write_all(&[1])
+            .await
+            .map_err(|error| format!("ack: {error}"))?;
+        Ok::<u64, String>(total)
+    });
+
+    let mut client = TcpStream::connect(addr)
+        .await
+        .map_err(|error| format!("connect {addr}: {error}"))?;
+    let _ = client.set_nodelay(true);
+    let chunk = vec![0_u8; 256 * 1024];
+    let started = Instant::now();
+    let mut remaining = bytes;
+    while remaining > 0 {
+        let len = remaining.min(chunk.len() as u64) as usize;
+        client
+            .write_all(&chunk[..len])
+            .await
+            .map_err(|error| format!("write: {error}"))?;
+        remaining -= len as u64;
+    }
+    client
+        .flush()
+        .await
+        .map_err(|error| format!("flush: {error}"))?;
+    // Half-close so the reader sees EOF; the ack still travels back on the
+    // same socket.
+    client
+        .shutdown()
+        .await
+        .map_err(|error| format!("shutdown: {error}"))?;
+    let mut ack = [0_u8; 1];
+    client
+        .read_exact(&mut ack)
+        .await
+        .map_err(|error| format!("ack: {error}"))?;
+    let elapsed = started.elapsed();
+    let received = server
+        .await
+        .map_err(|error| format!("server task: {error}"))??;
+    if received != bytes {
+        return Err(format!("loopback delivered {received} of {bytes} bytes"));
+    }
+    let seconds = elapsed.as_secs_f64().max(0.001);
+    let rate = (bytes as f64 / seconds).round() as u64;
+    Ok((elapsed, rate))
 }
 
 fn estimate_paths(paths: &[PathBuf]) -> (u64, u64) {
@@ -3103,5 +3333,16 @@ mod tests {
 
         peer.fingerprint = Some("00".repeat(32));
         assert!(resolve_discovered_target(&[peer], &id[..8]).is_err());
+    }
+
+    #[tokio::test]
+    async fn loopback_bench_moves_every_byte() {
+        let bytes = 1024 * 1024;
+        let (elapsed, rate) = bench_loopback(IpAddr::V4(Ipv4Addr::LOCALHOST), bytes)
+            .await
+            .expect("loopback bench");
+        assert!(elapsed.as_nanos() > 0);
+        // Even a loaded CI loopback moves 1 MiB well above 1 MB/s.
+        assert!(rate > 1_000_000, "rate {rate} B/s");
     }
 }

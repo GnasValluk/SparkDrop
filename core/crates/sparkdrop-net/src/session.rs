@@ -174,6 +174,11 @@ pub struct SendOptions {
     /// Use this exact id for a new session instead of generating one. Ignored
     /// when [`Self::resume`] is set.
     pub session_id: Option<SessionId>,
+    /// Bytes/items the caller already counted for this path. A fresh folder is
+    /// scanned on the wire, so without this estimate the OFFER would say 0 B
+    /// and the receiver would show an empty transfer until it finished.
+    pub estimated_bytes: Option<u64>,
+    pub estimated_items: Option<u64>,
     /// Pause/resume/cancel from the UI or a test.
     pub commands: Option<mpsc::UnboundedReceiver<SessionCommand>>,
     /// Per-file status updates for the UI.
@@ -206,6 +211,8 @@ impl fmt::Debug for SendOptions {
             .field("streams", &self.streams)
             .field("resume", &self.resume.map(|id| hex_session(&id)))
             .field("session_id", &self.session_id.map(|id| hex_session(&id)))
+            .field("estimated_bytes", &self.estimated_bytes)
+            .field("estimated_items", &self.estimated_items)
             .field("has_commands", &self.commands.is_some())
             .field("has_file_events", &self.on_file.is_some())
             .field("local_ip", &self.local_ip)
@@ -227,6 +234,8 @@ impl SendOptions {
             streams: None,
             resume: None,
             session_id: None,
+            estimated_bytes: None,
+            estimated_items: None,
             commands: None,
             on_file: None,
             local_ip: None,
@@ -642,14 +651,25 @@ async fn run_send_attempt(
 
     let (estimated_bytes, estimated_items) = match plan {
         Some(plan) => (plan.sent_bytes, plan.sent_files),
-        None if !is_dir => (
-            tokio::fs::metadata(input)
-                .await
-                .map(|metadata| metadata.len())
-                .unwrap_or(0),
-            1,
-        ),
-        None => (0, 0),
+        None => {
+            // Fresh sends scan on the wire. Callers that already walked the
+            // path pass a real estimate so the OFFER carries a size; the scan
+            // remains authoritative for the manifest itself.
+            let file_bytes = if is_dir {
+                0
+            } else {
+                tokio::fs::metadata(input)
+                    .await
+                    .map(|metadata| metadata.len())
+                    .unwrap_or(0)
+            };
+            (
+                options.estimated_bytes.unwrap_or(file_bytes),
+                options
+                    .estimated_items
+                    .unwrap_or(if is_dir { 0 } else { 1 }),
+            )
+        }
     };
     write_control(
         &mut control,
