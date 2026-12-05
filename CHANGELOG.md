@@ -2,6 +2,34 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.2.2] - 2026-12-05
+
+### Added
+
+- **Kiểm tra mạng cục bộ:** màn Chẩn đoán có thêm bài đo chạy ngay trên máy,
+  không cần thiết bị thứ hai. Chọn loopback hoặc từng đường mạng (Wi-Fi,
+  Ethernet, USB, hotspot) và xem thông lượng/độ trễ ngay trên màn hình.
+- **Nút đo nhanh trên thẻ thiết bị:** trang chủ có lại nút đo đường truyền cho
+  từng thiết bị đang online, mở đúng hộp đo TLS như trang Thiết bị.
+
+### Changed
+
+- **Thanh điều hướng mượt hơn:** app không còn dựng lại toàn bộ khung mỗi 500 ms;
+  lớp phủ khi rê/bấm dùng màu thương hiệu thay vì xám, hết nháy khi chuyển tab.
+- **Chuyển trang có vào/ra:** các nhánh tab và màn hình đẩy mới có hiệu ứng mờ dần
+  và trượt nhẹ, tôn trọng cài đặt giảm chuyển động.
+- **Thông báo trong app gọn và rõ hơn:** thanh màu theo loại, bố cục tiêu đề/nội
+  dung/hành động thống nhất, nút đóng và hành động dễ bấm hơn.
+
+### Fixed
+
+- **Thiết bị không còn nháy online/offline:** refresh sau khi đo đường hoặc đổi
+  tin cậy giữ nguyên trạng thái online, và tiến trình nền tiếp tục phát multicast
+  định kỳ thay vì chỉ phát một lần lúc khởi động.
+- **Truyền thư mục hiển thị đúng dung lượng:** ước lượng đệ quy được gửi kèm
+  OFFER, nên phía nhận thấy đúng tổng byte ngay từ đầu thay vì 0 KB; tổng cũng
+  tự tăng theo dữ liệu thực khi cần.
+
 ## [0.2.1] - 2026-12-05
 
 ### Added
