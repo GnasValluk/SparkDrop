@@ -229,6 +229,20 @@ abstract final class SparkTheme {
         indicatorColor: palette.brandSoft,
         elevation: 0,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        // Material's default overlay is a neutral grey, which reads as a
+        // flicker on a flat surface. Use the brand tint instead.
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return palette.primary.withValues(alpha: 0.10);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return palette.primary.withValues(alpha: 0.05);
+          }
+          if (states.contains(WidgetState.focused)) {
+            return palette.focus.withValues(alpha: 0.08);
+          }
+          return null;
+        }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
@@ -377,19 +391,29 @@ class _SparkPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(
+    final entering = CurvedAnimation(
       parent: animation,
       curve: SparkMotion.emphasized,
       reverseCurve: SparkMotion.accelerate,
     );
+    // Dim the page underneath while the next one covers it so the switch has
+    // a defined in/out instead of a hard cut at the end of the push.
+    final leaving = CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: SparkMotion.standard,
+      reverseCurve: SparkMotion.standard,
+    );
     return FadeTransition(
-      opacity: curved,
+      opacity: entering,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.012),
+          begin: const Offset(0, 0.014),
           end: Offset.zero,
-        ).animate(curved),
-        child: child,
+        ).animate(entering),
+        child: FadeTransition(
+          opacity: Tween<double>(begin: 1, end: 0.92).animate(leaving),
+          child: child,
+        ),
       ),
     );
   }

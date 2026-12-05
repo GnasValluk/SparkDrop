@@ -494,7 +494,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speedTestSubtitle =>
-      'Measure real throughput between two devices on the LAN';
+      'Measure LAN throughput — on this device or between two devices';
+
+  @override
+  String get benchTitle => 'Local network test';
+
+  @override
+  String get benchSubtitle =>
+      'Run a throughput check on this device; no second device is needed.';
+
+  @override
+  String get benchHint =>
+      'Pick a path and run the test. Bytes stay in RAM and nothing enters history.';
+
+  @override
+  String get benchTarget => 'Path';
+
+  @override
+  String get benchLoopback => 'Automatic (loopback)';
+
+  @override
+  String get benchStart => 'Run test';
+
+  @override
+  String get benchAgain => 'Run again';
+
+  @override
+  String get benchRunning => 'Testing…';
+
+  @override
+  String get benchFailed => 'Network test failed';
 
   @override
   String get speedTestSection => 'Test to a device';
@@ -522,7 +551,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speedTestNoPeerBody =>
-      'Turn the other device on, wait for it on Nearby, then try again.';
+      'The local test above still works with one device. For a peer test, turn the other device on and wait for it on Nearby.';
 
   @override
   String get speedTestNoFiles =>

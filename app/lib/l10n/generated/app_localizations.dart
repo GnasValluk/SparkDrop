@@ -995,8 +995,62 @@ abstract class AppLocalizations {
   /// No description provided for @speedTestSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Measure real throughput between two devices on the LAN'**
+  /// **'Measure LAN throughput — on this device or between two devices'**
   String get speedTestSubtitle;
+
+  /// No description provided for @benchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local network test'**
+  String get benchTitle;
+
+  /// No description provided for @benchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Run a throughput check on this device; no second device is needed.'**
+  String get benchSubtitle;
+
+  /// No description provided for @benchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a path and run the test. Bytes stay in RAM and nothing enters history.'**
+  String get benchHint;
+
+  /// No description provided for @benchTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Path'**
+  String get benchTarget;
+
+  /// No description provided for @benchLoopback.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic (loopback)'**
+  String get benchLoopback;
+
+  /// No description provided for @benchStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Run test'**
+  String get benchStart;
+
+  /// No description provided for @benchAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Run again'**
+  String get benchAgain;
+
+  /// No description provided for @benchRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get benchRunning;
+
+  /// No description provided for @benchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Network test failed'**
+  String get benchFailed;
 
   /// No description provided for @speedTestSection.
   ///
@@ -1043,7 +1097,7 @@ abstract class AppLocalizations {
   /// No description provided for @speedTestNoPeerBody.
   ///
   /// In en, this message translates to:
-  /// **'Turn the other device on, wait for it on Nearby, then try again.'**
+  /// **'The local test above still works with one device. For a peer test, turn the other device on and wait for it on Nearby.'**
   String get speedTestNoPeerBody;
 
   /// No description provided for @speedTestNoFiles.

@@ -33,61 +33,107 @@ void showSparkNotice(
       kind == SparkNoticeKind.error ||
       kind == SparkNoticeKind.warning;
 
+  final borderColor = switch (kind) {
+    SparkNoticeKind.error => palette.danger.withValues(alpha: 0.45),
+    SparkNoticeKind.warning => palette.warning.withValues(alpha: 0.45),
+    SparkNoticeKind.success => palette.success.withValues(alpha: 0.35),
+    SparkNoticeKind.info => palette.borderStrong,
+  };
+
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        width: 520,
+        width: 560,
         behavior: SnackBarBehavior.floating,
-        elevation: 0,
+        elevation: 8,
         backgroundColor: palette.surfaceRaised,
         duration: stays ? const Duration(days: 1) : duration,
         dismissDirection: DismissDirection.horizontal,
+        padding: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(SparkRadii.lg),
-          side: BorderSide(
-            color: kind == SparkNoticeKind.error
-                ? palette.danger.withValues(alpha: 0.45)
-                : palette.border,
-          ),
+          side: BorderSide(color: borderColor),
         ),
         content: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // A coloured rail makes the notice feel anchored instead of
+            // floating grey text, and keeps the kind readable at a glance.
             Container(
-              width: 32,
-              height: 32,
+              width: 4,
+              height: 44,
+              margin: const EdgeInsets.only(top: 12, bottom: 12),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(SparkRadii.sm),
+                color: color,
+                borderRadius: const BorderRadius.horizontal(
+                  right: Radius.circular(SparkRadii.pill),
+                ),
               ),
-              child: Icon(icon, size: 18, color: color),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 13, 0, 12),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(SparkRadii.sm),
+                ),
+                child: Icon(icon, size: 18, color: color),
+              ),
             ),
             const SizedBox(width: SparkSpacing.md),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (title != null)
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (title != null) ...[
+                      Text(
+                        title,
+                        style: text.titleSmall?.copyWith(
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                    ],
                     Text(
-                      title,
-                      style: text.titleSmall?.copyWith(
-                        color: palette.textPrimary,
+                      message,
+                      style: text.bodySmall?.copyWith(
+                        color: title == null
+                            ? palette.textPrimary
+                            : palette.textSecondary,
+                        height: 1.35,
                       ),
                     ),
-                  Text(
-                    message,
-                    style: text.bodySmall?.copyWith(
-                      color: title == null
-                          ? palette.textPrimary
-                          : palette.textSecondary,
-                    ),
-                  ),
-                ],
+                    if (actionLabel != null) ...[
+                      const SizedBox(height: 2),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            foregroundColor: palette.accentText,
+                            textStyle: text.labelLarge,
+                          ),
+                          onPressed: () {
+                            messenger.hideCurrentSnackBar();
+                            onAction?.call();
+                          },
+                          child: Text(actionLabel),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: SparkSpacing.xs),
+            const SizedBox(width: 2),
             IconButton(
               tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
               visualDensity: VisualDensity.compact,
@@ -96,13 +142,6 @@ void showSparkNotice(
             ),
           ],
         ),
-        action: actionLabel == null
-            ? null
-            : SnackBarAction(
-                label: actionLabel,
-                textColor: palette.primary,
-                onPressed: onAction ?? () {},
-              ),
       ),
     );
 }

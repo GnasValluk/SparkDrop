@@ -38,6 +38,9 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   final List<double> _samples = <double>[];
   Timer? _sampler;
 
+  /// `0` is loopback, `1..n` are local links in snapshot order.
+  int _benchChoice = 0;
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +62,19 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   void dispose() {
     _sampler?.cancel();
     super.dispose();
+  }
+
+  Future<void> _runBench(String? host) async {
+    try {
+      await ref.read(nodeProvider.notifier).netBench(host: host);
+    } catch (error) {
+      if (!mounted) return;
+      showSparkNotice(
+        context,
+        message: error.toString(),
+        kind: SparkNoticeKind.error,
+      );
+    }
   }
 
   Future<void> _export() async {
@@ -99,6 +115,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       status?.links ?? const [],
       node.platformLinks,
     );
+    final benchHosts = <String?>[null, for (final link in links) link.address];
+    final benchChoice = _benchChoice.clamp(0, benchHosts.length - 1);
     final active = snapshot.transfers
         .where((item) => item.active && !item.paused)
         .toList();
@@ -145,6 +163,17 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                             PageHeader(
                               title: l10n.speedTestTitle,
                               subtitle: l10n.speedTestSubtitle,
+                            ),
+                            const SizedBox(height: SparkSpacing.xxl),
+                            _LocalBenchCard(
+                              l10n: l10n,
+                              palette: palette,
+                              links: links,
+                              bench: snapshot.bench,
+                              choice: benchChoice,
+                              onSelect: (value) =>
+                                  setState(() => _benchChoice = value),
+                              onRun: () => _runBench(benchHosts[benchChoice]),
                             ),
                             const SizedBox(height: SparkSpacing.xxl),
                             _Overview(
@@ -307,6 +336,193 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Single-device throughput test.
+///
+/// The Rust node binds a TCP listener to the selected local address (loopback
+/// by default) and moves a fixed payload through it. A peer is never required,
+/// and the path can be switched between Wi-Fi, Ethernet, USB and hotspot
+/// addresses reported by the node.
+class _LocalBenchCard extends StatelessWidget {
+  const _LocalBenchCard({
+    required this.l10n,
+    required this.palette,
+    required this.links,
+    required this.bench,
+    required this.choice,
+    required this.onSelect,
+    required this.onRun,
+  });
+
+  final AppLocalizations l10n;
+  final SparkPalette palette;
+  final List<LocalLinkInfo> links;
+  final BenchInfo? bench;
+  final int choice;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onRun;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final running = bench?.running ?? false;
+    final done = bench?.done ?? false;
+    final failed = bench?.failed ?? false;
+    final speed = (bench?.bytesPerSecond ?? 0) / 1000000;
+    final selectedLink = choice > 0 && choice <= links.length
+        ? links[choice - 1]
+        : null;
+    final targetLabel = selectedLink == null
+        ? l10n.benchLoopback
+        : '${linkKindLabel(l10n, selectedLink.kind)}'
+              '${selectedLink.interface.isEmpty ? '' : ' · ${selectedLink.interface}'}';
+
+    final result = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (running) ...[
+          Text(l10n.benchRunning, style: text.titleSmall),
+          const SizedBox(height: SparkSpacing.sm),
+          const LinearProgressIndicator(minHeight: 4),
+          const SizedBox(height: SparkSpacing.sm),
+          Text(
+            '${l10n.benchTarget}: $targetLabel · ${formatBytes(bench?.bytes ?? 0)}',
+            style: text.labelSmall?.copyWith(color: palette.textTertiary),
+          ),
+        ] else if (done) ...[
+          Text(
+            '${speed.toStringAsFixed(speed >= 10 ? 0 : 1)} MB/s',
+            style: SparkType.mono(
+              size: 28,
+              weight: 600,
+              color: palette.textPrimary,
+            ),
+          ),
+          Text(
+            '${l10n.speedTestResult(formatSpeed(bench!.bytesPerSecond), bench!.elapsedMs)}'
+            ' · $targetLabel',
+            style: text.bodySmall?.copyWith(color: palette.textTertiary),
+          ),
+        ] else if (failed) ...[
+          Text(
+            l10n.benchFailed,
+            style: text.titleSmall?.copyWith(color: palette.danger),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            bench?.error ?? l10n.speedTestFailed,
+            style: text.bodySmall?.copyWith(color: palette.danger),
+          ),
+        ] else ...[
+          Text(
+            l10n.benchHint,
+            style: text.bodySmall?.copyWith(color: palette.textTertiary),
+          ),
+        ],
+      ],
+    );
+
+    final runButton = FilledButton.icon(
+      onPressed: running ? null : onRun,
+      icon: const Icon(Icons.network_check_rounded, size: 18),
+      label: Text(done || failed ? l10n.benchAgain : l10n.benchStart),
+    );
+
+    return SparkCard(
+      padding: const EdgeInsets.all(SparkSpacing.xl),
+      liftOnHover: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: palette.brandSoft,
+                  borderRadius: BorderRadius.circular(SparkRadii.md),
+                ),
+                child: Icon(
+                  Icons.speed_rounded,
+                  color: palette.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: SparkSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l10n.benchTitle, style: text.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.benchSubtitle,
+                      style: text.bodySmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: SparkSpacing.lg),
+          Text(
+            l10n.benchTarget,
+            style: text.labelSmall?.copyWith(color: palette.textTertiary),
+          ),
+          const SizedBox(height: SparkSpacing.xs),
+          Wrap(
+            spacing: SparkSpacing.xs,
+            runSpacing: SparkSpacing.xs,
+            children: [
+              ChoiceChip(
+                label: Text(l10n.benchLoopback),
+                selected: choice == 0,
+                onSelected: running ? null : (_) => onSelect(0),
+              ),
+              for (var i = 0; i < links.length; i++)
+                ChoiceChip(
+                  label: Text(
+                    '${linkKindLabel(l10n, links[i].kind)}'
+                    '${links[i].interface.isEmpty ? '' : ' · ${links[i].interface}'}',
+                  ),
+                  selected: choice == i + 1,
+                  onSelected: running ? null : (_) => onSelect(i + 1),
+                ),
+            ],
+          ),
+          const SizedBox(height: SparkSpacing.lg),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 620) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: result),
+                    const SizedBox(width: SparkSpacing.lg),
+                    runButton,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  result,
+                  const SizedBox(height: SparkSpacing.md),
+                  Align(alignment: Alignment.centerRight, child: runButton),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }

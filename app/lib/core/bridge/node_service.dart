@@ -121,6 +121,12 @@ class NodeService {
     await call('net_test', {'peer': peer, 'bytes': ?bytes});
   }
 
+  /// Run the local network self-test. `host` is a local interface address;
+  /// omitting it uses loopback. No peer is required.
+  Future<void> netBench({String? host, int? bytes}) async {
+    await call('net_bench', {'host': ?host, 'bytes': ?bytes});
+  }
+
   Future<String> exportLogs() async {
     final data = await call('export_logs');
     return _asMap(data)['path'] as String? ?? '';

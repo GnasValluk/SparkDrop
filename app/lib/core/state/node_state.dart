@@ -472,6 +472,12 @@ class NodeController extends Notifier<NodeState> {
     await _poll();
   }
 
+  /// Local network self-test; works with no other device online.
+  Future<void> netBench({String? host, int? bytes}) async {
+    await NodeService.instance.netBench(host: host, bytes: bytes);
+    await _poll();
+  }
+
   Future<String> exportLogs() => NodeService.instance.exportLogs();
 
   Future<void> pause(ActiveTransfer transfer) async {

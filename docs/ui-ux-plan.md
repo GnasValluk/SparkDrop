@@ -200,8 +200,13 @@ Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarVie
 
 - Thanh trên là chẩn đoán **toàn node**: tổng thông lượng đang chạy, đỉnh, tách
   gửi/nhận, danh sách thiết bị online.
+- Thẻ **Kiểm tra mạng cục bộ** chạy với một thiết bị: Rust mở socket TCP trên
+  địa chỉ loopback hoặc một đường mạng đang có (Wi-Fi, Ethernet, USB, hotspot)
+  và chuyển 64 MiB trong RAM; kết quả nằm ở `snapshot.bench`. Không cần peer,
+  không ghi tệp, không vào lịch sử.
 - Đo từng thiết bị nằm trong `PeerProbeSheet` để không chặn màn hình: chọn
   8/32/128 MiB (mặc định 32), chạy qua TLS hiện có, không tạo offer/history.
+  Trang chủ và trang Thiết bị đều mở được sheet này từ nút đo trên thẻ.
 - Kết quả probe hiển thị tốc độ, thời gian và peer; lỗi giữ nguyên dữ liệu cũ.
 
 ### 8.3. Gửi nhiều đích

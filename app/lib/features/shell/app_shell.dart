@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/theme/motion_scope.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/link_badge.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/core/widgets/status_pill.dart';
 import 'package:sparkdrop/core/widgets/user_avatar.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -42,14 +44,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   void _announceSwitch(String kind) {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(l10n.failoverSwitched(linkKindLabel(l10n, kind))),
-        ),
-      );
+    showSparkNotice(
+      context,
+      message: l10n.failoverSwitched(linkKindLabel(l10n, kind)),
+      kind: SparkNoticeKind.info,
+    );
   }
 
   @override
@@ -60,10 +59,20 @@ class _AppShellState extends ConsumerState<AppShell> {
     final width = MediaQuery.sizeOf(context).width;
     final showRail = width >= 940;
     final expandedRail = width >= 1180;
-    final node = ref.watch(nodeProvider);
-    final status = node.snapshot.status;
-    final deviceName = status?.name ?? 'SparkDrop';
-    final online = node.snapshot.running;
+    // Watch primitives, not the whole snapshot: the node polls every 500 ms
+    // and rebuilding the navigation shell on every tick made the Material
+    // NavigationBar ripple flash grey while it was animating.
+    final deviceName = ref.watch(
+      nodeProvider.select(
+        (state) => state.snapshot.status?.name ?? 'SparkDrop',
+      ),
+    );
+    final port = ref.watch(
+      nodeProvider.select((state) => state.snapshot.status?.port),
+    );
+    final online = ref.watch(
+      nodeProvider.select((state) => state.snapshot.running),
+    );
 
     final destinations = <_NavDestination>[
       _NavDestination(icon: Icons.radar_rounded, label: l10n.navNearby),
@@ -86,7 +95,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     destinations: destinations,
                     selectedIndex: navigationShell.currentIndex,
                     deviceName: deviceName,
-                    port: status?.port,
+                    port: port,
                     onSelected: _go,
                   ),
                   Expanded(
@@ -100,7 +109,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                           online: online,
                           deviceName: deviceName,
                         ),
-                        Expanded(child: navigationShell),
+                        Expanded(
+                          child: _BranchTransition(
+                            index: navigationShell.currentIndex,
+                            child: navigationShell,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -114,7 +128,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                     online: online,
                     deviceName: deviceName,
                   ),
-                  Expanded(child: navigationShell),
+                  Expanded(
+                    child: _BranchTransition(
+                      index: navigationShell.currentIndex,
+                      child: navigationShell,
+                    ),
+                  ),
                 ],
               ),
       ),
@@ -148,6 +167,67 @@ class _NavDestination {
 
   final IconData icon;
   final String label;
+}
+
+/// Fade and lift the next shell branch in when the destination changes.
+///
+/// The child is the existing [StatefulNavigationShell], so branch state and
+/// scroll positions are preserved; only the entrance animation is new.
+class _BranchTransition extends StatefulWidget {
+  const _BranchTransition({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_BranchTransition> createState() => _BranchTransitionState();
+}
+
+class _BranchTransitionState extends State<_BranchTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: SparkMotion.page,
+    value: 1,
+  );
+  late final Animation<double> _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: SparkMotion.emphasized,
+  );
+  late final Animation<Offset> _offset = Tween<Offset>(
+    begin: const Offset(0, 0.018),
+    end: Offset.zero,
+  ).animate(_opacity);
+
+  @override
+  void didUpdateWidget(covariant _BranchTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index == widget.index) return;
+    final motion = SparkMotionScope.of(context);
+    final still = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (motion == MotionPreference.off || still) {
+      _controller.value = 1;
+      return;
+    }
+    _controller.duration = motion == MotionPreference.reduced
+        ? SparkMotion.fast
+        : SparkMotion.page;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(position: _offset, child: widget.child),
+    );
+  }
 }
 
 class _SideRail extends StatelessWidget {

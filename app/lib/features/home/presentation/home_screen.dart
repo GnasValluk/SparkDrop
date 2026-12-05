@@ -19,6 +19,7 @@ import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
+import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
 import 'package:sparkdrop/features/home/widgets/device_card.dart';
 import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -572,25 +573,27 @@ class _OfferBanner extends ConsumerWidget {
 ({int bytes, int files}) _measure(List<String> paths) {
   var bytes = 0;
   var files = 0;
-  for (final path in paths) {
-    final type = FileSystemEntity.typeSync(path);
+
+  void walk(String path) {
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
     if (type == FileSystemEntityType.file) {
       bytes += File(path).lengthSync();
       files += 1;
-    } else if (type == FileSystemEntityType.directory) {
-      try {
-        for (final entry in Directory(path).listSync(followLinks: false)) {
-          if (entry is File) {
-            bytes += entry.lengthSync();
-            files += 1;
-          } else if (entry is Directory) {
-            files += 1;
-          }
-        }
-      } on FileSystemException {
-        files += 1;
-      }
+      return;
     }
+    if (type != FileSystemEntityType.directory) return;
+    try {
+      for (final entry in Directory(path).listSync(followLinks: false)) {
+        walk(entry.path);
+      }
+    } on FileSystemException {
+      // Skip a folder we cannot read; the Rust estimate is authoritative for
+      // the transfer itself.
+    }
+  }
+
+  for (final path in paths) {
+    walk(path);
   }
   return (bytes: bytes, files: files);
 }
@@ -630,8 +633,10 @@ class _DeviceGrid extends StatelessWidget {
                     onlineLabel: l10n.online,
                     offlineLabel: l10n.offline,
                     lastSeenLabel: lastSeenLabel(l10n, devices[index].lastSeen),
+                    probeLabel: l10n.probeTitle,
                     onSend: () =>
                         context.push('/send?device=${devices[index].id}'),
+                    onProbe: () => PeerProbeSheet.show(context, devices[index]),
                   ),
                   index: index,
                   slide: 0.04,

@@ -636,6 +636,45 @@ class ProbeInfo {
   bool get failed => state == 'failed';
 }
 
+/// Local network self-test result. It never involves a peer, so it works when
+/// this device is the only one online.
+@immutable
+class BenchInfo {
+  const BenchInfo({
+    required this.state,
+    required this.host,
+    required this.bytes,
+    required this.elapsedMs,
+    required this.bytesPerSecond,
+    this.kind,
+    this.error,
+  });
+
+  factory BenchInfo.fromJson(Map<String, dynamic> json) {
+    return BenchInfo(
+      state: json['state'] as String? ?? 'running',
+      host: json['host'] as String? ?? '',
+      kind: json['kind'] as String?,
+      bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+      elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
+      bytesPerSecond: (json['bytes_per_second'] as num?)?.toInt() ?? 0,
+      error: json['error'] as String?,
+    );
+  }
+
+  final String state;
+  final String host;
+  final String? kind;
+  final int bytes;
+  final int elapsedMs;
+  final int bytesPerSecond;
+  final String? error;
+
+  bool get running => state == 'running';
+  bool get done => state == 'done';
+  bool get failed => state == 'failed';
+}
+
 @immutable
 class NodeSnapshot {
   const NodeSnapshot({
@@ -647,6 +686,7 @@ class NodeSnapshot {
     required this.warnings,
     this.pairing,
     this.probe,
+    this.bench,
   });
 
   factory NodeSnapshot.fromJson(Map<String, dynamic> json) {
@@ -680,6 +720,9 @@ class NodeSnapshot {
       probe: json['probe'] is Map<String, dynamic>
           ? ProbeInfo.fromJson(json['probe'] as Map<String, dynamic>)
           : null,
+      bench: json['bench'] is Map<String, dynamic>
+          ? BenchInfo.fromJson(json['bench'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -700,6 +743,7 @@ class NodeSnapshot {
   final List<String> warnings;
   final PairingState? pairing;
   final ProbeInfo? probe;
+  final BenchInfo? bench;
 
   List<PeerDevice> get trustedPeers =>
       peers.where((peer) => peer.trusted).toList();

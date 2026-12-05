@@ -43,7 +43,7 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 - **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
 - **Clear device state:** online and offline devices are separated, with an explicit status pill and last-seen time; sending and link tests are disabled while a device is offline.
 - **Send to several devices:** independent sessions to up to three peers on desktop (two on mobile), each with its own progress and cancel controls.
-- **Diagnostics that make sense:** a live combined throughput gauge for the whole node, a 60-second sparkline, live link chips (SSID, band, channel, adapter rate) and a per-device TLS link test with 8, 32 or 128 MiB payloads.
+- **Diagnostics that make sense:** a live combined throughput gauge for the whole node, a 60-second sparkline, live link chips (SSID, band, channel, adapter rate), a single-device local network test for loopback and each local link kind, and a per-device TLS link test with 8, 32 or 128 MiB payloads.
 - **Connection Center:** one screen for every local link, the routes and recommendation for each peer, pin/unpin a route, re-probe, and open the OS network/hotspot panel.
 - **Maintenance:** reset the app or uninstall it from Settings.
 

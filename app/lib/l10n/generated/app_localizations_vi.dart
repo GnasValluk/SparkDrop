@@ -491,7 +491,36 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get speedTestSubtitle =>
-      'Đo thông lượng thật giữa hai thiết bị trong mạng LAN';
+      'Đo thông lượng LAN — trên máy này hoặc giữa hai thiết bị';
+
+  @override
+  String get benchTitle => 'Kiểm tra mạng cục bộ';
+
+  @override
+  String get benchSubtitle =>
+      'Đo thông lượng ngay trên máy này; không cần thiết bị thứ hai.';
+
+  @override
+  String get benchHint =>
+      'Chọn đường mạng rồi chạy. Dữ liệu chỉ nằm trong RAM và không vào lịch sử.';
+
+  @override
+  String get benchTarget => 'Đường mạng';
+
+  @override
+  String get benchLoopback => 'Tự động (loopback)';
+
+  @override
+  String get benchStart => 'Chạy kiểm tra';
+
+  @override
+  String get benchAgain => 'Chạy lại';
+
+  @override
+  String get benchRunning => 'Đang đo…';
+
+  @override
+  String get benchFailed => 'Kiểm tra mạng thất bại';
 
   @override
   String get speedTestSection => 'Đo tới thiết bị';
@@ -519,7 +548,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get speedTestNoPeerBody =>
-      'Bật thiết bị kia, đợi nó xuất hiện ở tab Gần đây rồi thử lại.';
+      'Bài kiểm tra cục bộ ở trên vẫn chạy khi chỉ có một thiết bị. Muốn đo tới thiết bị khác, hãy bật máy kia và đợi nó xuất hiện ở tab Gần đây.';
 
   @override
   String get speedTestNoFiles => 'Không tạo tệp trên máy gửi hay máy nhận.';
