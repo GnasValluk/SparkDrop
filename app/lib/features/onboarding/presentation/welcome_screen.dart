@@ -436,12 +436,12 @@ class _ChoiceRow<T> extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: value == selected
                       ? palette.brandSoft
-                      : Colors.transparent,
+                      : palette.brandSoft.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(SparkRadii.xs),
                   border: Border.all(
                     color: value == selected
                         ? palette.borderStrong
-                        : Colors.transparent,
+                        : palette.borderStrong.withValues(alpha: 0),
                   ),
                 ),
                 child: Text(

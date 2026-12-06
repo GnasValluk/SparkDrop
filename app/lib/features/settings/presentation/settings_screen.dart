@@ -793,12 +793,12 @@ class _PillSelector<T> extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: value == selected
                       ? palette.surfaceRaised
-                      : Colors.transparent,
+                      : palette.surfaceRaised.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(SparkRadii.xs),
                   border: Border.all(
                     color: value == selected
                         ? palette.border
-                        : Colors.transparent,
+                        : palette.border.withValues(alpha: 0),
                   ),
                   boxShadow: value == selected && !palette.isDark
                       ? SparkShadows.e1

@@ -295,10 +295,14 @@ class _FilterTab extends StatelessWidget {
           vertical: 7,
         ),
         decoration: BoxDecoration(
-          color: selected ? palette.surfaceRaised : Colors.transparent,
+          color: selected
+              ? palette.surfaceRaised
+              : palette.surfaceRaised.withValues(alpha: 0),
           borderRadius: BorderRadius.circular(SparkRadii.xs),
           border: Border.all(
-            color: selected ? palette.border : Colors.transparent,
+            color: selected
+                ? palette.border
+                : palette.border.withValues(alpha: 0),
           ),
         ),
         child: Text(

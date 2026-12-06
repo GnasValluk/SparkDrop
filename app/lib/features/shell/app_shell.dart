@@ -391,11 +391,14 @@ class _RailItemState extends State<_RailItem> {
       curve: SparkMotion.standard,
       height: 40,
       decoration: BoxDecoration(
+        // Fade the fill through its own alpha instead of `Colors.transparent`:
+        // lerping to transparent black darkened the row mid-animation, so a
+        // hover or tab switch flashed grey before settling.
         color: selected
             ? palette.brandSoft
             : _hovered
             ? palette.surfaceSunken
-            : Colors.transparent,
+            : palette.surfaceSunken.withValues(alpha: 0),
         borderRadius: BorderRadius.circular(SparkRadii.sm),
       ),
       child: Row(
@@ -631,7 +634,9 @@ class _TopBarIconState extends State<_TopBarIcon> {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: _hovered ? palette.surfaceSunken : Colors.transparent,
+              color: _hovered
+                  ? palette.surfaceSunken
+                  : palette.surfaceSunken.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(SparkRadii.sm),
             ),
             child: Icon(

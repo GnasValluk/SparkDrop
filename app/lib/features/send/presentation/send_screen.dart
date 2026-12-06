@@ -463,7 +463,9 @@ class _ItemRowState extends State<_ItemRow> {
           horizontal: SparkSpacing.sm,
         ),
         decoration: BoxDecoration(
-          color: _hovered ? palette.surfaceSunken : Colors.transparent,
+          color: _hovered
+              ? palette.surfaceSunken
+              : palette.surfaceSunken.withValues(alpha: 0),
           borderRadius: BorderRadius.circular(SparkRadii.sm),
         ),
         child: Row(
@@ -834,7 +836,12 @@ class _SendBar extends StatelessWidget {
           gutter,
           SparkSpacing.md,
         ),
-        child: Center(
+        // `heightFactor: 1` keeps the bar shrink-wrapped. A plain Center would
+        // expand to the full window height, and because this widget is the
+        // Scaffold's bottomNavigationBar that leaves the body with zero height.
+        child: Align(
+          alignment: Alignment.center,
+          heightFactor: 1,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820),
             child: Row(
