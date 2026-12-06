@@ -21,9 +21,9 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.2.1.exe` | Single file, runs directly; shows setup on first launch |
-| Windows 11 ARM64 | `SparkDrop-0.2.1.exe` | Runs the x64 build under Windows 11 emulation |
-| Android 7.0+ | `SparkDrop-0.2.1-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| Windows 10/11 x64 | `SparkDrop-0.2.3.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.2.3.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.2.3-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
@@ -96,9 +96,9 @@ See [docs/ui-ux-plan.md](docs/ui-ux-plan.md) and [docs/brand.md](docs/brand.md).
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.2.1 |
+| Windows 10/11 x64 | Released 0.2.3 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.2.1, tested on an emulator |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.2.3, tested on an emulator |
 | macOS / iOS | Deferred |
 | Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 

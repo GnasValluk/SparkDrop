@@ -2,6 +2,17 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.2.3] - 2026-12-06
+
+### Fixed
+
+- **Trang Gửi không còn trắng trang:** thanh "Gửi" ở cuối màn hình đã co đúng
+  chiều cao thay vì chiếm toàn bộ cửa sổ, nên phần chọn tệp và danh sách thiết bị
+  hiển thị trở lại khi mở từ thẻ thiết bị.
+- **Thanh điều hướng không còn nháy xám:** mục trên thanh bên và các bộ chọn
+  chuyển nền bằng độ mờ của chính màu nền thay vì màu trong suốt đen, nên rê
+  chuột hay bấm đổi tab không còn lóe một khung xám tối giữa lúc chuyển.
+
 ## [0.2.2] - 2026-12-05
 
 ### Added
