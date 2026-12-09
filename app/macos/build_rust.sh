@@ -9,6 +9,10 @@ set -euo pipefail
 
 export PATH="$HOME/.cargo/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"
 
+# Xcode exports SRCROOT; a plain `bash macos/build_rust.sh` from CI does not.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRCROOT="${SRCROOT:-$SCRIPT_DIR}"
+
 if [ "${SPARKDROP_SKIP_RUST:-0}" = "1" ]; then
   echo "note: SPARKDROP_SKIP_RUST=1, keeping the existing Rust library"
   exit 0
