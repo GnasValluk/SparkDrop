@@ -74,7 +74,7 @@ jobs:
 
       - name: Build the Rust bridge
         working-directory: app
-        run: ./ios/build_rust.sh
+        run: bash ./ios/build_rust.sh
 
       - name: Build the simulator app
         working-directory: app

@@ -178,7 +178,7 @@ jobs:
         working-directory: app
         run: |
           flutter gen-l10n
-          ./ios/build_rust.sh
+          bash ./ios/build_rust.sh
           flutter build ios --simulator --debug --no-codesign
       - name: Package
         working-directory: app

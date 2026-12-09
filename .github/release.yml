@@ -1,0 +1,24 @@
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+  categories:
+    - title: Transfers, protocol and security
+      labels:
+        - core
+        - protocol
+        - security
+    - title: Apps
+      labels:
+        - windows
+        - android
+        - macos
+        - ios
+    - title: Documentation, CI and tooling
+      labels:
+        - docs
+        - ci
+        - build
+    - title: Other changes
+      labels:
+        - "*"
