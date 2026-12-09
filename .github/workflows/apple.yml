@@ -1,0 +1,157 @@
+name: Apple builds
+
+# Builds the two download-only Apple artifacts:
+#   * ios-simulator-app — Runner.app zipped for the iOS Simulator (Appetize.io)
+#   * macos-app         — SparkDrop.app zipped for Apple Silicon and Intel
+#
+# Run it from the Actions tab (workflow_dispatch) or automatically on main.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "core/**"
+      - ".github/workflows/apple.yml"
+  pull_request:
+    paths:
+      - "app/ios/**"
+      - "app/macos/**"
+      - "app/lib/core/bridge/**"
+      - "app/lib/core/state/**"
+      - "core/crates/sparkdrop-bridge/**"
+      - ".github/workflows/apple.yml"
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why this build is being run (shown in the run summary)"
+        required: false
+        default: "Manual Apple build"
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  FLUTTER_VERSION: "3.41.8"
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    name: iOS Simulator app
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          key: ios
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Generate localizations
+        working-directory: app
+        run: flutter gen-l10n
+
+      - name: Build the Rust bridge
+        working-directory: app
+        run: ./ios/build_rust.sh
+
+      - name: Build the simulator app
+        working-directory: app
+        run: |
+          flutter build ios --simulator --debug --no-codesign
+          test -d build/ios/iphonesimulator/Runner.app
+
+      - name: Package Runner.app
+        working-directory: app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/ios/iphonesimulator/Runner.app \
+            ../SparkDrop-ios-simulator.zip
+          ls -lh ../SparkDrop-ios-simulator.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-app
+          path: SparkDrop-ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    name: macOS app
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          key: macos
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Generate localizations
+        working-directory: app
+        run: flutter gen-l10n
+
+      - name: Build the app
+        working-directory: app
+        run: flutter build macos --release
+
+      - name: Verify the Rust bridge
+        working-directory: app
+        run: |
+          APP="build/macos/Build/Products/Release/SparkDrop.app"
+          test -f "$APP/Contents/MacOS/sparkdrop_bridge.dylib"
+          lipo -info "$APP/Contents/MacOS/SparkDrop"
+          lipo -info "$APP/Contents/MacOS/sparkdrop_bridge.dylib"
+
+      - name: Package SparkDrop.app
+        working-directory: app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            "build/macos/Build/Products/Release/SparkDrop.app" \
+            ../SparkDrop-macos.zip
+          ls -lh ../SparkDrop-macos.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: SparkDrop-macos.zip
+          if-no-files-found: error
+          retention-days: 30

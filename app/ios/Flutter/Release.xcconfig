@@ -1,1 +1,4 @@
 #include "Generated.xcconfig"
+# Rust bridge: the static library is produced by build_rust.sh and linked into
+# the Runner binary so iOS can resolve the FFI symbols from the process.
+OTHER_LDFLAGS = $(inherited) -force_load "$(SRCROOT)/Rust/libsparkdrop_bridge.a" -framework Security -framework CoreFoundation -lc++

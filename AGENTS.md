@@ -25,13 +25,14 @@ gói phát hành.
 |---|---|---|
 | Windows | ✅ build và kiểm thử | Nền tảng desktop chính |
 | Android | ✅ M7, đã chạy trên emulator | Cần kiểm thử thêm trên máy thật |
-| macOS | ⏸ tạm hoãn | Code desktop dùng chung đã có, nhưng chưa có máy Mac để build/kiểm thử |
-| iOS | ⏸ tạm hoãn (M8) | Chưa có Mac/iPhone; không build, không suy đoán kết quả |
+| macOS | 🟡 build trên CI | `SparkDrop.app` universal (arm64 + x86_64); chưa chạy trên máy Mac thật |
+| iOS | 🟡 build trên CI | `Runner.app` cho Simulator + Appetize.io; chưa ký cho thiết bị (M8) |
 | Linux | ⚠️ chưa kiểm thử | Có đường code, không nằm trong phạm vi hiện tại |
 
-**Không** cố build, chạy hay tuyên bố đã kiểm thử macOS/iOS khi chưa có phần
-cứng. Khi có Mac/iPhone, tiếp tục M8 theo kế hoạch đã hoãn; giữ nguyên các nhánh
-mã desktop/iOS hiện có để không phải viết lại.
+**Không** tuyên bố đã kiểm thử macOS/iOS trên phần cứng thật khi chưa có.
+Apple build do CI tạo (`.github/workflows/apple.yml`); khi có Mac/iPhone, chạy
+lại trên máy thật rồi mới đổi trạng thái thành ✅. Giữ nguyên nhánh mã
+desktop/iOS hiện có để không phải viết lại.
 
 ## Cấu trúc
 
@@ -83,6 +84,12 @@ cargo install cargo-ndk --locked
 flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 adb shell am start -n app.sparkdrop.sparkdrop/.MainActivity
+
+# Apple (Xcode phase tự build Rust; cần target tương ứng)
+rustup target add aarch64-apple-darwin x86_64-apple-darwin \
+  aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+flutter build macos --release
+flutter build ios --simulator --debug --no-codesign
 ```
 
 `cargo test` phải chạy `--test-threads=1`: test hủy phiên nhạy thời gian sẽ

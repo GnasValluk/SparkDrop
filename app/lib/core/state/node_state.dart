@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
@@ -146,6 +147,23 @@ class NodeController extends Notifier<NodeState> {
           config['identity'] = paths.identityPath;
           config['store'] = paths.storePath;
           config['name'] = paths.deviceName;
+        }
+      } else if (Platform.isIOS) {
+        // iOS has no shell channel: keep identity and history inside the app
+        // container and put received files where the Files app can see them.
+        final home = Platform.environment['HOME'] ?? '';
+        if (home.isNotEmpty) {
+          final support = '$home/Library/Application Support/SparkDrop';
+          config['receive_dir'] = '$home/Documents/SparkDrop';
+          config['identity'] = '$support/identity.bin';
+          config['store'] = '$support/sparkdrop.sqlite3';
+        }
+      } else if (Platform.isMacOS) {
+        final home = Platform.environment['HOME'] ?? '';
+        if (home.isNotEmpty) {
+          final support = '$home/Library/Application Support/SparkDrop';
+          config['identity'] = '$support/identity.bin';
+          config['store'] = '$support/sparkdrop.sqlite3';
         }
       }
       final snapshot = await service.start(config: config);

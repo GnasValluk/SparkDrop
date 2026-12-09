@@ -30,9 +30,21 @@ class NodeService {
 
   Future<void> ensureInitialized() async {
     if (_initialized) return;
-    final path = _libraryPath();
-    await RustLib.init(externalLibrary: ExternalLibrary.open(path));
+    await RustLib.init(externalLibrary: _externalLibrary());
     _initialized = true;
+  }
+
+  /// iOS forbids loading an unsigned dylib from the bundle. The Xcode build
+  /// links `libsparkdrop_bridge.a` into Runner instead, so the symbols already
+  /// live in the process.
+  static ExternalLibrary _externalLibrary() {
+    if (Platform.isIOS) {
+      return ExternalLibrary.process(
+        iKnowHowToUseIt: true,
+        debugInfo: 'statically linked into Runner',
+      );
+    }
+    return ExternalLibrary.open(_libraryPath());
   }
 
   Future<dynamic> call(

@@ -2,6 +2,29 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Apple build:** Windows, Android, macOS và iOS cùng dùng một lõi Rust. Xcode
+  build phase tự build bridge: `.dylib` cho macOS, static library link vào
+  Runner cho iOS. Xem `docs/apple.md`.
+- **Workflow `Apple builds`:** chạy trên mỗi push vào `main`, pull request đụng
+  mã Apple và chạy tay từ tab Actions. Artifact `ios-simulator-app` (`Runner.app`)
+  dùng để thử trên Appetize.io, artifact `macos-app` là `SparkDrop.app` universal.
+- **Workflow `Release`:** build đủ Windows, Android, macOS, iOS Simulator và
+  gắn tất cả vào release khi push tag `v*` hoặc chạy tay với tag có sẵn.
+- **Hồ sơ cộng đồng:** `CODE_OF_CONDUCT.md`, `NOTICE`, issue form, pull request
+  template và `CODEOWNERS`.
+
+### Changed
+
+- iOS nhận file vào `Documents/SparkDrop` (hiện trong Files app) và lưu
+  identity/CSDL trong `Library/Application Support/SparkDrop`.
+- macOS dùng `~/Library/Application Support/SparkDrop` cho identity và CSDL;
+  bỏ App Sandbox để multicast discovery hoạt động khi phát hành ngoài App Store.
+- README, mô tả và topic của repo cập nhật theo bốn nền tảng.
+
 ## [0.2.3] - 2026-12-06
 
 ### Fixed
