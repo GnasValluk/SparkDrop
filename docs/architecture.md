@@ -173,9 +173,9 @@ discovery addresses ──────────────┘
 | Nền tảng | Rust target | Ghi chú |
 |---|---|---|
 | Windows | `x86_64-pc-windows-msvc` | MSIX/exe, ký số |
-| macOS | `aarch64-apple-darwin`, `x86_64-apple-darwin` | universal, notarize |
+| macOS | `aarch64-apple-darwin`, `x86_64-apple-darwin` | universal `.app`, dylib cạnh executable, chưa notarize |
 | Android | `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` | `cargo-ndk` |
-| iOS | `aarch64-apple-ios`, `aarch64-apple-ios-sim` | xcframework |
+| iOS | `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `x86_64-apple-ios` | staticlib `-force_load`, `ExternalLibrary.process()` |
 
 Adapter nền tảng: key store, app-data path, tray/notification, multicast lock, foreground service. Phần lõi không biết những thứ này.
 
