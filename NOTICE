@@ -1,0 +1,9 @@
+SparkDrop
+Copyright 2026 GnasValluk
+
+This product includes software developed by the SparkDrop contributors.
+
+The Flutter application links against the Rust crates listed in
+`core/Cargo.lock`. Their licence texts are available from crates.io and from
+the `cargo metadata` output of this repository. Redistributions must keep this
+NOTICE file alongside the Apache-2.0 licence text.

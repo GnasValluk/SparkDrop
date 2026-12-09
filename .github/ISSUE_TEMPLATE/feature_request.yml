@@ -1,0 +1,46 @@
+name: Feature request
+description: Suggest a capability, a better flow or a platform improvement.
+title: "feat: "
+labels: ["enhancement", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SparkDrop is local-network only, has no account system and never sends
+        file bytes through a server. Requests that change those invariants need
+        a design discussion first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behaviour you would like, including the platforms affected.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Discovery and pairing
+        - Transfers and resume
+        - Windows app
+        - Android app
+        - macOS app
+        - iOS app
+        - CLI and tooling
+        - Documentation
+    validations:
+      required: true

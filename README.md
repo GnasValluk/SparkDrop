@@ -5,12 +5,25 @@
 <h1 align="center">SparkDrop</h1>
 
 <p align="center"><strong>Fast, private file transfer over your local network</strong><br/>
-Windows and Android · mutual TLS 1.3 · no account · no size limit.</p>
+Windows · Android · macOS · iOS · mutual TLS 1.3 · no account · no size limit.</p>
 
 <p align="center">
+  <a href="https://github.com/GnasValluk/SparkDrop/actions/workflows/ci.yml"><img src="https://github.com/GnasValluk/SparkDrop/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/GnasValluk/SparkDrop/actions/workflows/apple.yml"><img src="https://github.com/GnasValluk/SparkDrop/actions/workflows/apple.yml/badge.svg" alt="Apple builds"></a>
   <a href="https://github.com/GnasValluk/SparkDrop/releases"><img src="https://img.shields.io/github/v/release/GnasValluk/SparkDrop?label=release" alt="Release"></a>
   <img src="https://img.shields.io/badge/license-Apache--2.0-FF6A1A" alt="Apache 2.0">
   <img src="https://img.shields.io/badge/protocol-v5-555555" alt="Protocol v5">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Android%20%7C%20macOS%20%7C%20iOS-FF6A1A" alt="Platforms">
+</p>
+
+<p align="center">
+  <a href="#download">Download</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#try-the-ios-build-in-a-browser">Try iOS</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#getting-started">Build</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="#community">Community</a>
 </p>
 
 ---
@@ -24,9 +37,13 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 | Windows 10/11 x64 | `SparkDrop-0.2.3.exe` | Single file, runs directly; shows setup on first launch |
 | Windows 11 ARM64 | `SparkDrop-0.2.3.exe` | Runs the x64 build under Windows 11 emulation |
 | Android 7.0+ | `SparkDrop-0.2.3-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| macOS 11+ | `SparkDrop-0.2.3-macos.zip` | Universal (Apple Silicon + Intel), unsigned and not notarised |
+| iOS Simulator | `SparkDrop-0.2.3-ios-simulator.zip` | `Runner.app` for Appetize.io and the Xcode Simulator |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
+- **macOS:** unzip `SparkDrop.app`, move it to `/Applications` if you like, then right click → **Open** the first time. Gatekeeper warns because the build is not signed with a Developer ID; see [`docs/apple.md`](docs/apple.md).
+- **iOS:** the published archive is a simulator build, not an IPA. Upload it to Appetize.io or install it in the Xcode Simulator. Device builds need an Apple Developer account and signing.
 - The APK targets `armeabi-v7a`, `arm64-v8a` and `x86_64`. Flutter does not provide an x86 32-bit engine.
 - `SHA256SUMS.txt` is attached to each release for integrity checks.
 
@@ -34,12 +51,14 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 - **Local network only:** mDNS and UDP multicast discovery, PIN/QR pairing with SAS confirmation, no relay server.
 - **Six links, one flow:** Wi-Fi LAN, Ethernet, USB tethering, hotspot, Android ↔ Android Wi-Fi Direct and manual IP/QR. Every path uses the same TLS 1.3 mutual + pinned fingerprint handshake; manual IP and Wi-Fi Direct still require PIN/SAS when pairing.
-- **Automatic route choice:** every peer advertises all known addresses; SparkDrop measures the routes, labels the recommended/fastest/most stable one with a plain-language reason, and fails over over when a route drops.
+- **Automatic route choice:** every peer advertises all known addresses; SparkDrop measures the routes, labels the recommended/fastest/most stable one with a plain-language reason, and fails over when a route drops.
 - **Send first, pair later:** devices on the same network can receive a one-off transfer after accepting the prompt, without pairing first.
 - **Secure by default:** mutual TLS 1.3, pinned fingerprints, and changed fingerprints are rejected before the PIN check.
 - **Built for large transfers:** paged manifests, small-file batching, adaptive streams, resume after network loss, pause, resume and cancel.
 - **Windows:** system tray, notifications, drag and drop, diagnostics, single instance, first-run setup for language, theme, install folder and desktop shortcut.
 - **Android:** foreground service, multicast lock, SAF picker, app-private receive folder.
+- **macOS:** the same desktop shell as Windows, with a universal app bundle and a Rust bridge built as a signed-at-link-time dylib.
+- **iOS:** the same Flutter UI and Rust core, linked as a static library; receiving lands in `Documents/SparkDrop`, visible in the Files app.
 - **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
 - **Clear device state:** online and offline devices are separated, with an explicit status pill and last-seen time; sending and link tests are disabled while a device is offline.
 - **Send to several devices:** independent sessions to up to three peers on desktop (two on mobile), each with its own progress and cancel controls.
@@ -66,9 +85,23 @@ Three designed phases: [start](docs/screenshots/logo-start.webp) ·
 [loop](docs/screenshots/logo-loop.webp) ·
 [end](docs/screenshots/logo-end.webp).
 
+## Try the iOS build in a browser
+
+Every push to `main` (and every manual run of the **Apple builds** workflow)
+produces an `ios-simulator-app` artifact — a zip that contains `Runner.app`.
+
+1. Actions → **Apple builds** → the newest run → download `ios-simulator-app`.
+2. Open <https://appetize.io/upload>, sign in, and upload the zip as-is.
+3. Choose an iPhone profile and press **Play**.
+
+A Windows machine is enough: the app runs in the browser, streamed from
+Appetize's simulators. Discovery depends on the network Appetize exposes, so the
+onboarding, layout and settings screens are the interesting parts. Full steps
+and limitations: [`docs/apple.md`](docs/apple.md).
+
 ## UI/UX
 
-SparkDrop keeps one visual language across Windows and Android:
+SparkDrop keeps one visual language across every platform:
 
 - **Device state:** online devices use a green status pill and a solid card;
   offline devices use a grey pill, dimmed avatar and a "last seen" line. The
@@ -99,10 +132,12 @@ See [docs/ui-ux-plan.md](docs/ui-ux-plan.md) and [docs/brand.md](docs/brand.md).
 | Windows 10/11 x64 | Released 0.2.3 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
 | Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.2.3, tested on an emulator |
-| macOS / iOS | Deferred |
+| macOS 11+ (arm64, x86_64) | Preview build in CI and on releases; compile-verified, hardware testing pending |
+| iOS 13+ Simulator | Preview build in CI and on releases; device signing pending |
 | Protocol | v5 · TCP `47200` · UDP discovery `47201` |
 
-APIs and the wire protocol may change before 1.0.
+APIs and the wire protocol may change before 1.0. The Apple previews are built
+by GitHub Actions on macOS runners; they are not yet signed for the App Store.
 
 ## Architecture
 
@@ -113,28 +148,35 @@ Flutter (UI)  ──flutter_rust_bridge──  Rust core
                                         ├─ engine   chunk / resume / hash
                                         ├─ store    SQLite
                                         ├─ node     runtime + JSON API
-                                        ├─ bridge   cdylib for FFI
+                                        ├─ bridge   cdylib / staticlib for FFI
                                         └─ cli      nettest / harness
 ```
 
 **Invariant:** Flutter never reads or writes file content. Only paths and file descriptors cross the FFI boundary.
 
+Windows and macOS load `sparkdrop_bridge` as a dynamic library next to the
+executable; Android loads it from the APK; iOS links the static library into the
+Runner binary and resolves the symbols from the process.
+
 ## Repository layout
 
 ```
 SparkDrop/
-├─ app/                  Flutter (Windows, Android; macOS/iOS on hold)
+├─ app/                  Flutter (Windows, Android, macOS, iOS)
 │  ├─ lib/core/          theme, tokens, state, bridge, widgets
 │  ├─ lib/features/      onboarding, home, send, transfers, history, devices, settings
 │  ├─ lib/l10n/          vi + en
+│  ├─ android/           Kotlin shell + Gradle cargoNdk
+│  ├─ ios/               Runner, Podfile, Rust static library build
+│  ├─ macos/             Runner, Podfile, Rust dylib build
 │  └─ assets/logo/       brand mark, platform icons, animation
 ├─ core/                 Cargo workspace
 │  └─ crates/            proto · net · engine · store · node · bridge · api · cli
-├─ docs/                 protocol · architecture · android · windows · brand · benchmarks
+├─ docs/                 protocol · architecture · android · windows · apple · brand · benchmarks
 ├─ tools/                bench, fuzz
 ├─ scripts/              setup / check / run / package-windows
 │  └─ windows/           launcher source for the single-file .exe
-└─ .github/workflows/    CI
+└─ .github/              CI, Apple builds, release workflow, issue forms
 ```
 
 ## Getting started
@@ -149,7 +191,7 @@ SparkDrop/
 | Android SDK | API 36 + Build Tools 36 | Android |
 | Android NDK | 28.2.13676358 | Android (pinned by Flutter) |
 | `cargo-ndk` | 4.x | Android (`cargo install cargo-ndk --locked`) |
-| Xcode | 16+ | iOS/macOS (macOS only) |
+| Xcode | 16+ | iOS/macOS |
 
 ### Setup
 
@@ -181,12 +223,19 @@ cd app
 flutter analyze
 flutter test
 flutter run -d windows
+flutter run -d macos
 flutter gen-l10n
 
 # Android (Gradle invokes cargo ndk)
 rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
 flutter build apk --debug
 flutter run -d <device-id>
+
+# Apple (the Rust targets are built by the Xcode phase)
+rustup target add aarch64-apple-darwin x86_64-apple-darwin \
+  aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+flutter build macos --release
+flutter build ios --simulator --debug --no-codesign
 ```
 
 ## Windows single-file build
@@ -236,12 +285,25 @@ cargo run -p sparkdrop-cli -- discover --seconds 5
 | [`docs/architecture.md`](docs/architecture.md) | Layers, data flow, FFI, ADRs |
 | [`docs/android.md`](docs/android.md) | Android build, foreground service, SAF, limits |
 | [`docs/windows.md`](docs/windows.md) | Single-file packaging, first run, single instance |
+| [`docs/apple.md`](docs/apple.md) | macOS/iOS build, Rust linking, Appetize preview, signing |
 | [`docs/benchmarks.md`](docs/benchmarks.md) | Measured throughput and limits |
 
 ## Security
 
-See [`SECURITY.md`](SECURITY.md). Report vulnerabilities through a private channel; do not open a public issue.
+See [`SECURITY.md`](SECURITY.md). Report vulnerabilities through a private
+channel; do not open a public issue. SparkDrop never sends file bytes to a
+server, has no telemetry, and rejects a changed fingerprint before the PIN check.
+
+## Community
+
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — branches, checks and commit style.
+- [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — Contributor Covenant 2.1.
+- [`SECURITY.md`](SECURITY.md) — private vulnerability reporting.
+- [Issues](https://github.com/GnasValluk/SparkDrop/issues/new/choose) — bug
+  reports and feature requests use forms that ask for the right diagnostics.
+- [Discussions](https://github.com/GnasValluk/SparkDrop/discussions) — questions
+  and design ideas.
 
 ## License
 
-Apache License 2.0. See [`LICENSE`](LICENSE).
+Apache License 2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

@@ -1,0 +1,71 @@
+name: Bug report
+description: Something is broken or behaves differently than documented.
+title: "bug: "
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please do not include
+        file contents, private keys or full packet captures.
+
+        Security issues must go through [SECURITY.md](https://github.com/GnasValluk/SparkDrop/blob/main/SECURITY.md),
+        not this form.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - Windows 10/11 x64
+        - Windows 11 ARM64
+        - Android
+        - macOS
+        - iOS Simulator
+        - Command-line tools
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SparkDrop version
+      description: Shown in Settings, or the release you downloaded.
+      placeholder: "0.2.3"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or diagnostics
+      description: |
+        In-app Diagnostics, `adb logcat`, or console output. Redact fingerprints,
+        IP addresses and paths you do not want to share.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: This report contains no file contents or private keys.
+          required: true
