@@ -119,7 +119,7 @@ jobs:
   macos:
     name: macOS .app
     needs: prepare
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -156,7 +156,7 @@ jobs:
   ios-simulator:
     name: iOS Simulator .app
     needs: prepare
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
