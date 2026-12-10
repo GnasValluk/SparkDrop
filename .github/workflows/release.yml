@@ -67,7 +67,7 @@ jobs:
         run: flutter pub get
       - name: Package
         run: ./scripts/package-windows.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-exe
           path: dist/SparkDrop-*.exe
@@ -110,7 +110,7 @@ jobs:
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk \
             "../dist/SparkDrop-${{ needs.prepare.outputs.version }}-android.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: dist/*-android.apk
@@ -147,7 +147,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             "build/macos/Build/Products/Release/SparkDrop.app" \
             "../dist/SparkDrop-${{ needs.prepare.outputs.version }}-macos.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-app
           path: dist/*-macos.zip
@@ -187,7 +187,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             build/ios/iphonesimulator/Runner.app \
             "../dist/SparkDrop-${{ needs.prepare.outputs.version }}-ios-simulator.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios-simulator-app
           path: dist/*-ios-simulator.zip
