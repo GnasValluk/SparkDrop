@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
 - **Apple build:** Windows, Android, macOS và iOS cùng dùng một lõi Rust. Xcode
@@ -19,6 +21,9 @@
 - **Log xoay vòng:** node ghi `<store>/logs/sparkdrop.log` (4 MiB, giữ một bản
   `.1`) cho mọi mốc của tầng phiên: chấp nhận, resume, mất kết nối, bỏ cuộc, lỗi
   phía nhận. "Xuất chẩn đoán" kèm 2.000 dòng log gần nhất trong file JSON.
+- **Tài liệu quảng cáo:** `docs/promo/` gồm animatic 28 s, ảnh bìa, cutout,
+  storyboard và gói demo 12 bước dựng từ giao diện thật; dựng lại bằng
+  `scripts/render-promo.ps1`.
 
 ### Fixed
 

@@ -30,7 +30,7 @@ body:
     attributes:
       label: SparkDrop version
       description: Shown in Settings, or the release you downloaded.
-      placeholder: "0.2.3"
+      placeholder: "0.3.0"
     validations:
       required: true
   - type: textarea

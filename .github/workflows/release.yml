@@ -1,7 +1,7 @@
 name: Release
 
 # Rebuilds every downloadable artifact and attaches it to a GitHub release.
-# Trigger it from the Actions tab with an existing tag (for example v0.2.3) or
+# Trigger it from the Actions tab with an existing tag (for example v0.3.0) or
 # push a tag that starts with "v".
 
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to attach the builds to (for example v0.2.3)"
+        description: "Existing release tag to attach the builds to (for example v0.3.0)"
         required: true
         type: string
 
