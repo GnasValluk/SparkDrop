@@ -94,6 +94,14 @@ lại vài lần nếu tệp còn bị khoá. Thư mục dùng chung (Desktop, D
 không bị xoá toàn bộ; chỉ thư mục cài riêng chứa đúng bộ tệp SparkDrop mới được
 xoá.
 
+## Nhật ký chẩn đoán
+
+Node ghi một dòng cho mỗi mốc của tầng phiên (chấp nhận, resume, mất kết nối,
+bỏ cuộc, lỗi phía nhận) vào `%APPDATA%\SparkDrop\logs\sparkdrop.log`. Tệp xoay
+vòng khi vượt 4 MiB và giữ một bản `sparkdrop.log.1`, không chứa nội dung file.
+Cài đặt → **Xuất log** ghi thêm snapshot JSON (trạng thái, peer, transfer, cảnh
+báo, 2.000 dòng log gần nhất) vào cùng thư mục để gửi kèm báo lỗi.
+
 ## Một tiến trình duy nhất
 
 `app/windows/runner/main.cpp` tạo named mutex

@@ -5,6 +5,7 @@
 //! by the CLI today and by the FFI facade later, so the address model stays free
 //! of UI concerns.
 
+pub mod diag;
 pub mod discovery;
 pub mod framed;
 pub mod journal;

@@ -47,6 +47,15 @@ class _TransferCardState extends State<TransferCard> {
     return l10n.transferConnecting;
   }
 
+  /// The node sends stable codes; the UI owns the wording so every note is
+  /// translated. An unknown code is shown verbatim instead of disappearing.
+  String _noticeText(AppLocalizations l10n, String code) {
+    return switch (code) {
+      'resume_unavailable' => l10n.noticeResumeRestarted,
+      _ => code,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -247,6 +256,18 @@ class _TransferCardState extends State<TransferCard> {
                 ),
               ),
             ),
+            if (transfer.notice != null) ...[
+              const SizedBox(height: SparkSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _noticeText(l10n, transfer.notice!),
+                  style: text.labelSmall?.copyWith(color: palette.warning),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
             if (transfer.error != null) ...[
               const SizedBox(height: SparkSpacing.sm),
               Align(

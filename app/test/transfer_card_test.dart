@@ -11,6 +11,7 @@ ActiveTransfer _transfer({
   bool complete = false,
   int? lastProgressAt,
   int? etaSeconds,
+  String? notice,
 }) {
   final now = DateTime.now().millisecondsSinceEpoch;
   return ActiveTransfer(
@@ -28,6 +29,7 @@ ActiveTransfer _transfer({
     stalled: stalled,
     lastProgressAt: lastProgressAt ?? now,
     startedAt: now - 10000,
+    notice: notice,
   );
 }
 
@@ -148,6 +150,30 @@ void main() {
 
     expect(find.text('Hoàn tất'), findsOneWidget);
     expect(find.text('—'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a resume that restarted from scratch explains itself', (
+    tester,
+  ) async {
+    await _settle(
+      tester,
+      TransferCard(
+        transfer: _transfer(
+          speedBps: 0,
+          complete: true,
+          notice: 'resume_unavailable',
+        ),
+      ),
+    );
+
+    expect(
+      find.text(
+        'Thiết bị kia không còn dữ liệu của phiên này nên đã gửi lại từ đầu.',
+      ),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

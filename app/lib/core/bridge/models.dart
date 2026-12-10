@@ -371,6 +371,7 @@ class ActiveTransfer {
     this.startedAt,
     this.savePath,
     this.error,
+    this.notice,
     this.files = const [],
     this.route,
   });
@@ -393,6 +394,7 @@ class ActiveTransfer {
       startedAt: (json['started_at'] as num?)?.toInt(),
       savePath: json['save_path'] as String?,
       error: json['error'] as String?,
+      notice: json['notice'] as String?,
       files: [
         for (final file in (json['files'] as List<dynamic>? ?? const []))
           if (file is Map<String, dynamic>) FileEntryInfo.fromJson(file),
@@ -425,6 +427,11 @@ class ActiveTransfer {
   final int? startedAt;
   final String? savePath;
   final String? error;
+
+  /// Non-fatal note from the node as a stable code the UI localises. Today the
+  /// only code is `resume_unavailable`: "Continue" had no partial transfer to
+  /// resume on the receiving device and restarted from byte zero.
+  final String? notice;
   final List<FileEntryInfo> files;
 
   /// Path that actually carried the connection, once the node knows it.

@@ -225,8 +225,11 @@ Công thức: `RAM ≈ threads × 2 × chunk + write_queue + read_ahead`.
   (`host`, `port`, `kind`, `interface`, `rtt_ms`, `mbps`). Ghi best-effort khi
   discovery thấy danh sách đổi; lỗi JSON chỉ làm mất gợi ý offline, không chặn
   ghép đôi hay gửi file.
-- Log: `tracing` JSON, xoay vòng, không chứa nội dung file; "Xuất chẩn đoán" ghi
-  snapshot JSON (trạng thái, peer, transfer, cảnh báo) vào `<store>/logs/`.
+- Log: `sparkdrop_net::diag` phát một dòng cho mỗi quyết định của tầng phiên
+  (chấp nhận, resume, mất kết nối, bỏ cuộc, lỗi phía nhận). Node cài sink ghi
+  `<store>/logs/sparkdrop.log` (xoay vòng 4 MiB, giữ một bản `.1`), không chứa
+  nội dung file. "Xuất log" ghi snapshot JSON (trạng thái, peer, transfer,
+  cảnh báo) kèm 2.000 dòng log gần nhất vào `<store>/logs/`.
 
 ## 8. Bảo mật
 

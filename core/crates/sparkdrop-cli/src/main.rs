@@ -263,6 +263,9 @@ fn run_send(args: &[String]) -> Result<(), Box<dyn Error>> {
         );
     }
     println!("receiver: {}", hex_fingerprint(report.peer_fingerprint));
+    if report.restarted_from_scratch {
+        println!("the receiver had no state to resume; sent the files again from the start");
+    }
     if resume.is_some() || report.reconnects > 0 {
         println!(
             "resumed after {} reconnect(s), {} on the wire",

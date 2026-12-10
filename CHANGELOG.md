@@ -16,6 +16,22 @@
   gắn tất cả vào release khi push tag `v*` hoặc chạy tay với tag có sẵn.
 - **Hồ sơ cộng đồng:** `CODE_OF_CONDUCT.md`, `NOTICE`, issue form, pull request
   template và `CODEOWNERS`.
+- **Log xoay vòng:** node ghi `<store>/logs/sparkdrop.log` (4 MiB, giữ một bản
+  `.1`) cho mọi mốc của tầng phiên: chấp nhận, resume, mất kết nối, bỏ cuộc, lỗi
+  phía nhận. "Xuất chẩn đoán" kèm 2.000 dòng log gần nhất trong file JSON.
+
+### Fixed
+
+- **Truyền dài không còn "gần xong lại lỗi":** cửa sổ reconnect tính từ byte tiến
+  độ cuối cùng thay vì từ lúc bắt đầu, nên phiên 1,5 GB chạy 30 phút vẫn resume
+  được khi rớt ở 92 %. Bên nhận chờ 10 phút không tiến độ thay vì 10 phút từ lúc
+  bắt đầu.
+- **"Tiếp tục" luôn thất bại:** khi bên nhận không còn journal, bên gửi tự gửi
+  lại từ đầu với cùng `session_id` và thẻ truyền báo "đã gửi lại từ đầu" thay vì
+  kẹt ở `no durable state for this session`.
+- **Lỗi phía nhận không còn hiện thành `10054`:** đĩa, path và hash được gửi
+  bằng `ERROR` trên kênh control trước khi đóng phiên; lỗi mạng vẫn được để
+  reconnect như cũ.
 
 ### Changed
 

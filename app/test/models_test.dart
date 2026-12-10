@@ -53,6 +53,27 @@ void main() {
     expect(peer.ip, '—');
   });
 
+  test('transfer carries the node notice code through to the UI', () {
+    final transfer = ActiveTransfer.fromJson({
+      'session_id': 's1',
+      'direction': 'send',
+      'peer_id': 'peer',
+      'peer_name': 'Laptop',
+      'state': 'completed',
+      'bytes_done': 10,
+      'bytes_total': 10,
+      'files_done': 1,
+      'files_total': 1,
+      'speed_bps': 0,
+      'notice': 'resume_unavailable',
+    });
+
+    expect(transfer.notice, 'resume_unavailable');
+
+    final legacy = ActiveTransfer.fromJson({'session_id': 's2'});
+    expect(legacy.notice, isNull);
+  });
+
   test('status parses links and keeps older snapshots working', () {
     final status = NodeStatus.fromJson({
       'device_id': 'a1b2c3d4e5f60718',

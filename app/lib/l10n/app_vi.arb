@@ -366,6 +366,7 @@
   "resumeTransfer": "Tiếp tục",
   "resumeStarted": "Đang tiếp tục truyền",
   "resumeNeedsPeer": "Thiết bị kia phải trực tuyến để tiếp tục phiên này.",
+  "noticeResumeRestarted": "Thiết bị kia không còn dữ liệu của phiên này nên đã gửi lại từ đầu.",
   "saveToDownloads": "Lưu vào Downloads",
   "saveToDownloadsDone": "Đã lưu {count} tệp vào Downloads",
   "@saveToDownloadsDone": {

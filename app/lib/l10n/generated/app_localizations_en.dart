@@ -840,6 +840,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The other device must be online to continue this transfer.';
 
   @override
+  String get noticeResumeRestarted =>
+      'The other device no longer had this transfer saved, so it started again from the beginning.';
+
+  @override
   String get saveToDownloads => 'Save to Downloads';
 
   @override

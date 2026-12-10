@@ -833,6 +833,10 @@ class AppLocalizationsVi extends AppLocalizations {
       'Thiết bị kia phải trực tuyến để tiếp tục phiên này.';
 
   @override
+  String get noticeResumeRestarted =>
+      'Thiết bị kia không còn dữ liệu của phiên này nên đã gửi lại từ đầu.';
+
+  @override
   String get saveToDownloads => 'Lưu vào Downloads';
 
   @override

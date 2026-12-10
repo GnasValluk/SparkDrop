@@ -70,8 +70,10 @@ Sender                                  Receiver
 - TLS 1.3, cipher ưu tiên AES-256-GCM (có AES-NI), fallback ChaCha20-Poly1305.
 - Heartbeat control: `PING` mỗi 5 s; thiếu `PONG` 15 s → mất kết nối (M6). M4
   đã trả lời `PING` bằng `PONG`.
-- Reconnect: backoff 1, 2, 4 … 30 s trong 5 phút; sau đó trả lỗi và giữ journal
-  để lần chạy sau resume. Lỗi TLS/fingerprint không được thử lại.
+- Reconnect: backoff 1, 2, 4 … 30 s, thử lại chừng nào còn tiến độ trong 5 phút
+  gần nhất (đo từ byte cuối cùng, không phải từ lúc bắt đầu phiên); sau đó trả
+  lỗi và giữ journal để lần chạy sau resume. Lỗi TLS/fingerprint không được thử
+  lại. Bên nhận chờ bên gửi quay lại tối đa 10 phút không tiến độ.
 - Kết nối data chỉ hợp lệ khi gửi đúng `session_token` trong `DATA_HELLO` ở 10 s đầu; bên nhận trả `DATA_READY`.
 - M2 dùng 2 luồng dữ liệu lúc bắt đầu và thêm dần tới 8 (desktop) / 4 (mobile)
   khi throughput tăng ≥ 10%; thử thêm mà không tăng thì bỏ luồng vừa thêm.
@@ -263,7 +265,10 @@ u8     conflict_policy   // 0 ask, 1 skip, 2 overwrite, 3 rename, 4 skip-identic
 ```
 
 Nếu `OFFER.resume = 1` mà bên nhận không có journal cho `session_id`, bên nhận
-trả `REJECT(REJECTED)` thay vì lặng lẽ bắt đầu phiên mới.
+trả `REJECT(REJECTED)` ("no durable state for this session") nhưng **vẫn tiếp tục
+lắng nghe**. Bên gửi coi đây là resume thất bại: nó gửi lại `OFFER` với
+`resume = 0` và giữ nguyên `session_id`, nên dòng lịch sử của người dùng vẫn hợp
+lệ và file được gửi lại từ đầu thay vì báo lỗi.
 
 Mặc định của CLI/`ReceiveOptions` là `rename`; `--overwrite` và `--skip` đổi
 chính sách. `skip-identical` so kích thước và digest sau khi nhận.
@@ -407,6 +412,8 @@ ResumeEntry    { u32 file_id, bool completed, Option<[u8;32]> digest,
    ghi `FileComplete`.
 6. Resume sau khi tắt app: bên gửi chạy lại với `--resume <session_id>`; bên
    nhận chỉ cần cùng thư mục đích để tìm thấy journal.
+7. "Tiếp tục" không còn journal ở bên nhận → `REJECT` rồi bên gửi gửi lại với
+   `resume = 0`, cùng `session_id`; UI báo "đã gửi lại từ đầu".
 
 ## 7. Điều khiển phiên
 
@@ -421,6 +428,10 @@ Idle → Offered → Accepted → Transferring ⇄ Paused → Verifying → Comp
   đóng; bên gửi không bao giờ tự kết nối lại một phiên đã hủy.
 - `SESSION_DONE` (sender) → `SESSION_RESULT` (receiver) gồm số file, byte,
   số file/byte bị bỏ qua, session digest và thời gian.
+- Lỗi phía nhận mà bên gửi không thể tự sửa (đĩa, path, hash) được gửi bằng
+  `ERROR` trên kênh control trước khi đóng phiên, kèm 2 s chờ để frame kịp tới.
+  Nhờ vậy bên gửi thấy nguyên nhân thật thay vì `10054` ("connection forcibly
+  closed") — lỗi mạng đơn thuần vẫn không gửi `ERROR` để còn reconnect.
 - Chính sách trùng tên: `rename` (mặc định) tạo `name (1).ext`, `name (2).ext`;
   `skip` giữ file cũ; `overwrite` thay thế; `skip-identical` so digest.
 - Thư mục được tạo trước, `mtime` thư mục khôi phục sau cùng (sau khi file

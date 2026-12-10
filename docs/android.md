@@ -69,7 +69,9 @@ Nếu `cargo ndk` báo thiếu NDK, đặt `ANDROID_NDK_HOME` trỏ tới
 
 Rust không dựa vào biến môi trường trên Android. Dart lấy từ `MainActivity`:
 
-- `dataDir`: `filesDir` — identity, SQLite, log.
+- `dataDir`: `filesDir` — identity, SQLite, log (`filesDir/logs/sparkdrop.log`,
+  xoay vòng khi quá 4 MiB; **Xuất log** trong Cài đặt gom log này vào file JSON
+  để gửi kèm báo lỗi).
 - `receiveDir`: `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop` — nơi nhận
   file, không cần quyền bộ nhớ.
 - `cacheDir`: bản sao tạm của file chọn qua SAF trước khi gửi.

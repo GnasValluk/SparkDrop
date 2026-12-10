@@ -8,6 +8,7 @@
 //! the Tokio runtime owned by [`NodeService`]. `poll` returns a complete
 //! snapshot, so a UI that misses a tick still converges.
 
+mod log;
 mod routes;
 mod speed;
 
@@ -35,7 +36,7 @@ use sparkdrop_net::{
     local_links, pair_connect_timeout, pair_listen_timeout, parse_fingerprint, parse_session,
     probe_route, random_pairing_secret, random_session, receive_once, send_path,
 };
-use sparkdrop_net::{FileEvent, FileStatus};
+use sparkdrop_net::{FileEvent, FileStatus, diag_error, diag_info, diag_warn};
 use sparkdrop_proto::{ConflictPolicy, ErrorCode, Offer, PROTOCOL_VERSION, Platform};
 use sparkdrop_store::{
     StoredAddress, TransferDirection, TransferRecord, TrustStore, TrustVerdict, TrustedDevice,
@@ -218,6 +219,10 @@ struct TransferView {
     started_at: u64,
     save_path: Option<String>,
     error: Option<String>,
+    /// Stable code for a non-fatal note the UI localises, for example
+    /// `resume_unavailable` when "Continue" had to restart from byte zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notice: Option<String>,
     files: Vec<FileView>,
     /// Route that actually carried the connection once it is known.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -573,6 +578,18 @@ impl NodeService {
             settings.conflict = conflict_from_str(&value);
         }
 
+        // Diagnostics: everything below can fail in a way a user will report,
+        // so the rolling log opens before the listener accepts traffic.
+        if let Some(parent) = settings.store_path.parent() {
+            log::init(&parent.join("logs"));
+        }
+        diag_info!(
+            "node {} starting as {:?} on port {}",
+            env!("CARGO_PKG_VERSION"),
+            settings.device_name,
+            settings.port
+        );
+
         let listener = self
             .runtime
             .block_on(TcpListener::bind(("0.0.0.0", settings.port)))
@@ -919,6 +936,7 @@ impl NodeService {
             started_at,
             save_path: None,
             error: None,
+            notice: None,
             files: Vec::new(),
             route: None,
         };
@@ -985,6 +1003,9 @@ impl NodeService {
             let started = Instant::now();
             let mut done_files = 0_u64;
             let mut failures: Vec<String> = Vec::new();
+            // Set when "Continue" had no receiver journal to resume from and
+            // the session restarted from byte zero.
+            let mut restarted = false;
             // The winning route of the latest attempt, filled in by the
             // session layer so a failure is charged to the path that ran.
             let route_trace: Arc<Mutex<Option<sparkdrop_net::RouteCandidate>>> =
@@ -1087,6 +1108,12 @@ impl NodeService {
                     *slot = None;
                 }
                 let progress_before = progress.load(Ordering::Relaxed);
+                diag_info!(
+                    "send {} -> {addr} ({} B, {} items)",
+                    path.display(),
+                    path_bytes,
+                    path_files
+                );
                 let result = send_path(&addr, &path, &identity, options).await;
                 forward.abort();
                 match result {
@@ -1095,6 +1122,7 @@ impl NodeService {
                         // bytes need the extra counter.
                         skipped.fetch_add(report.skipped_bytes, Ordering::Relaxed);
                         done_files += report.files + report.skipped_files;
+                        restarted |= report.restarted_from_scratch;
                         let seconds = report.elapsed.as_secs_f64();
                         let throughput =
                             (seconds > 0.0).then(|| (report.bytes as f64 / seconds).round() as u64);
@@ -1144,6 +1172,7 @@ impl NodeService {
                             }
                         }
                         failures.push(error.to_string());
+                        diag_warn!("send {} failed: {error}", path.display());
                     }
                 }
                 shared_task.update_transfer(&session_text, |view| {
@@ -1195,6 +1224,9 @@ impl NodeService {
                 view.eta_seconds = None;
                 view.stalled = false;
                 view.error = error.clone();
+                if restarted && error.is_none() {
+                    view.notice = Some("resume_unavailable".to_owned());
+                }
             });
             let mut record = TransferRecord::new(
                 session_text.clone(),
@@ -1561,7 +1593,20 @@ impl NodeService {
     }
 
     fn export_logs(&self, shared: &Arc<Shared>) -> Result<Value, String> {
-        let snapshot = snapshot_value(shared)?;
+        let mut snapshot = snapshot_value(shared)?;
+        // Ship the recent log with the snapshot: one file a user can attach to
+        // a report instead of "it failed and there was nothing to send".
+        let log_path = log::path();
+        if let Value::Object(map) = &mut snapshot {
+            map.insert(
+                "log_file".to_owned(),
+                log_path
+                    .as_ref()
+                    .map(|path| json!(path.display().to_string()))
+                    .unwrap_or(Value::Null),
+            );
+            map.insert("log_tail".to_owned(), json!(log::tail(2_000)));
+        }
         let logs = shared
             .settings
             .lock()
@@ -1575,7 +1620,10 @@ impl NodeService {
         let body = serde_json::to_string_pretty(&snapshot)
             .map_err(|error| format!("serialize diagnostics: {error}"))?;
         std::fs::write(&path, body).map_err(|error| format!("write diagnostics: {error}"))?;
-        Ok(json!({ "path": path.display().to_string() }))
+        Ok(json!({
+            "path": path.display().to_string(),
+            "log": log_path.map(|path| path.display().to_string()),
+        }))
     }
 
     fn net_test(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
@@ -2483,7 +2531,10 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                         ..
                     }
                 );
-                if !expected {
+                if expected {
+                    diag_info!("receive session ended without a transfer: {error}");
+                } else {
+                    diag_error!("receive session failed: {error}");
                     shared.push_warning(format!("receive: {error}"));
                 }
             }
@@ -2542,6 +2593,7 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
         started_at,
         save_path: None,
         error: None,
+        notice: None,
         files: Vec::new(),
         route: None,
     });
@@ -3118,6 +3170,36 @@ mod tests {
             serde_json::from_str(&service.call(r#"{"cmd":"stop"}"#)).expect("stop json");
         assert_eq!(stop["ok"], true, "{stop}");
         assert_eq!(stop["data"]["running"], false);
+    }
+
+    #[test]
+    fn exported_diagnostics_carry_the_log_tail() {
+        // The app used to have no log file at all, so a bug report could only
+        // say "it failed". The exported bundle must always carry the recent log.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let service = NodeService::new().expect("runtime");
+        let start = json!({
+            "cmd": "start",
+            "config": {
+                "identity": dir.path().join("identity.bin"),
+                "store": dir.path().join("sparkdrop.sqlite3"),
+                "receive_dir": dir.path().join("received"),
+                "name": "log-node",
+                "port": 0,
+            }
+        });
+        let reply: Value =
+            serde_json::from_str(&service.call(&start.to_string())).expect("start json");
+        assert_eq!(reply["ok"], true, "{reply}");
+
+        let export: Value =
+            serde_json::from_str(&service.call(r#"{"cmd":"export_logs"}"#)).expect("export json");
+        assert_eq!(export["ok"], true, "{export}");
+        let path = export["data"]["path"].as_str().expect("diagnostics path");
+        let body = std::fs::read_to_string(path).expect("read diagnostics");
+        let parsed: Value = serde_json::from_str(&body).expect("diagnostics json");
+        assert!(parsed["log_tail"].is_array(), "{parsed}");
+        assert!(dir.path().join("logs").join("sparkdrop.log").is_file());
     }
 
     #[test]

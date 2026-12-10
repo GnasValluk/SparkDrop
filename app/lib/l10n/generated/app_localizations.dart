@@ -1616,6 +1616,12 @@ abstract class AppLocalizations {
   /// **'The other device must be online to continue this transfer.'**
   String get resumeNeedsPeer;
 
+  /// No description provided for @noticeResumeRestarted.
+  ///
+  /// In en, this message translates to:
+  /// **'The other device no longer had this transfer saved, so it started again from the beginning.'**
+  String get noticeResumeRestarted;
+
   /// No description provided for @saveToDownloads.
   ///
   /// In en, this message translates to:

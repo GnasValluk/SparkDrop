@@ -602,6 +602,62 @@ async fn resumes_after_a_data_connection_drop() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn resume_without_receiver_state_restarts_from_scratch() {
+    // "Continue" from a history row whose receiver already lost the journal used
+    // to fail with "no durable state for this session" and leave the card dead.
+    // The sender must fall back to a fresh session under the same id.
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = dir.path().join("restart.bin");
+    let out_dir = dir.path().join("received");
+    let data = payload(1024 * 1024 + 7);
+    std::fs::write(&source, &data).expect("write source");
+
+    let sender = Identity::generate().expect("sender identity");
+    let receiver = Identity::generate().expect("receiver identity");
+    let sender_fp = sender.fingerprint();
+    let receiver_fp = receiver.fingerprint();
+
+    let (listener, addr) = listener().await;
+    let server = tokio::spawn({
+        let out_dir = out_dir.clone();
+        async move {
+            let mut options = ReceiveOptions::auto_accept("receiver", out_dir);
+            options.expected_fingerprint = Some(sender_fp);
+            receive_once(&listener, &receiver, options).await
+        }
+    });
+
+    // A session id the receiver has never seen, exactly like a history row from
+    // a send that died before the receiver created its journal.
+    let stale: sparkdrop_net::SessionId = [0x42; 16];
+    let mut options = SendOptions::new("sender");
+    options.expected_fingerprint = Some(receiver_fp);
+    options.resume = Some(stale);
+    let sent = tokio::time::timeout(
+        Duration::from_secs(60),
+        send_path(&addr, &source, &sender, options),
+    )
+    .await
+    .expect("send timed out")
+    .expect("send");
+
+    let received = tokio::time::timeout(Duration::from_secs(60), server)
+        .await
+        .expect("server timed out")
+        .expect("join")
+        .expect("receive");
+
+    assert!(sent.restarted_from_scratch, "the resume did not fall back");
+    assert_eq!(sent.session_id, stale, "the history row must stay valid");
+    assert_eq!(received.session_id, stale);
+    assert_eq!(sent.digest, received.digest);
+    assert_eq!(
+        std::fs::read(received.path.join("restart.bin")).expect("read file"),
+        data
+    );
+}
+
 /// B6: three disconnects in the middle of a transfer must continue from the
 /// receiver's journal, not restart the stream.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

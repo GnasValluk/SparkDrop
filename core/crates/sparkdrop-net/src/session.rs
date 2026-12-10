@@ -48,7 +48,7 @@ use tokio::{
 use tokio_rustls::{TlsAcceptor, TlsConnector, client};
 
 use crate::{
-    AddrError, NetError, PeerAddr,
+    AddrError, NetError, PeerAddr, diag_error, diag_info, diag_warn,
     framed::{read_control, read_frame, write_control, write_frame},
     journal::{Journal, JournalRecord, JournalState, SessionId, hex_session, random_session},
     tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint},
@@ -75,9 +75,17 @@ const ACK_BATCH: usize = 2;
 const ACK_INTERVAL: Duration = Duration::from_millis(250);
 const DATA_HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const ACK_TIMEOUT: Duration = Duration::from_secs(60);
-/// Keep retrying a lost session for this long before surfacing the failure.
+/// Keep retrying a lost session for this long after the last byte of progress
+/// before surfacing the failure. Counting from the start of the session ended
+/// the retry budget of a 30-minute transfer long before it finished, so every
+/// drop after minute five was fatal even though only a few megabytes were left.
 const RECONNECT_WINDOW: Duration = Duration::from_secs(5 * 60);
+/// The receiver only waits for the sender to come back, so it stays resumable
+/// for twice the sender's window before releasing the attempt.
+const RECEIVE_RECONNECT_WINDOW: Duration = Duration::from_secs(10 * 60);
 const RECONNECT_MAX: Duration = Duration::from_secs(30);
+/// Receiver answer when a resume points at a session it has no journal for.
+const NO_DURABLE_STATE: &str = "no durable state for this session";
 /// How long to wait for a control ERROR that raced with a data failure.
 const TERMINAL_GRACE: Duration = Duration::from_millis(500);
 const ADAPT_INTERVAL: Duration = Duration::from_secs(2);
@@ -391,6 +399,9 @@ pub struct SendReport {
     pub wire_bytes: u64,
     /// How many times the session had to reconnect.
     pub reconnects: u32,
+    /// The caller asked to resume, but the receiver no longer had the journal,
+    /// so the transfer ran again from the first byte under the same session id.
+    pub restarted_from_scratch: bool,
     /// Route that actually carried the control connection, when discovery
     /// produced candidates. Used to feed the scoring cache.
     pub route: Option<crate::RouteCandidate>,
@@ -522,10 +533,22 @@ pub async fn send_path(
 
     let mut plan: Option<TransferPlan> = None;
     let mut reconnects = 0_u32;
-    let deadline = Instant::now() + RECONNECT_WINDOW;
+    // `resume` says whether the next attempt asks the receiver for its durable
+    // state. It only becomes true once a manifest exists (or the caller asked
+    // to continue an older session).
+    let mut resume = options.resume.is_some();
+    // The retry budget restarts on every byte of progress. A long transfer over
+    // a bad link therefore keeps its full window until it actually stalls,
+    // instead of losing it five minutes after it began.
+    let mut last_progress_at = Instant::now();
+    let mut last_bytes = progress.load(Ordering::Relaxed);
+    let mut restarted_from_scratch = false;
+    // Only a "Continue" needs a user-visible note when its journal is gone; a
+    // fresh send that happens to land on a receiver without state is routine.
+    let resume_requested = options.resume.is_some();
+    let mut falls_back = false;
 
     loop {
-        let resume = plan.is_some() || reconnects > 0 || options.resume.is_some();
         let result = run_send_attempt(
             addr,
             identity,
@@ -547,6 +570,12 @@ pub async fn send_path(
             &control_slot,
         )
         .await;
+        let now = Instant::now();
+        let bytes = progress.load(Ordering::Relaxed);
+        if bytes > last_bytes {
+            last_bytes = bytes;
+            last_progress_at = now;
+        }
         match result {
             Ok(mut report) => {
                 if let Some(task) = &command_task {
@@ -554,6 +583,7 @@ pub async fn send_path(
                 }
                 report.reconnects = reconnects;
                 report.session_id = session_id;
+                report.restarted_from_scratch = restarted_from_scratch;
                 report.wire_bytes = progress
                     .load(Ordering::Relaxed)
                     .saturating_sub(start_progress);
@@ -569,12 +599,53 @@ pub async fn send_path(
                     message: "sender cancelled".into(),
                 });
             }
-            Err(error) if error.is_retryable() && Instant::now() < deadline => {
+            // "Continue" pointed at a session the receiver no longer has. The
+            // user still wants the files, so restart that id from zero instead
+            // of failing the card with a message nobody can act on. A second
+            // rejection of the same kind is terminal: a peer that keeps
+            // forgetting the journal must not turn into an endless loop.
+            Err(NetError::Rejected { code, ref message })
+                if code == ErrorCode::REJECTED
+                    && resume
+                    && plan.is_none()
+                    && !falls_back
+                    && message.contains(NO_DURABLE_STATE) =>
+            {
+                diag_warn!(
+                    "session {}: {message}; restarting the transfer from scratch",
+                    hex_session(&session_id)
+                );
+                resume = false;
+                options.resume = None;
+                options.session_id = Some(session_id);
+                falls_back = true;
+                restarted_from_scratch = resume_requested;
+            }
+            Err(error)
+                if error.is_retryable()
+                    && now.duration_since(last_progress_at) < RECONNECT_WINDOW =>
+            {
                 reconnects += 1;
+                // Any later attempt must ask the receiver for its journal: the
+                // first attempt may already have created one even when the scan
+                // did not finish. A receiver that has none answers REJECTED and
+                // the arm above restarts the session from scratch.
+                resume = true;
                 let delay = reconnect_delay(reconnects);
+                diag_warn!(
+                    "session {} lost after {} B: {error}; reconnecting in {:?} (attempt {reconnects})",
+                    hex_session(&session_id),
+                    bytes.saturating_sub(start_progress),
+                    delay
+                );
                 tokio::time::sleep(delay).await;
             }
             Err(error) => {
+                diag_error!(
+                    "session {} gave up after {reconnects} reconnects and {} B: {error}",
+                    hex_session(&session_id),
+                    bytes.saturating_sub(start_progress)
+                );
                 if let Some(task) = &command_task {
                     task.abort();
                 }
@@ -700,6 +771,13 @@ async fn run_send_attempt(
             )));
         }
     };
+
+    diag_info!(
+        "session {} accepted by {} ({})",
+        hex_session(&session_id),
+        data_addr,
+        if resume { "resume" } else { "fresh" }
+    );
 
     let (control_tx, control_rx) = mpsc::channel::<ControlMessage>(256);
     let writer_failure = Arc::new(Mutex::new(None::<String>));
@@ -1266,6 +1344,7 @@ async fn finish_attempt(
         session_id: [0; 16],
         wire_bytes: 0,
         reconnects: 0,
+        restarted_from_scratch: false,
         route,
         connect_rtt_ms,
     })
@@ -2413,6 +2492,10 @@ pub async fn receive_once(
     let started = Instant::now();
 
     let mut active: Option<(SessionId, Arc<ReceiveState>)> = None;
+    // The receiver keeps the journal for as long as the sender keeps trying.
+    // Measuring from the last accepted byte instead of from the start of the
+    // session means a long transfer stays resumable while it is still moving.
+    let mut last_progress_at = Instant::now();
     'accept: loop {
         let (tcp, peer_addr) = listener.accept().await.map_err(NetError::Io)?;
         tcp.set_nodelay(true).map_err(NetError::Io)?;
@@ -2484,19 +2567,33 @@ pub async fn receive_once(
         let state = match &active {
             Some((id, state)) if *id == offer.session_id => Arc::clone(state),
             _ => {
+                // A new session starts a new outage window: without this, a
+                // receiver idle for longer than the window would drop the very
+                // first interrupted attempt.
+                last_progress_at = Instant::now();
                 if offer.resume {
                     let journal_state = match Journal::load(&root, offer.session_id) {
                         Ok(Some(state)) => state,
                         Ok(None) => {
-                            let message = "no durable state for this session".to_owned();
+                            let message = NO_DURABLE_STATE.to_owned();
+                            diag_warn!(
+                                "session {} asked to resume but has no journal under {}",
+                                hex_session(&offer.session_id),
+                                root.display()
+                            );
+                            // Reject just this attempt and keep listening: the
+                            // sender falls back to a fresh session under the same
+                            // id and reconnects immediately.
                             reject_and_drain(&mut control, ErrorCode::REJECTED, &message).await?;
-                            return Err(NetError::Rejected {
-                                code: ErrorCode::REJECTED,
-                                message,
-                            });
+                            continue 'accept;
                         }
                         Err(error) => return Err(NetError::Io(error)),
                     };
+                    diag_info!(
+                        "session {} resuming from journal in {}",
+                        hex_session(&offer.session_id),
+                        root.display()
+                    );
                     let journal = Arc::new(Journal::open_append(&root, offer.session_id)?);
                     Arc::new(ReceiveState::new(
                         root.clone(),
@@ -2554,6 +2651,14 @@ pub async fn receive_once(
         .await?;
 
         state.begin_attempt();
+        let bytes_before = state.received.load(Ordering::Relaxed);
+        diag_info!(
+            "session {} accepted from {peer_addr} ({} B, {} items, {})",
+            hex_session(&offer.session_id),
+            offer.estimated_bytes,
+            offer.estimated_items,
+            if offer.resume { "resume" } else { "fresh" }
+        );
         let result = run_receive_attempt(
             listener,
             control,
@@ -2569,6 +2674,13 @@ pub async fn receive_once(
                 if let Err(error) = state.journal.remove() {
                     return Err(NetError::Io(error));
                 }
+                diag_info!(
+                    "session {} completed: {} files/{} B in {:?}",
+                    hex_session(&offer.session_id),
+                    summary.received_files,
+                    summary.received_bytes,
+                    started.elapsed()
+                );
                 return Ok(ReceiveReport {
                     path: root,
                     bytes: summary.received_bytes,
@@ -2583,12 +2695,27 @@ pub async fn receive_once(
             }
             Err(AttemptError::Disconnected(error)) => {
                 let _ = state.journal.flush();
+                if state.received.load(Ordering::Relaxed) > bytes_before {
+                    last_progress_at = Instant::now();
+                }
                 active = Some((offer.session_id, state));
-                if started.elapsed() > RECONNECT_WINDOW * 2 {
+                if last_progress_at.elapsed() > RECEIVE_RECONNECT_WINDOW {
+                    diag_error!(
+                        "session {} aborted: no reconnection for {:?} ({error})",
+                        hex_session(&offer.session_id),
+                        last_progress_at.elapsed()
+                    );
                     return Err(error);
                 }
+                diag_warn!(
+                    "session {} interrupted, waiting for the sender to resume: {error}",
+                    hex_session(&offer.session_id)
+                );
             }
-            Err(AttemptError::Fatal(error)) => return Err(error),
+            Err(AttemptError::Fatal(error)) => {
+                diag_error!("session {} failed: {error}", hex_session(&offer.session_id));
+                return Err(error);
+            }
         }
     }
 }
@@ -2603,6 +2730,26 @@ fn classify(error: NetError) -> AttemptError {
         AttemptError::Disconnected(error)
     } else {
         AttemptError::Fatal(error)
+    }
+}
+
+/// Receiver-side failure that the sender should hear about on the control
+/// channel. Without this frame the sender only sees its data connection die
+/// ("An existing connection was forcibly closed by the remote host"), which is
+/// indistinguishable from a network drop and hides the real cause.
+///
+/// Deliberately left out: connection-level failures (must stay retryable),
+/// errors that came from the peer, and protocol/framing violations. A data
+/// socket that fails its handshake is usually a stray connection from the
+/// previous attempt, so tearing the session down loudly would be wrong.
+fn relay_error(error: &NetError) -> Option<(ErrorCode, String)> {
+    match error {
+        NetError::DigestMismatch { .. } => Some((ErrorCode::HASH_MISMATCH, error.to_string())),
+        NetError::Path(_) | NetError::DestinationExists(_) => {
+            Some((ErrorCode::PATH_INVALID, error.to_string()))
+        }
+        NetError::Io(_) | NetError::Local(_) => Some((ErrorCode::IO_ERROR, error.to_string())),
+        _ => None,
     }
 }
 
@@ -2634,6 +2781,9 @@ async fn run_receive_attempt(
     let mut session_done: Option<SessionDone> = None;
     let mut expected_files = 0_u64;
     let mut expected_bytes = 0_u64;
+    // Set once an ERROR frame went out, so the early return below does not send
+    // a second, less specific one.
+    let mut error_sent = false;
 
     let loop_result: Result<(), AttemptError> = 'session: loop {
         tokio::select! {
@@ -2651,8 +2801,18 @@ async fn run_receive_attempt(
             joined = data_tasks.join_next(), if !data_tasks.is_empty() => {
                 match joined {
                     Some(Ok(Ok(()))) => {}
-                    Some(Ok(Err(error))) => break Err(classify(error)),
+                    Some(Ok(Err(error))) => {
+                        diag_warn!(
+                            "session {}: data connection failed: {error}",
+                            hex_session(&state.session_id)
+                        );
+                        break Err(classify(error));
+                    }
                     Some(Err(error)) => {
+                        diag_error!(
+                            "session {}: data task aborted: {error}",
+                            hex_session(&state.session_id)
+                        );
                         break Err(AttemptError::Fatal(NetError::Protocol(format!(
                             "data task failed: {error}"
                         ))));
@@ -2670,6 +2830,7 @@ async fn run_receive_attempt(
                                     &mut control_writer,
                                     &ControlMessage::Error { code, message: message.clone() },
                                 ).await;
+                                error_sent = true;
                                 break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
                             }
                         }
@@ -2680,6 +2841,7 @@ async fn run_receive_attempt(
                                 &mut control_writer,
                                 &ControlMessage::Error { code, message: message.clone() },
                             ).await;
+                            error_sent = true;
                             break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
                         }
                     }
@@ -2690,6 +2852,7 @@ async fn run_receive_attempt(
                                     &mut control_writer,
                                     &ControlMessage::Error { code, message: message.clone() },
                                 ).await;
+                                error_sent = true;
                                 break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
                             }
                         }
@@ -2701,6 +2864,7 @@ async fn run_receive_attempt(
                                 &mut control_writer,
                                 &ControlMessage::Error { code: ErrorCode::REJECTED, message: message.clone() },
                             ).await;
+                            error_sent = true;
                             break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
                         }
                         for page in state.resume_pages() {
@@ -2769,11 +2933,27 @@ async fn run_receive_attempt(
 
     if let Err(error) = loop_result {
         // A protocol or connection failure aborts the remaining data tasks
-        // instead of waiting for files that will never arrive. The control
-        // reader stays alive briefly so the peer can read the ERROR frame
-        // before the socket closes and turns into a reset.
+        // instead of waiting for files that will never arrive.
         data_tasks.abort_all();
         while data_tasks.join_next().await.is_some() {}
+        if !error_sent {
+            if let AttemptError::Fatal(cause) = &error {
+                if let Some((code, message)) = relay_error(cause) {
+                    diag_error!(
+                        "session {} aborted: {message}",
+                        hex_session(&state.session_id)
+                    );
+                    let _ = write_control(
+                        &mut control_writer,
+                        &ControlMessage::Error { code, message },
+                    )
+                    .await;
+                }
+            }
+        }
+        // The control reader stays alive briefly so the peer can read the ERROR
+        // frame before the socket closes and turns into a reset (Windows error
+        // 10054), which hides every receiver-side cause from the sender.
         wait_control_close(&mut control_task, &mut message_rx).await;
         return Err(error);
     }
@@ -2782,6 +2962,10 @@ async fn run_receive_attempt(
         match joined {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
+                diag_warn!(
+                    "session {}: data connection failed after SESSION_DONE: {error}",
+                    hex_session(&state.session_id)
+                );
                 control_task.abort();
                 return Err(classify(error));
             }
@@ -4559,6 +4743,52 @@ fn write_all_at(file: &std::fs::File, data: &[u8], offset: u64) -> std::io::Resu
     let mut file = file;
     file.seek(SeekFrom::Start(offset))?;
     file.write_all(data)
+}
+
+#[cfg(test)]
+mod relay_tests {
+    use super::*;
+
+    #[test]
+    fn local_failures_are_relayed_to_the_sender() {
+        let disk = NetError::Io(std::io::Error::other("disk gone"));
+        assert_eq!(
+            relay_error(&disk).map(|(code, _)| code),
+            Some(ErrorCode::IO_ERROR)
+        );
+        let mismatch = NetError::DigestMismatch {
+            expected: "aa".into(),
+            got: "bb".into(),
+        };
+        assert_eq!(
+            relay_error(&mismatch).map(|(code, _)| code),
+            Some(ErrorCode::HASH_MISMATCH)
+        );
+    }
+
+    #[test]
+    fn connection_and_peer_errors_stay_silent() {
+        // A reset must stay retryable, and an error that came from the peer must
+        // not be echoed back to it.
+        assert!(relay_error(&NetError::Disconnected("reset".into())).is_none());
+        assert!(
+            relay_error(&NetError::Peer {
+                code: ErrorCode::CANCELLED,
+                message: "sender cancelled".into(),
+            })
+            .is_none()
+        );
+        assert!(
+            relay_error(&NetError::Rejected {
+                code: ErrorCode::REJECTED,
+                message: "declined".into(),
+            })
+            .is_none()
+        );
+        // A stray data socket from the previous attempt fails its handshake;
+        // that must not turn into a session-wide error frame.
+        assert!(relay_error(&NetError::Protocol("invalid DATA_HELLO".into())).is_none());
+    }
 }
 
 #[cfg(test)]
