@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SparkDrop — promo animatic 16:9</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../../app/assets/fonts/InterVariable.ttf") format("truetype");
+    font-weight: 100 900;
+    font-display: block;
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    src: url("../../app/assets/fonts/JetBrainsMono-Variable.ttf") format("truetype");
+    font-weight: 100 800;
+    font-display: block;
+  }
+
+  :root {
+    --bg: #0b0b0c;
+    --panel: #131316;
+    --panel-2: #18181c;
+    --line: #2a2a2f;
+    --line-soft: #1f1f23;
+    --text: #f4f4f1;
+    --muted: #9d9d96;
+    --muted-2: #6f6f6a;
+    --brand: #ff6a1a;
+    --brand-deep: #d64000;
+    --ok: #4ade80;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #060607;
+    color: var(--text);
+    font-family: "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .stage-wrap {
+    width: 1920px;
+    height: 1080px;
+    flex: none;
+    transform-origin: center center;
+  }
+
+  .stage {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .scene {
+    position: absolute;
+    inset: 0;
+    padding: 88px 104px 96px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(18px);
+    transition: opacity 620ms ease, transform 820ms cubic-bezier(.2,.7,.2,1), visibility 0s linear 620ms;
+  }
+  .scene.is-active {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 620ms ease, transform 820ms cubic-bezier(.2,.7,.2,1);
+  }
+
+  .grass { position: absolute; inset: 0; pointer-events: none; }
+  .backdrop-mark {
+    position: absolute;
+    width: 880px;
+    height: 880px;
+    right: -240px;
+    bottom: -330px;
+    opacity: .032;
+  }
+  .backdrop-mark.left {
+    right: auto;
+    left: -320px;
+    bottom: -380px;
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--brand);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 26px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--brand);
+  }
+
+  h1, h2 {
+    margin: 26px 0 0;
+    font-weight: 760;
+    letter-spacing: -.045em;
+    line-height: .94;
+    color: var(--text);
+  }
+  h1 { font-size: 132px; }
+  h1 .accent { color: var(--brand); }
+  h2 { font-size: 78px; }
+
+  .lede {
+    margin: 30px 0 0;
+    max-width: 560px;
+    font-size: 23px;
+    line-height: 1.5;
+    font-weight: 420;
+    color: #c9c9c2;
+    letter-spacing: -.012em;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 34px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .chips li {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 16px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: #deded7;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+  }
+  .chips li b { color: var(--text); font-weight: 650; }
+  .chips .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); flex: none; }
+  .chips .dot.ok { background: var(--ok); }
+
+  .grid {
+    display: grid;
+    align-items: center;
+    height: 100%;
+  }
+  .grid-1 { grid-template-columns: 660px 1fr; gap: 56px; }
+  .grid-2 { grid-template-columns: 610px 1fr; gap: 56px; }
+  .grid-3 { grid-template-columns: minmax(0, 1fr) 500px; gap: 88px; }
+  .grid-4 { grid-template-columns: 610px 1fr; gap: 52px; }
+
+  /* --- Reusable app mockups ------------------------------------------- */
+
+  .window {
+    position: relative;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid #34343a;
+    border-radius: 18px;
+    background: #101013;
+    box-shadow: 0 46px 90px rgba(0, 0, 0, .62), 0 10px 24px rgba(0, 0, 0, .45);
+  }
+  .window img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 9px;
+  }
+  .window::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, .05);
+    pointer-events: none;
+  }
+
+  .phone {
+    position: relative;
+    margin: 0;
+    padding: 9px;
+    border: 1px solid #3a3a41;
+    border-radius: 46px;
+    background: #17171b;
+    box-shadow: 0 44px 86px rgba(0, 0, 0, .66), 0 8px 20px rgba(0, 0, 0, .5);
+  }
+  .phone img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 37px;
+  }
+  .phone::before {
+    content: "";
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    width: 92px;
+    height: 24px;
+    transform: translateX(-50%);
+    border-radius: 14px;
+    background: #000;
+    z-index: 2;
+  }
+  .phone::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 46px;
+    border: 1px solid rgba(255, 255, 255, .055);
+    pointer-events: none;
+  }
+
+  .visual { position: relative; height: 100%; }
+  .visual .window { position: absolute; }
+
+  /* --- 1 · Hook -------------------------------------------------------- */
+
+  .s1 h1 { font-size: 138px; }
+  .s1 .visual .laptop { width: 928px; left: 0; top: 56px; }
+  .s1 .visual .phone { width: 286px; right: -4px; bottom: -2px; }
+
+  .stat-row {
+    display: flex;
+    gap: 30px;
+    margin: 46px 0 0;
+    padding-top: 26px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .stat-row .stat { min-width: 132px; }
+  .stat .value {
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -.03em;
+    color: var(--text);
+  }
+  .stat .value em { color: var(--brand); font-style: normal; }
+  .stat .label {
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted-2);
+  }
+
+  /* --- 2 · Discovery --------------------------------------------------- */
+
+  .s2 .visual .laptop { width: 1050px; right: 0; top: 34px; }
+  .s2 .visual .phone { width: 258px; left: -26px; bottom: -4px; }
+
+  .checklist {
+    display: grid;
+    gap: 18px;
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .checklist li {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    font-size: 20px;
+    line-height: 1.35;
+    color: #d5d5ce;
+  }
+  .checklist svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-top: 2px;
+    color: var(--brand);
+  }
+  .checklist b { color: var(--text); font-weight: 620; }
+
+  /* --- 3 · Pairing ----------------------------------------------------- */
+
+  .s3 .visual { justify-self: end; }
+  .s3 .phone { width: 404px; height: auto; }
+
+  .big-bullets {
+    display: grid;
+    gap: 26px;
+    margin: 46px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .big-bullets li {
+    display: grid;
+    gap: 6px;
+    padding-left: 22px;
+    border-left: 2px solid var(--brand);
+  }
+  .big-bullets strong {
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -.02em;
+    color: var(--text);
+  }
+  .big-bullets span {
+    font-size: 18px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  /* --- 4 · Transfer ---------------------------------------------------- */
+
+  .s4 .visual .laptop { width: 1110px; right: 0; top: 58px; }
+  .s4 .lede { max-width: 540px; }
+  .s4 h2 { font-size: 67px; }
+  .s4 .stat-row.compact .value span { margin-left: 2px; font-size: 19px; font-weight: 550; color: var(--muted-2); }
+
+  .stat-row.compact {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 40px;
+  }
+  .stat-row.compact .value { font-size: 30px; }
+
+  /* --- 5 · Privacy ----------------------------------------------------- */
+
+  .s5 .lede { max-width: 590px; }
+  .feature-list {
+    display: grid;
+    gap: 12px;
+    margin: 36px 0 0;
+    padding: 0;
+    list-style: none;
+    max-width: 600px;
+  }
+  .feature-list li {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 18px;
+    border: 1px solid var(--line-soft);
+    border-radius: 14px;
+    background: var(--panel);
+  }
+  .feature-list .ico {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    background: #24150d;
+    color: var(--brand);
+  }
+  .feature-list .ico svg { width: 22px; height: 22px; }
+  .feature-list strong {
+    display: block;
+    font-size: 19px;
+    font-weight: 620;
+    letter-spacing: -.01em;
+    color: var(--text);
+  }
+  .feature-list span { font-size: 15px; color: var(--muted); }
+
+  .net-panel {
+    position: relative;
+    padding: 38px 40px 34px;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .net-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--muted-2);
+  }
+  .net-label .mono { font-family: "JetBrains Mono", monospace; color: var(--brand); letter-spacing: .08em; }
+
+  .net-cloud {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin: 34px auto 0;
+    width: 320px;
+    padding: 26px 20px 20px;
+    border: 1px dashed #3a3a40;
+    border-radius: 18px;
+    color: var(--muted-2);
+  }
+  .net-cloud svg { width: 74px; height: 52px; color: #55554f; }
+  .net-cloud .tag {
+    font-size: 13px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted-2);
+  }
+  .net-cloud .slash {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 150px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--brand);
+    transform: translate(-50%, -50%) rotate(-32deg);
+    box-shadow: 0 0 0 5px var(--panel);
+  }
+  .net-cloud .cross-label {
+    position: absolute;
+    top: -13px;
+    right: -12px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--brand);
+    color: #241200;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+
+  .net-linkline {
+    height: 74px;
+    width: 1px;
+    margin: 0 auto;
+    background: repeating-linear-gradient(to bottom, #3d3d43 0 5px, transparent 5px 11px);
+  }
+
+  .net-devices {
+    display: grid;
+    grid-template-columns: 1fr 150px 1fr;
+    align-items: center;
+    gap: 0;
+  }
+  .net-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 22px 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel-2);
+  }
+  .net-node svg { width: 46px; height: 46px; color: #e9e9e2; }
+  .net-node b { font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
+  .net-node span { font-size: 13px; color: var(--muted-2); }
+  .net-wire { position: relative; height: 2px; background: var(--brand); }
+  .net-wire::before, .net-wire::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--brand);
+  }
+  .net-wire::before { left: -5px; }
+  .net-wire::after { right: -5px; }
+  .net-wire .lock {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid #40200f;
+    border-radius: 999px;
+    background: #1c120c;
+    color: var(--brand);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .net-wire .lock svg { width: 12px; height: 12px; }
+  .net-foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    margin-top: 28px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .net-foot .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+
+  /* --- 6 · End card ---------------------------------------------------- */
+
+  .s6 {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding-bottom: 118px;
+  }
+  .s6 .logo {
+    width: 196px;
+    height: 196px;
+    margin-bottom: 30px;
+  }
+  .s6 .wordmark {
+    font-size: 96px;
+    font-weight: 760;
+    letter-spacing: -.055em;
+    line-height: 1;
+    color: var(--text);
+  }
+  .s6 .rule {
+    width: 78px;
+    height: 4px;
+    margin: 34px auto 30px;
+    border-radius: 2px;
+    background: var(--brand);
+  }
+  .s6 .tagline {
+    font-size: 31px;
+    font-weight: 500;
+    letter-spacing: -.015em;
+    color: #deded7;
+  }
+  .s6 .tagline em { color: var(--brand); font-style: normal; }
+  .s6 .sub {
+    margin-top: 14px;
+    font-size: 18px;
+    color: var(--muted);
+  }
+  .s6 .cta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 40px;
+    padding: 16px 24px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+  }
+  .s6 .cta .repo {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 17px;
+    letter-spacing: -.02em;
+    color: var(--text);
+  }
+  .s6 .cta .arrow {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--brand);
+    color: #241200;
+  }
+  .s6 .cta .arrow svg { width: 18px; height: 18px; }
+  .s6 .platforms {
+    display: flex;
+    gap: 10px;
+    margin-top: 22px;
+  }
+  .s6 .platforms span {
+    padding: 8px 13px;
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    font-size: 13px;
+    letter-spacing: .02em;
+    color: var(--muted);
+  }
+
+  /* --- Persistent corner marks ---------------------------------------- */
+
+  .corner {
+    position: absolute;
+    left: 104px;
+    bottom: 40px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 550;
+    letter-spacing: -.01em;
+    color: #65655f;
+  }
+  .corner img { width: 22px; height: 22px; opacity: .55; }
+  .scene-no {
+    position: absolute;
+    right: 104px;
+    bottom: 40px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    letter-spacing: .16em;
+    color: #55554f;
+  }
+  .scene-no b { color: #9a9a93; font-weight: 500; }
+
+  /* --- Animatic UI (hidden for captures) ------------------------------- */
+
+  .player {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .player .progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    display: flex;
+    gap: 2px;
+    padding: 0;
+    background: rgba(0, 0, 0, .35);
+  }
+  .player .seg { height: 3px; flex: 1; background: rgba(255, 255, 255, .16); overflow: hidden; }
+  .player .seg i { display: block; height: 100%; width: 0; background: var(--brand); }
+  .player .hint {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(20, 20, 22, .82);
+    border: 1px solid rgba(255, 255, 255, .08);
+    font-size: 12px;
+    letter-spacing: .02em;
+    color: #9d9d96;
+  }
+  .player .hint b { color: #e6e6df; font-weight: 550; }
+  .player .hint.hide { opacity: 0; transition: opacity .5s; }
+
+  body.capture { background: #0b0b0c; display: block; overflow: hidden; }
+  body.capture .stage-wrap { transform: none !important; }
+  body.capture .scene {
+    transition: none !important;
+    transform: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+  body.capture .scene.is-active { visibility: visible !important; opacity: 1 !important; }
+  body.capture .player { display: none; }
+</style>
+</head>
+<body>
+
+<div class="stage-wrap" id="stageWrap">
+  <main class="stage" id="stage" aria-label="SparkDrop promo animatic">
+
+    <!-- 01 · Hook -->
+    <section class="scene s1" data-duration="5000">
+      <div class="grass"><img class="backdrop-mark" src="../../app/assets/logo/logo_mark_white_512.png" alt=""></div>
+      <div class="grid grid-1">
+        <div class="copy">
+          <div class="eyebrow">Truyền file trực tiếp trong LAN</div>
+          <h1>2,8&nbsp;GB.<br><span class="accent">Không dây.</span></h1>
+          <p class="lede">Gửi nguyên thư mục qua Wi-Fi nhà bạn — không cloud, không cần USB, không tài khoản.</p>
+          <div class="stat-row">
+            <div class="stat"><div class="value"><em>86,4</em> MB/s</div><div class="label">Tốc độ LAN</div></div>
+            <div class="stat"><div class="value">480</div><div class="label">Tệp / phiên</div></div>
+            <div class="stat"><div class="value"><em>TLS</em> 1.3</div><div class="label">Mã hoá hai chiều</div></div>
+          </div>
+          <ul class="chips">
+            <li><span class="dot ok"></span> Không server trung gian</li>
+            <li><span class="dot"></span> Tiếp tục khi mất kết nối</li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="window laptop"><img src="../screenshots/desktop-transfers.png" alt="Màn hình Truyền của SparkDrop"></figure>
+          <figure class="phone"><img src="../screenshots/mobile-transfers.png" alt="Màn hình Truyền trên Android"></figure>
+        </div>
+      </div>
+      <div class="corner"><img src="../../app/assets/logo/logo_mark_white_512.png" alt="">SparkDrop</div>
+      <div class="scene-no"><b>01</b> / 06</div>
+    </section>
+
+    <!-- 02 · Discovery -->
+    <section class="scene s2" data-duration="5000">
+      <div class="grass"><img class="backdrop-mark left" src="../../app/assets/logo/logo_mark_white_512.png" alt=""></div>
+      <div class="grid grid-2">
+        <div class="copy">
+          <div class="eyebrow">02 · Tự tìm thiết bị</div>
+          <h2>Mở app.<br>Thấy nhau ngay.</h2>
+          <p class="lede">SparkDrop tự dò thiết bị trong cùng mạng LAN. Không cần nhập IP, không cần cấu hình router.</p>
+          <ul class="checklist">
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>
+              <span><b>Thấy thiết bị đang online</b> kèm nền tảng, địa chỉ và độ trễ.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>
+              <span><b>Tự chọn tuyến nhanh nhất</b> giữa Wi-Fi, USB và Ethernet.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>
+              <span><b>Một chạm để gửi</b> hoặc mở phiên nhận chỉ với một nút.</span>
+            </li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="window laptop"><img src="../screenshots/desktop-home-light.png" alt="SparkDrop phát hiện thiết bị trong LAN"></figure>
+          <figure class="phone"><img src="../screenshots/mobile-home.png" alt="SparkDrop trên Android"></figure>
+        </div>
+      </div>
+      <div class="corner"><img src="../../app/assets/logo/logo_mark_white_512.png" alt="">SparkDrop</div>
+      <div class="scene-no"><b>02</b> / 06</div>
+    </section>
+
+    <!-- 03 · Pairing -->
+    <section class="scene s3" data-duration="5000">
+      <div class="grid grid-3">
+        <div class="copy">
+          <div class="eyebrow">03 · Ghép đôi an toàn</div>
+          <h2>Quét QR.<br>Xong.</h2>
+          <p class="lede">Ghép đôi bằng QR hoặc mã 6 số. Khoá tin cậy được lưu lại để hai máy nhận ra nhau ở lần sau.</p>
+          <ul class="big-bullets">
+            <li><strong>Không nhập IP, không mật khẩu chung</strong><span>Mỗi thiết bị có danh tính riêng và fingerprint riêng.</span></li>
+            <li><strong>Ghim fingerprint</strong><span>Thiết bị lạ không thể mạo danh thiết bị đã tin cậy.</span></li>
+            <li><strong>QR dùng một lần</strong><span>Mỗi phiên ghép đôi sinh token mới, không dùng lại mã cũ.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="phone"><img src="../screenshots/mobile-pair.png" alt="Ghép đôi bằng QR và mã 6 số"></figure>
+        </div>
+      </div>
+      <div class="corner"><img src="../../app/assets/logo/logo_mark_white_512.png" alt="">SparkDrop</div>
+      <div class="scene-no"><b>03</b> / 06</div>
+    </section>
+
+    <!-- 04 · Transfer -->
+    <section class="scene s4" data-duration="6000">
+      <div class="grid grid-4">
+        <div class="copy">
+          <div class="eyebrow">04 · Gửi và theo dõi</div>
+          <h2>Kéo thả.<br>Theo dõi từng tệp.</h2>
+          <p class="lede">Hàng trăm tệp trong một phiên. Tạm dừng, gửi tiếp, đổi tuyến giữa chừng mà không mất dữ liệu.</p>
+          <div class="stat-row compact">
+            <div class="stat"><div class="value"><em>86,4</em></div><div class="label">MB/s</div></div>
+            <div class="stat"><div class="value">214<span>/480</span></div><div class="label">Tệp đã gửi</div></div>
+            <div class="stat"><div class="value"><em>18</em>s</div><div class="label">Còn lại</div></div>
+          </div>
+          <ul class="chips">
+            <li><span class="dot"></span> Gửi tiếp sau khi ngắt</li>
+            <li><span class="dot ok"></span> Xác minh sau khi gửi</li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="window laptop"><img src="../screenshots/desktop-transfers.png" alt="Tiến trình truyền file và tuyến đang dùng"></figure>
+        </div>
+      </div>
+      <div class="corner"><img src="../../app/assets/logo/logo_mark_white_512.png" alt="">SparkDrop</div>
+      <div class="scene-no"><b>04</b> / 06</div>
+    </section>
+
+    <!-- 05 · Privacy -->
+    <section class="scene s5" data-duration="5000">
+      <div class="grass"><img class="backdrop-mark" src="../../app/assets/logo/logo_mark_white_512.png" alt=""></div>
+      <div class="grid" style="grid-template-columns: 720px 1fr; gap: 80px;">
+        <div class="copy">
+          <div class="eyebrow">05 · Riêng tư</div>
+          <h2>Không cloud.<br>Không tài khoản.</h2>
+          <p class="lede">Dữ liệu đi thẳng từ máy này sang máy kia trong mạng nội bộ. Không có server nào ở giữa.</p>
+          <ul class="feature-list">
+            <li>
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <span><strong>Mã hoá TLS 1.3 hai chiều</strong><span>Khoá phiên chỉ tồn tại giữa hai thiết bị.</span></span>
+            </li>
+            <li>
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8M12 8v8"/></svg></span>
+              <span><strong>Không hạn mức cloud</strong><span>Không upload, không chờ đồng bộ, không phí.</span></span>
+            </li>
+            <li>
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span>
+              <span><strong>Nhanh theo băng thông LAN</strong><span>Wi-Fi, USB tethering hay Ethernet đều dùng được.</span></span>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <div class="net-panel">
+            <div class="net-label"><span>Mạng LAN của bạn</span><span class="mono">sparkdrop://v5</span></div>
+            <div class="net-cloud">
+              <span class="cross-label">Không dùng</span>
+              <svg viewBox="0 0 96 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M26 52h46a15 15 0 0 0 2-29.8A23 23 0 0 0 27 24 14 14 0 0 0 26 52Z"/></svg>
+              <span class="tag">Cloud / server trung gian</span>
+              <span class="slash"></span>
+            </div>
+            <div class="net-linkline"></div>
+            <div class="net-devices">
+              <div class="net-node">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
+                <b>Windows</b><span>Gnas-PC</span>
+              </div>
+              <div class="net-wire"><span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>TLS 1.3</span></div>
+              <div class="net-node">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+                <b>Android</b><span>Pixel 9 Pro</span>
+              </div>
+            </div>
+            <div class="net-foot"><span class="dot"></span>0 byte rời khỏi mạng nội bộ</div>
+          </div>
+        </div>
+      </div>
+      <div class="corner"><img src="../../app/assets/logo/logo_mark_white_512.png" alt="">SparkDrop</div>
+      <div class="scene-no"><b>05</b> / 06</div>
+    </section>
+
+    <!-- 06 · End card -->
+    <section class="scene s6" data-duration="5000">
+      <div class="grass"><img class="backdrop-mark left" src="../../app/assets/logo/logo_mark_white_512.png" alt=""></div>
+      <img class="logo" src="../../app/assets/logo/logo_mark_white_512.png" alt="SparkDrop">
+      <div class="wordmark">SparkDrop</div>
+      <div class="rule"></div>
+      <div class="tagline">Nhanh <em>·</em> Riêng tư <em>·</em> Cục bộ</div>
+      <div class="sub">Truyền file trong LAN, theo cách đơn giản nhất.</div>
+      <div class="cta">
+        <span class="repo">github.com/GnasValluk/SparkDrop</span>
+        <span class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </div>
+      <div class="platforms"><span>Windows</span><span>Android</span><span>Miễn phí · Apache-2.0</span></div>
+      <div class="corner"><img src="../../app/assets/logo/logo_mark_white_512.png" alt="">SparkDrop</div>
+      <div class="scene-no"><b>06</b> / 06</div>
+    </section>
+
+  </main>
+</div>
+
+<div class="player" id="player">
+  <div class="progress" id="progress"></div>
+  <div class="hint" id="hint"><b>Space</b> play / pause &nbsp;·&nbsp; <b>← →</b> chuyển cảnh</div>
+</div>
+
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const capture = params.has('capture');
+  const stageWrap = document.getElementById('stageWrap');
+  const scenes = Array.from(document.querySelectorAll('.scene'));
+  const progress = document.getElementById('progress');
+  const hint = document.getElementById('hint');
+
+  function fitStage() {
+    if (capture) return;
+    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    stageWrap.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  scenes.forEach((scene, i) => {
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    seg.innerHTML = '<i></i>';
+    progress.appendChild(seg);
+  });
+  const bars = Array.from(progress.querySelectorAll('i'));
+
+  let index = 0;
+  let playing = !capture;
+  let elapsed = 0;
+  let last = 0;
+  let raf = 0;
+
+  function show(i) {
+    index = (i + scenes.length) % scenes.length;
+    scenes.forEach((scene, n) => scene.classList.toggle('is-active', n === index));
+    bars.forEach((bar, n) => {
+      bar.style.width = n < index ? '100%' : '0%';
+    });
+    elapsed = 0;
+  }
+
+  function tick(now) {
+    if (!playing) return;
+    if (!last) last = now;
+    const dt = now - last;
+    last = now;
+    elapsed += dt;
+    const duration = Number(scenes[index].dataset.duration) || 5000;
+    bars[index].style.width = Math.min(100, (elapsed / duration) * 100) + '%';
+    if (elapsed >= duration) {
+      if (index === scenes.length - 1) {
+        playing = false;
+        hint.classList.remove('hide');
+        hint.innerHTML = '<b>Space</b> phát lại';
+        return;
+      }
+      show(index + 1);
+    }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (playing) return;
+    if (index === scenes.length - 1 && elapsed >= (Number(scenes[index].dataset.duration) || 5000)) {
+      show(0);
+    }
+    playing = true;
+    last = 0;
+    hint.classList.add('hide');
+    raf = requestAnimationFrame(tick);
+  }
+  function pause() {
+    playing = false;
+    cancelAnimationFrame(raf);
+    hint.classList.remove('hide');
+    hint.innerHTML = '<b>Space</b> tiếp tục &nbsp;·&nbsp; <b>← →</b> chuyển cảnh';
+  }
+  function go(i) {
+    show(i);
+    last = 0;
+    if (!playing) pause();
+    else cancelAnimationFrame(raf), raf = requestAnimationFrame(tick);
+  }
+
+  if (capture) {
+    document.body.classList.add('capture');
+    const sceneParam = Math.min(scenes.length, Math.max(1, parseInt(params.get('scene') || '1', 10) || 1));
+    show(sceneParam - 1);
+    bars.forEach(bar => bar.style.width = '0%');
+  } else {
+    const start = Math.min(scenes.length, Math.max(1, parseInt(params.get('scene') || '1', 10) || 1));
+    show(start - 1);
+    raf = requestAnimationFrame(tick);
+    setTimeout(() => hint.classList.add('hide'), 4200);
+    window.addEventListener('keydown', (event) => {
+      if (event.code === 'Space') { event.preventDefault(); playing ? pause() : play(); }
+      if (event.code === 'ArrowRight') { event.preventDefault(); go(index + 1); }
+      if (event.code === 'ArrowLeft') { event.preventDefault(); go(index - 1); }
+      if (event.code === 'Home') { event.preventDefault(); go(0); }
+    });
+    document.getElementById('stage').addEventListener('click', () => playing ? pause() : play());
+  }
+})();
+</script>
+</body>
+</html>

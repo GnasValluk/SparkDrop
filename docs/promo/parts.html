@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>SparkDrop — device cutouts</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../../app/assets/fonts/InterVariable.ttf") format("truetype");
+    font-weight: 100 900;
+    font-display: block;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body {
+    display: inline-block;
+    padding: 44px;
+  }
+  .part { display: none; }
+  .part.is-active { display: block; }
+
+  .window {
+    position: relative;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid #34343a;
+    border-radius: 18px;
+    background: #101013;
+    box-shadow: 0 46px 90px rgba(0, 0, 0, .62), 0 10px 24px rgba(0, 0, 0, .45);
+  }
+  .window img { display: block; width: 100%; height: auto; border-radius: 9px; }
+  .window::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, .05);
+    pointer-events: none;
+  }
+
+  .phone {
+    position: relative;
+    margin: 0;
+    padding: 9px;
+    border: 1px solid #3a3a41;
+    border-radius: 46px;
+    background: #17171b;
+    box-shadow: 0 44px 86px rgba(0, 0, 0, .66), 0 8px 20px rgba(0, 0, 0, .5);
+  }
+  .phone img { display: block; width: 100%; height: auto; border-radius: 37px; }
+  .phone::before {
+    content: "";
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    width: 92px;
+    height: 24px;
+    transform: translateX(-50%);
+    border-radius: 14px;
+    background: #000;
+    z-index: 2;
+  }
+  .phone::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 46px;
+    border: 1px solid rgba(255, 255, 255, .055);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<!-- Reusable transparent product shots. Render with a transparent headless
+     browser background, then trim: see scripts/render-promo.ps1. -->
+
+<div class="part" data-part="desktop-home" style="width:1050px">
+  <figure class="window"><img src="../screenshots/desktop-home-light.png" alt=""></figure>
+</div>
+
+<div class="part" data-part="desktop-transfers" style="width:1110px">
+  <figure class="window"><img src="../screenshots/desktop-transfers.png" alt=""></figure>
+</div>
+
+<div class="part" data-part="phone-home" style="width:320px">
+  <figure class="phone"><img src="../screenshots/mobile-home.png" alt=""></figure>
+</div>
+
+<div class="part" data-part="phone-pair" style="width:420px">
+  <figure class="phone"><img src="../screenshots/mobile-pair.png" alt=""></figure>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const wanted = params.get('part') || 'desktop-home';
+  const parts = Array.from(document.querySelectorAll('.part'));
+  const active = parts.find(part => part.dataset.part === wanted) || parts[0];
+  active.classList.add('is-active');
+</script>
+</body>
+</html>

@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SparkDrop — demo sử dụng 12 bước</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../../../app/assets/fonts/InterVariable.ttf") format("truetype");
+    font-weight: 100 900;
+    font-display: block;
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    src: url("../../../app/assets/fonts/JetBrainsMono-Variable.ttf") format("truetype");
+    font-weight: 100 800;
+    font-display: block;
+  }
+
+  :root {
+    --bg: #0b0b0c;
+    --panel: #131316;
+    --panel-2: #17171b;
+    --line: #2a2a2f;
+    --line-soft: #1f1f23;
+    --text: #f4f4f1;
+    --muted: #9d9d96;
+    --muted-2: #6f6f6a;
+    --brand: #ff6a1a;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #060607;
+    color: var(--text);
+    font-family: "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .stage-wrap {
+    width: 1920px;
+    height: 1080px;
+    flex: none;
+    transform-origin: center center;
+  }
+
+  .stage {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .scene {
+    position: absolute;
+    inset: 0;
+    padding: 54px 88px 0;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(14px);
+    transition: opacity 520ms ease, transform 760ms cubic-bezier(.2,.7,.2,1), visibility 0s linear 520ms;
+  }
+  .scene.is-active {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 520ms ease, transform 760ms cubic-bezier(.2,.7,.2,1);
+  }
+
+  /* --- Top bar --------------------------------------------------------- */
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    height: 30px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font-size: 16px;
+    font-weight: 640;
+    letter-spacing: -.02em;
+  }
+  .brand img { width: 24px; height: 24px; }
+  .brand .div { width: 1px; height: 15px; background: #2c2c31; margin: 0 3px; }
+  .brand .sub { font-size: 13.5px; font-weight: 450; color: #7d7d77; letter-spacing: 0; }
+  .counter {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    letter-spacing: .17em;
+    color: #5f5f59;
+  }
+  .counter b { color: #b9b9b2; font-weight: 500; }
+
+  /* --- Body grid ------------------------------------------------------- */
+
+  .body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 622px minmax(0, 1fr);
+    gap: 54px;
+    align-items: center;
+    min-height: 0;
+    padding-bottom: 22px;
+  }
+
+  .copy { min-width: 0; }
+
+  .step-tag {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font-size: 14.5px;
+    font-weight: 620;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--brand);
+  }
+  .step-tag::before {
+    content: "";
+    width: 24px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--brand);
+  }
+
+  h2 {
+    margin: 20px 0 0;
+    font-size: 58px;
+    font-weight: 740;
+    line-height: 1.03;
+    letter-spacing: -.042em;
+    color: var(--text);
+  }
+  h2 .accent { color: var(--brand); }
+
+  .lede {
+    margin: 18px 0 0;
+    max-width: 590px;
+    font-size: 20px;
+    line-height: 1.48;
+    font-weight: 420;
+    letter-spacing: -.012em;
+    color: #c5c5be;
+  }
+
+  .steps {
+    display: grid;
+    gap: 13px;
+    margin: 27px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .steps li {
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+    font-size: 17.5px;
+    line-height: 1.4;
+    color: #cfcfc8;
+    letter-spacing: -.008em;
+  }
+  .steps .n {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    margin-top: 1px;
+    border: 1px solid #4a2a16;
+    border-radius: 50%;
+    background: #1d120b;
+    color: var(--brand);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .steps b { color: var(--text); font-weight: 620; }
+  .steps .mono {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 15px;
+    letter-spacing: -.02em;
+    color: #e9e9e2;
+  }
+
+  /* --- Visual ---------------------------------------------------------- */
+
+  .visual {
+    position: relative;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .shot { position: relative; }
+  .shot.main { width: 100%; max-width: 1018px; }
+  .shot-inner { position: relative; }
+  .shot-inner > img { display: block; width: 100%; height: auto; }
+
+  .window {
+    position: relative;
+    margin: 0;
+    padding: 9px;
+    border: 1px solid #34343a;
+    border-radius: 17px;
+    background: #101013;
+    box-shadow: 0 42px 84px rgba(0, 0, 0, .62), 0 9px 22px rgba(0, 0, 0, .44);
+  }
+  .window img { border-radius: 8px; }
+  .window::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 17px;
+    border: 1px solid rgba(255, 255, 255, .05);
+    pointer-events: none;
+  }
+
+  .phone {
+    position: relative;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid #3a3a41;
+    border-radius: 38px;
+    background: #17171b;
+    box-shadow: 0 40px 78px rgba(0, 0, 0, .66), 0 7px 18px rgba(0, 0, 0, .5);
+  }
+  .phone img { border-radius: 30px; }
+  .phone::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 38px;
+    border: 1px solid rgba(255, 255, 255, .055);
+    pointer-events: none;
+  }
+
+  .pfloat {
+    position: absolute;
+    left: -54px;
+    bottom: -2px;
+    width: 212px;
+    z-index: 4;
+  }
+
+  .pair-desktop {
+    position: absolute;
+    left: 0;
+    top: 46px;
+    width: 688px;
+  }
+  .pair-phone {
+    position: absolute;
+    right: 16px;
+    bottom: 0;
+    width: 350px;
+    z-index: 4;
+  }
+
+  /* --- Pins ------------------------------------------------------------ */
+
+  .pin {
+    position: absolute;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: var(--brand);
+    color: #231004;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 0 0 7px rgba(255, 106, 26, .17), 0 3px 10px rgba(0, 0, 0, .5);
+  }
+
+  /* --- Footer ---------------------------------------------------------- */
+
+  .foot {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 40px;
+  }
+  .foot-left { display: flex; align-items: center; gap: 14px; }
+  .segbar { display: flex; gap: 4px; }
+  .segbar i {
+    display: block;
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+    background: #26262b;
+  }
+  .segbar i.on { background: var(--brand); }
+  .foot-step {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    letter-spacing: .14em;
+    color: #66665f;
+  }
+  .foot-note {
+    font-size: 12.5px;
+    letter-spacing: .01em;
+    color: #5e5e58;
+  }
+
+  /* --- End card -------------------------------------------------------- */
+
+  .endbody {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding-bottom: 56px;
+  }
+  .endlogo { width: 138px; height: 138px; margin-bottom: 24px; }
+  .endword {
+    font-size: 76px;
+    font-weight: 750;
+    letter-spacing: -.055em;
+    line-height: 1;
+  }
+  .endrule {
+    width: 72px;
+    height: 4px;
+    margin: 28px auto 24px;
+    border-radius: 2px;
+    background: var(--brand);
+  }
+  .endtag {
+    font-size: 29px;
+    font-weight: 500;
+    letter-spacing: -.015em;
+    color: #deded7;
+  }
+  .endtag em { color: var(--brand); font-style: normal; }
+  .endsub { margin-top: 12px; font-size: 17px; color: var(--muted); }
+  .endcta {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-top: 34px;
+    padding: 14px 22px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: var(--panel);
+  }
+  .endcta .repo {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 16px;
+    letter-spacing: -.02em;
+  }
+  .endcta .arrow {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--brand);
+    color: #241200;
+  }
+  .endcta .arrow svg { width: 17px; height: 17px; }
+  .endplats { display: flex; gap: 9px; margin-top: 18px; }
+  .endplats span {
+    padding: 7px 12px;
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    font-size: 12.5px;
+    letter-spacing: .02em;
+    color: var(--muted);
+  }
+
+  /* --- Backdrop mark --------------------------------------------------- */
+
+  .mark {
+    position: absolute;
+    width: 780px;
+    height: 780px;
+    right: -220px;
+    bottom: -300px;
+    opacity: .028;
+    pointer-events: none;
+  }
+  .mark.left { right: auto; left: -280px; bottom: -330px; }
+
+  /* --- Animatic UI (hidden for captures) ------------------------------- */
+
+  .player {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .player .progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    display: flex;
+    gap: 2px;
+    background: rgba(0, 0, 0, .35);
+  }
+  .player .seg { height: 3px; flex: 1; background: rgba(255, 255, 255, .16); overflow: hidden; }
+  .player .seg i { display: block; height: 100%; width: 0; background: var(--brand); }
+  .player .hint {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(20, 20, 22, .82);
+    border: 1px solid rgba(255, 255, 255, .08);
+    font-size: 12px;
+    letter-spacing: .02em;
+    color: #9d9d96;
+  }
+  .player .hint b { color: #e6e6df; font-weight: 550; }
+  .player .hint.hide { opacity: 0; transition: opacity .5s; }
+
+  body.capture { background: #0b0b0c; display: block; overflow: hidden; }
+  body.capture .stage-wrap { transform: none !important; }
+  body.capture .scene {
+    transition: none !important;
+    transform: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+  body.capture .scene.is-active { visibility: visible !important; opacity: 1 !important; }
+  body.capture .player { display: none; }
+</style>
+</head>
+<body>
+
+<div class="stage-wrap" id="stageWrap">
+  <main class="stage" id="stage" aria-label="SparkDrop demo sử dụng">
+
+    <!-- 01 · Onboarding -->
+    <section class="scene" data-duration="6000">
+      <img class="mark" src="../../../app/assets/logo/logo_mark_white_512.png" alt="">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>01</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 01 · Bắt đầu</div>
+          <h2>Cài đặt trong một lần.</h2>
+          <p class="lede">Mở lần đầu: chọn ngôn ngữ, giao diện và thư mục nhận. Không tài khoản, không đăng nhập.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Tiếng Việt hoặc English</b>, giao diện Theo hệ thống · Sáng · Tối.</span></li>
+            <li><span class="n">2</span><span><b>Chọn thư mục nhận mặc định</b> — có thể tạo lối tắt ngoài Desktop.</span></li>
+            <li><span class="n">3</span><span><b>Bấm Bắt đầu</b> là dùng được ngay, mọi thứ đổi lại trong Cài đặt.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-welcome.png" alt="Màn hình thiết lập lần đầu của SparkDrop">
+            <span class="pin" style="left:69.8%;top:23.2%">1</span>
+            <span class="pin" style="left:74.6%;top:45.9%">2</span>
+            <span class="pin" style="left:87.3%;top:63.3%">3</span>
+          </div></figure>
+          <figure class="pfloat phone"><div class="shot-inner">
+            <img src="../../screenshots/mobile-welcome.png" alt="Thiết lập lần đầu trên Android">
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="1"></div><span class="foot-step">01 / 12</span></div>
+        <div class="foot-note">Ảnh giao diện thật · bản 0.2.0</div>
+      </div>
+    </section>
+
+    <!-- 02 · Home / discovery -->
+    <section class="scene" data-duration="6500">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>02</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 02 · Tìm thiết bị</div>
+          <h2>Thiết bị tự hiện ra.</h2>
+          <p class="lede">SparkDrop dò máy cùng mạng LAN qua mDNS và UDP. Không nhập IP, không cấu hình router.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Danh sách gần đây:</b> 3 máy online, 2 offline, kèm nền tảng và địa chỉ.</span></li>
+            <li><span class="n">2</span><span><b>Chọn tệp, thư mục, text</b> hoặc kéo thả thẳng vào ô gửi.</span></li>
+            <li><span class="n">3</span><span><b>Trung tâm kết nối</b> để xem Wi-Fi, USB, Ethernet, hotspot đang có.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-home.png" alt="Màn hình Gần đây với thiết bị trong mạng LAN">
+            <span class="pin" style="left:19.4%;top:41.8%">1</span>
+            <span class="pin" style="left:62.5%;top:29%">2</span>
+            <span class="pin" style="left:68.4%;top:15.2%">3</span>
+          </div></figure>
+          <figure class="pfloat phone"><div class="shot-inner">
+            <img src="../../screenshots/mobile-home.png" alt="Trang Gần đây trên Android">
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="2"></div><span class="foot-step">02 / 12</span></div>
+        <div class="foot-note">Tự làm mới khi thiết bị bật/tắt · nhãn Tin cậy cho máy đã ghép đôi</div>
+      </div>
+    </section>
+
+    <!-- 03 · Pairing -->
+    <section class="scene" data-duration="7000">
+      <img class="mark left" src="../../../app/assets/logo/logo_mark_white_512.png" alt="">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>03</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 03 · Ghép đôi</div>
+          <h2>Ghép đôi một lần.</h2>
+          <p class="lede">Một máy hiện QR và mã 6 số, máy kia quét hoặc nhập. Khoá tin cậy được lưu lại cho lần sau.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Chọn đường chia sẻ:</b> Tự động, Wi-Fi, USB, hotspot hoặc Wi-Fi Direct.</span></li>
+            <li><span class="n">2</span><span><b>Quét QR hoặc nhập mã</b> <span class="mono">418203</span> · địa chỉ và cổng 47200 hiện ngay.</span></li>
+            <li><span class="n">3</span><span><b>Xác nhận để ghim fingerprint</b> — lần sau hai máy tự nhận ra nhau.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="pair-desktop window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-pair.png" alt="Hộp thoại ghép đôi trên desktop">
+          </div></figure>
+          <figure class="pair-phone phone"><div class="shot-inner">
+            <img src="../../screenshots/mobile-pair.png" alt="Ghép đôi bằng QR trên Android">
+            <span class="pin" style="left:14%;top:21.6%">1</span>
+            <span class="pin" style="left:14%;top:50.4%">2</span>
+            <span class="pin" style="left:19.5%;top:71%">3</span>
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="3"></div><span class="foot-step">03 / 12</span></div>
+        <div class="foot-note">QR dùng một lần cho mỗi phiên ghép đôi</div>
+      </div>
+    </section>
+
+    <!-- 04 · Send -->
+    <section class="scene" data-duration="8000">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>04</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 04 · Gửi</div>
+          <h2>Gửi nhiều máy cùng lúc.</h2>
+          <p class="lede">Chọn tệp, cả thư mục, đoạn text hoặc dán đường dẫn. Thêm nhiều thiết bị đích trong cùng một phiên.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Thêm tệp / thư mục / text / paste</b> và xem lại danh sách trước khi gửi.</span></li>
+            <li><span class="n">2</span><span><b>Chọn thiết bị đích</b> — tối đa 3 máy trên desktop, 2 trên Android.</span></li>
+            <li><span class="n">3</span><span><b>Tuỳ chọn:</b> nén khi có lợi, xác minh sau khi gửi, giữ thời gian sửa đổi.</span></li>
+            <li><span class="n">4</span><span><b>Bắt đầu gửi</b> qua TLS 1.3 xác thực hai phía.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-send-multi.png" alt="Màn hình gửi tới nhiều thiết bị">
+            <span class="pin" style="left:13%;top:29.7%">1</span>
+            <span class="pin" style="left:63%;top:39.4%">2</span>
+            <span class="pin" style="left:63.7%;top:58.4%">3</span>
+            <span class="pin" style="left:61.8%;top:82%">4</span>
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="4"></div><span class="foot-step">04 / 12</span></div>
+        <div class="foot-note">Một phiên 25,4 MB · 3 mục trong ảnh minh hoạ</div>
+      </div>
+    </section>
+
+    <!-- 05 · Receive -->
+    <section class="scene" data-duration="7500">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>05</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 05 · Nhận</div>
+          <h2>Nhận file có kiểm soát.</h2>
+          <p class="lede">Máy nhận thấy lời mời kèm người gửi, số mục và dung lượng trước khi đồng ý.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Xem ai gửi, gói gì, nặng bao nhiêu</b> — 84 mục · 1,2 GB trong ảnh.</span></li>
+            <li><span class="n">2</span><span><b>Chọn nơi lưu</b> và cách xử lý khi trùng tên: giữ cả hai, ghi đè hoặc bỏ qua.</span></li>
+            <li><span class="n">3</span><span><b>Nhận hoặc Từ chối</b>; máy tin cậy có thể bật tự động nhận.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-offer.png" alt="Hộp thoại có bản gửi đến">
+            <span class="pin" style="left:40.8%;top:33.1%">1</span>
+            <span class="pin" style="left:38.6%;top:49.7%">2</span>
+            <span class="pin" style="left:52.8%;top:63.4%">3</span>
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="5"></div><span class="foot-step">05 / 12</span></div>
+        <div class="foot-note">Thông báo hệ thống khi có lời mời, khi xong hoặc lỗi</div>
+      </div>
+    </section>
+
+    <!-- 06 · Transfers -->
+    <section class="scene" data-duration="8000">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>06</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 06 · Theo dõi</div>
+          <h2>Theo dõi từng tệp.</h2>
+          <p class="lede">Tiến trình, tốc độ, số tệp và thời gian còn lại cập nhật liên tục. Ngắt mạng vẫn gửi tiếp được.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>44% · 86,4 MB/s</b> · 214/480 tệp · còn 18 giây.</span></li>
+            <li><span class="n">2</span><span><b>Tuyến đang dùng</b> USB 38,4 MB/s · RTT 2 ms; tự đổi tuyến khi rớt.</span></li>
+            <li><span class="n">3</span><span><b>Tạm dừng, tiếp tục hoặc huỷ</b>; mở rộng để xem từng tệp.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-transfers.png" alt="Màn hình Truyền với tiến trình file">
+            <span class="pin" style="left:23.6%;top:25.8%">1</span>
+            <span class="pin" style="left:45.5%;top:51%">2</span>
+            <span class="pin" style="left:88%;top:47.8%">3</span>
+          </div></figure>
+          <figure class="pfloat phone"><div class="shot-inner">
+            <img src="../../screenshots/mobile-transfers.png" alt="Màn hình Truyền trên Android">
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="6"></div><span class="foot-step">06 / 12</span></div>
+        <div class="foot-note">Gửi tiếp dựa trên hash từng chunk — không gửi lại từ đầu</div>
+      </div>
+    </section>
+
+    <!-- 07 · Connection center -->
+    <section class="scene" data-duration="8000">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>07</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 07 · Chọn tuyến</div>
+          <h2>Chọn đường nhanh nhất.</h2>
+          <p class="lede">Mỗi máy có thể đi qua Wi-Fi, Ethernet, USB, hotspot hoặc Wi-Fi Direct. SparkDrop đo rồi đề xuất.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Bật/tắt chia sẻ</b> trên từng đường mạng đang có.</span></li>
+            <li><span class="n">2</span><span><b>Xem tốc độ, RTT</b> và nhãn Nhanh nhất / Ổn định nhất cho từng thiết bị.</span></li>
+            <li><span class="n">3</span><span><b>Ghim tuyến, đổi tay hoặc đo lại</b> bất cứ lúc nào.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-connection.png" alt="Trung tâm kết nối với các tuyến mạng">
+            <span class="pin" style="left:8%;top:33.2%">1</span>
+            <span class="pin" style="left:8.9%;top:80.6%">2</span>
+            <span class="pin" style="left:91.2%;top:76%">3</span>
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="7"></div><span class="foot-step">07 / 12</span></div>
+        <div class="foot-note">Tự failover khi tuyến đang dùng mất kết nối</div>
+      </div>
+    </section>
+
+    <!-- 08 · History -->
+    <section class="scene" data-duration="7000">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>08</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 08 · Lịch sử</div>
+          <h2>Lịch sử và gửi tiếp.</h2>
+          <p class="lede">Mọi phiên đều được ghi lại: đã gửi, đã nhận, đang dở. Phiên bị ngắt có thể tiếp tục.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Lọc Tất cả / Đã gửi / Đã nhận / Đang dở.</b></span></li>
+            <li><span class="n">2</span><span><b>Xem đối tác, số mục, dung lượng,</b> giờ và trạng thái từng phiên.</span></li>
+            <li><span class="n">3</span><span><b>Bấm Tiếp tục</b> để gửi nốt phần còn thiếu sau khi mất kết nối.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-history.png" alt="Màn hình Lịch sử truyền file">
+            <span class="pin" style="left:22%;top:25%">1</span>
+            <span class="pin" style="left:24.3%;top:37.2%">2</span>
+            <span class="pin" style="left:83%;top:85.2%">3</span>
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="8"></div><span class="foot-step">08 / 12</span></div>
+        <div class="foot-note">Tiếp tục phiên cần thiết bị kia đang online</div>
+      </div>
+    </section>
+
+    <!-- 09 · Devices -->
+    <section class="scene" data-duration="6500">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>09</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 09 · Thiết bị</div>
+          <h2>Quản lý máy tin cậy.</h2>
+          <p class="lede">Danh sách online và đã biết, fingerprint, tuyến đề xuất và hành động cho từng máy.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Máy online</b> kèm nền tảng, IP, cổng và nhãn Tin cậy / Mới.</span></li>
+            <li><span class="n">2</span><span><b>Fingerprint và tuyến tốt nhất:</b> Wi-Fi 9,4 MB/s · USB 38,4 MB/s.</span></li>
+            <li><span class="n">3</span><span><b>Menu …</b> để đo đường hoặc quên thiết bị; nút Ghép đôi cho máy mới.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-devices.png" alt="Màn hình Thiết bị với fingerprint và tuyến mạng">
+            <span class="pin" style="left:24.2%;top:38.6%">1</span>
+            <span class="pin" style="left:76.6%;top:36.8%">2</span>
+            <span class="pin" style="left:95.3%;top:36.8%">3</span>
+          </div></figure>
+          <figure class="pfloat phone"><div class="shot-inner">
+            <img src="../../screenshots/mobile-devices.png" alt="Danh sách thiết bị trên Android">
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="9"></div><span class="foot-step">09 / 12</span></div>
+        <div class="foot-note">Máy offline vẫn lưu lần thấy cuối</div>
+      </div>
+    </section>
+
+    <!-- 10 · Diagnostics -->
+    <section class="scene" data-duration="6000">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>10</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 10 · Chẩn đoán</div>
+          <h2>Chẩn đoán khi mạng chậm.</h2>
+          <p class="lede">Đo thông lượng TLS thật giữa hai máy và xem 60 giây gần nhất.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Đồng hồ tốc độ hiện tại</b> và số phiên đang chạy.</span></li>
+            <li><span class="n">2</span><span><b>Thống kê gửi / nhận / đỉnh</b> và số thiết bị online.</span></li>
+            <li><span class="n">3</span><span><b>Đo đường truyền tới từng máy</b> — phép đo không vào lịch sử.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-diagnostics.png" alt="Màn hình Chẩn đoán tốc độ mạng">
+            <span class="pin" style="left:24.8%;top:40%">1</span>
+            <span class="pin" style="left:90.8%;top:32%">2</span>
+            <span class="pin" style="left:78.6%;top:78.2%">3</span>
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="10"></div><span class="foot-step">10 / 12</span></div>
+        <div class="foot-note">Kết quả đo dùng để xếp hạng tuyến, không phải cam kết tốc độ</div>
+      </div>
+    </section>
+
+    <!-- 11 · Settings -->
+    <section class="scene" data-duration="7000">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>11</b> / 12</div>
+      </div>
+      <div class="body">
+        <div class="copy">
+          <div class="step-tag">Bước 11 · Cài đặt</div>
+          <h2>Tuỳ chỉnh theo ý bạn.</h2>
+          <p class="lede">Tên thiết bị, ngôn ngữ, giao diện, chuyển động và thông báo — tất cả trong một chỗ.</p>
+          <ul class="steps">
+            <li><span class="n">1</span><span><b>Tên thiết bị</b> hiển thị với máy khác; đổi ngôn ngữ tức thì.</span></li>
+            <li><span class="n">2</span><span><b>Giao diện</b> Theo hệ thống / Sáng / Tối; chuyển động Đầy đủ / Nhẹ / Tắt.</span></li>
+            <li><span class="n">3</span><span><b>Thông báo:</b> lời mời nhận, hoàn tất &amp; lỗi, chỉ khi chạy nền.</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <figure class="shot main window"><div class="shot-inner">
+            <img src="../../screenshots/desktop-settings.png" alt="Màn hình Cài đặt của SparkDrop">
+            <span class="pin" style="left:95.4%;top:27%">1</span>
+            <span class="pin" style="left:81%;top:55.1%">2</span>
+            <span class="pin" style="left:87.8%;top:68.6%">3</span>
+          </div></figure>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="11"></div><span class="foot-step">11 / 12</span></div>
+        <div class="foot-note">Bên dưới còn thư mục nhận, tự động nhận máy tin cậy, tự chọn tuyến và hồ sơ truyền</div>
+      </div>
+    </section>
+
+    <!-- 12 · End card -->
+    <section class="scene" data-duration="5000">
+      <img class="mark" src="../../../app/assets/logo/logo_mark_white_512.png" alt="">
+      <div class="topbar">
+        <div class="brand"><img src="../../../app/assets/logo/logo_mark_white_512.png" alt=""><span>SparkDrop</span><span class="div"></span><span class="sub">Demo sử dụng</span></div>
+        <div class="counter"><b>12</b> / 12</div>
+      </div>
+      <div class="endbody">
+        <img class="endlogo" src="../../../app/assets/logo/logo_mark_white_512.png" alt="SparkDrop">
+        <div class="endword">SparkDrop</div>
+        <div class="endrule"></div>
+        <div class="endtag">Nhanh <em>·</em> Riêng tư <em>·</em> Cục bộ</div>
+        <div class="endsub">Từ máy này sang máy kia, trong cùng mạng LAN.</div>
+        <div class="endcta">
+          <span class="repo">github.com/GnasValluk/SparkDrop</span>
+          <span class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+        <div class="endplats"><span>Windows</span><span>Android</span><span>Miễn phí · Apache-2.0</span></div>
+      </div>
+      <div class="foot">
+        <div class="foot-left"><div class="segbar" data-step="12"></div><span class="foot-step">12 / 12</span></div>
+        <div class="foot-note">Demo 12 bước · ảnh giao diện thật</div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="player" id="player">
+  <div class="progress" id="progress"></div>
+  <div class="hint" id="hint"><b>Space</b> play / pause &nbsp;·&nbsp; <b>← →</b> chuyển bước</div>
+</div>
+
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const capture = params.has('capture');
+  const stageWrap = document.getElementById('stageWrap');
+  const scenes = Array.from(document.querySelectorAll('.scene'));
+  const progress = document.getElementById('progress');
+  const hint = document.getElementById('hint');
+
+  document.querySelectorAll('.segbar').forEach((bar) => {
+    const step = Number(bar.dataset.step) || 0;
+    for (let i = 1; i <= scenes.length; i++) {
+      const seg = document.createElement('i');
+      if (i <= step) seg.className = 'on';
+      bar.appendChild(seg);
+    }
+  });
+
+  function fitStage() {
+    if (capture) return;
+    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    stageWrap.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  scenes.forEach(() => {
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    seg.innerHTML = '<i></i>';
+    progress.appendChild(seg);
+  });
+  const bars = Array.from(progress.querySelectorAll('i'));
+
+  let index = 0;
+  let playing = !capture;
+  let elapsed = 0;
+  let last = 0;
+  let raf = 0;
+
+  function show(i) {
+    index = (i + scenes.length) % scenes.length;
+    scenes.forEach((scene, n) => scene.classList.toggle('is-active', n === index));
+    bars.forEach((bar, n) => {
+      bar.style.width = n < index ? '100%' : '0%';
+    });
+    elapsed = 0;
+  }
+
+  function tick(now) {
+    if (!playing) return;
+    if (!last) last = now;
+    const dt = now - last;
+    last = now;
+    elapsed += dt;
+    const duration = Number(scenes[index].dataset.duration) || 6000;
+    bars[index].style.width = Math.min(100, (elapsed / duration) * 100) + '%';
+    if (elapsed >= duration) {
+      if (index === scenes.length - 1) {
+        playing = false;
+        hint.classList.remove('hide');
+        hint.innerHTML = '<b>Space</b> phát lại';
+        return;
+      }
+      show(index + 1);
+    }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (playing) return;
+    if (index === scenes.length - 1 && elapsed >= (Number(scenes[index].dataset.duration) || 6000)) {
+      show(0);
+    }
+    playing = true;
+    last = 0;
+    hint.classList.add('hide');
+    raf = requestAnimationFrame(tick);
+  }
+  function pause() {
+    playing = false;
+    cancelAnimationFrame(raf);
+    hint.classList.remove('hide');
+    hint.innerHTML = '<b>Space</b> tiếp tục &nbsp;·&nbsp; <b>← →</b> chuyển bước';
+  }
+  function go(i) {
+    show(i);
+    last = 0;
+    if (!playing) pause();
+    else cancelAnimationFrame(raf), raf = requestAnimationFrame(tick);
+  }
+
+  if (capture) {
+    document.body.classList.add('capture');
+    const sceneParam = Math.min(scenes.length, Math.max(1, parseInt(params.get('scene') || '1', 10) || 1));
+    show(sceneParam - 1);
+    bars.forEach((bar) => bar.style.width = '0%');
+  } else {
+    const start = Math.min(scenes.length, Math.max(1, parseInt(params.get('scene') || '1', 10) || 1));
+    show(start - 1);
+    raf = requestAnimationFrame(tick);
+    setTimeout(() => hint.classList.add('hide'), 4200);
+    window.addEventListener('keydown', (event) => {
+      if (event.code === 'Space') { event.preventDefault(); playing ? pause() : play(); }
+      if (event.code === 'ArrowRight') { event.preventDefault(); go(index + 1); }
+      if (event.code === 'ArrowLeft') { event.preventDefault(); go(index - 1); }
+      if (event.code === 'Home') { event.preventDefault(); go(0); }
+    });
+    document.getElementById('stage').addEventListener('click', () => playing ? pause() : play());
+  }
+})();
+</script>
+</body>
+</html>
