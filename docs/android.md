@@ -72,8 +72,10 @@ Rust không dựa vào biến môi trường trên Android. Dart lấy từ `Mai
 - `dataDir`: `filesDir` — identity, SQLite, log (`filesDir/logs/sparkdrop.log`,
   xoay vòng khi quá 4 MiB; **Xuất log** trong Cài đặt gom log này vào file JSON
   để gửi kèm báo lỗi).
-- `receiveDir`: `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop` — nơi nhận
-  file, không cần quyền bộ nhớ.
+- `receiveDir`: `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop` — vùng đệm
+  riêng của ứng dụng, không cần quyền bộ nhớ. Phiên nhận xong được tự động sao
+  sang thư mục đích người dùng chọn (mặc định `Download/SparkDrop`) để trình
+  quản lý tệp nào cũng thấy.
 - `cacheDir`: bản sao tạm của file chọn qua SAF trước khi gửi.
 
 Các đường dẫn này được truyền trong lệnh `start` (`identity`, `store`,
@@ -89,6 +91,23 @@ Các đường dẫn này được truyền trong lệnh `start` (`identity`, `s
 - **Gỡ cài đặt ứng dụng:** mở hộp thoại gỡ cài đặt hệ thống qua `ACTION_DELETE`.
   Tệp người dùng đã lưu vào Downloads công khai không bị xoá.
 
+### Thư mục nhận
+
+Người dùng chọn thư mục đích ngay ở màn hình chào mừng (Android) hoặc trong
+Cài đặt. `MainActivity` mở `ACTION_OPEN_DOCUMENT_TREE`, giữ quyền ghi lâu dài
+bằng `takePersistableUriPermission` và lưu URI trong
+`SharedPreferences("sparkdrop")` (`receive_tree`, `receive_folder_name`).
+
+- Rust luôn ghi vào `receiveDir` (vùng đệm riêng) để không phụ thuộc quyền bộ
+  nhớ và không làm hỏng bản ghi khi ứng dụng bị kill.
+- Khi phiên nhận hoàn tất, Dart gọi `publishReceived`; `MainActivity` sao nội
+  dung vào cây SAF đã chọn qua `DocumentsContract` (không cần đường dẫn
+  filesystem), hoặc vào `Download/SparkDrop` công khai khi người dùng chưa chọn.
+- Máy không có `DocumentsUI` (một số Wear OS / Android 7 tuỳ biến) trả `null`
+  thay vì crash; ứng dụng rơi về thư mục mặc định.
+- Nhãn thư mục hiển thị trong onboarding, Cài đặt và chẩn đoán; nút chọn lại
+  dùng cùng picker.
+
 ### Chọn và mở file
 
 Android không trả đường dẫn filesystem từ SAF. `MainActivity` mở
@@ -102,16 +121,19 @@ không có ứng dụng phù hợp, app hiện toast thay vì crash.
 
 ### Lưu vào Downloads
 
-File nhận nằm trong bộ nhớ riêng của ứng dụng. Màn hình lịch sử có nút “Lưu vào
-Downloads” cho mỗi phiên nhận đã xong:
+Sau khi nhận xong, ứng dụng tự sao tệp sang thư mục đích (mục “Thư mục nhận”).
+Màn hình lịch sử giữ thêm nút “Lưu vào Downloads” làm dự phòng, và bấm vào một
+dòng nhận đã xong sẽ mở tệp/thư mục đã lưu:
 
-- API 29+: `MainActivity.saveToDownloads` ghi từng file qua
-  `MediaStore.Downloads` vào `Download/SparkDrop/<tên phiên>/…`, đặt
-  `IS_PENDING=1` trong lúc ghi rồi `0` khi xong. Không cần quyền bộ nhớ.
+- Thư mục SAF đã chọn: `publishToTree` tạo document qua `DocumentsContract`, tự
+  đổi tên khi trùng.
+- Không có cây SAF: API 29+ ghi qua `MediaStore.Downloads` vào
+  `Download/SparkDrop/…`, đặt `IS_PENDING=1` trong lúc ghi rồi `0` khi xong.
+  Không cần quyền bộ nhớ.
 - API ≤ 28: ghi trực tiếp vào `Environment.DIRECTORY_DOWNLOADS/SparkDrop` với
-  quyền `WRITE_EXTERNAL_STORAGE` khai `maxSdkVersion="28"`.
-- Thư mục được duyệt đệ quy; tên trùng do MediaStore tự đổi, bản cũ không bị ghi
-  đè.
+  quyền `WRITE_EXTERNAL_STORAGE` khai `maxSdkVersion="28"`; nếu quyền chưa có,
+  ứng dụng xin một lần rồi mới sao.
+- Thư mục được duyệt đệ quy; tên trùng được đổi hậu tố, bản cũ không bị ghi đè.
 
 ### Nền và tiết kiệm pin
 
@@ -147,7 +169,9 @@ Downloads” cho mỗi phiên nhận đã xong:
 
 - Chưa truyền file descriptor trực tiếp; SAF được xử lý bằng cách sao vào cache.
 - “Lưu vào Downloads” sao chép thêm một lần; file gốc vẫn nằm trong bộ nhớ riêng
-  của ứng dụng cho tới khi người dùng xóa.
+  của ứng dụng cho tới khi người dùng xóa. Bản tự động sau khi nhận xong cũng
+  dùng đường sao chép này, nên một phiên có thể chiếm gấp đôi dung lượng cho tới
+  khi vùng đệm được dọn.
 - Chưa tinh chỉnh tham số mobile theo số đo; `MAX_STREAMS_MOBILE = 4`,
   `MOBILE_CHUNK = 2 MiB` mới là giá trị mặc định từ lý thuyết.
 - Chưa đo pin/khóa màn hình trên thiết bị thật; cần kiểm thử trên vài hãng máy.
@@ -168,6 +192,10 @@ Kịch bản tối thiểu:
 
 1. Mở app, cấp quyền thông báo, xác nhận notification foreground xuất hiện.
 2. Ghép đôi với máy Windows trong cùng mạng.
-3. Gửi một file từ Windows sang Android; mở file từ màn hình lịch sử.
-4. Gửi một file từ Android sang Windows qua SAF picker.
-5. Tắt màn hình khi đang nhận file lớn; phiên phải tiếp tục.
+3. Gửi một file từ Windows sang Android; kiểm tra file xuất hiện trong
+   `Download/SparkDrop` của trình quản lý tệp và mở được từ lịch sử.
+4. Chọn thư mục đích ở màn hình chào mừng hoặc Cài đặt; nhận thêm một file và
+   xác nhận file rơi đúng thư mục đã chọn. Trên máy không có `DocumentsUI`, app
+   phải hiện thông báo và giữ mặc định `Download/SparkDrop` thay vì dừng.
+5. Gửi một file từ Android sang Windows qua SAF picker.
+6. Tắt màn hình khi đang nhận file lớn; phiên phải tiếp tục.

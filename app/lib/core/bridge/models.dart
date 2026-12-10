@@ -263,6 +263,7 @@ class PeerDevice {
     required this.trusted,
     required this.online,
     required this.source,
+    this.version = '',
     this.address,
     this.addresses = const [],
     this.fingerprint,
@@ -275,6 +276,7 @@ class PeerDevice {
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? 'Unknown',
       platform: json['platform'] as String? ?? 'unknown',
+      version: json['version'] as String? ?? '',
       address: json['address'] as String?,
       addresses: [
         for (final address in (json['addresses'] as List<dynamic>? ?? const []))
@@ -296,6 +298,10 @@ class PeerDevice {
   final String id;
   final String name;
   final String platform;
+
+  /// Application version advertised by the peer (`0.3.1`), or empty when the
+  /// peer predates the version trailer.
+  final String version;
   final String? address;
   final List<PeerAddress> addresses;
   final String? fingerprint;
@@ -373,6 +379,7 @@ class ActiveTransfer {
     this.error,
     this.notice,
     this.files = const [],
+    this.roots = const [],
     this.route,
   });
 
@@ -398,6 +405,10 @@ class ActiveTransfer {
       files: [
         for (final file in (json['files'] as List<dynamic>? ?? const []))
           if (file is Map<String, dynamic>) FileEntryInfo.fromJson(file),
+      ],
+      roots: [
+        for (final root in (json['roots'] as List<dynamic>? ?? const []))
+          if (root is String && root.isNotEmpty) root,
       ],
       route: json['route'] is Map<String, dynamic>
           ? TransferRoute.fromJson(json['route'] as Map<String, dynamic>)
@@ -433,6 +444,10 @@ class ActiveTransfer {
   /// resume on the receiving device and restarted from byte zero.
   final String? notice;
   final List<FileEntryInfo> files;
+
+  /// Top-level names this receive wrote under [savePath]. Empty for sends or
+  /// when the node could not report them yet.
+  final List<String> roots;
 
   /// Path that actually carried the connection, once the node knows it.
   final TransferRoute? route;

@@ -1640,6 +1640,24 @@ abstract class AppLocalizations {
   /// **'Nothing could be saved to Downloads.'**
   String get saveToDownloadsFailed;
 
+  /// No description provided for @openLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Open location'**
+  String get openLocation;
+
+  /// No description provided for @openLocationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved location could not be opened.'**
+  String get openLocationFailed;
+
+  /// No description provided for @receiveFolderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.'**
+  String get receiveFolderUnavailable;
+
   /// No description provided for @speedTestNoPeer.
   ///
   /// In en, this message translates to:
@@ -1855,6 +1873,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose folder'**
   String get welcomeChooseFolder;
+
+  /// No description provided for @welcomeReceiveFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive folder'**
+  String get welcomeReceiveFolder;
+
+  /// No description provided for @welcomeReceiveFolderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed receives are saved here. The default, Downloads/SparkDrop, is visible to every file manager.'**
+  String get welcomeReceiveFolderHint;
 
   /// No description provided for @welcomeShortcut.
   ///

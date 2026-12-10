@@ -116,8 +116,9 @@ xóa `app/build/windows` rồi build lại.
 - `MainActivity` sở hữu kênh `sparkdrop/platform`: đường dẫn app, SAF picker,
   mở file qua FileProvider, multicast lock, foreground service.
 - SAF không trả đường dẫn filesystem: file được sao vào `cacheDir/picked/` rồi
-  mới gửi. File nhận nằm ở
-  `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop`.
+  mới gửi. Bản ghi nhận nằm trong vùng đệm riêng của ứng dụng; khi phiên xong,
+  `MainActivity` tự sao sang thư mục SAF người dùng chọn hoặc
+  `Download/SparkDrop` công khai.
 - `TransferService` là foreground service `dataSync`, giữ `PARTIAL_WAKE_LOCK`
   và multicast lock; notification cập nhật tối đa 2 giây/lần.
 - Rust không đọc biến môi trường desktop trên Android; Dart truyền `identity`,

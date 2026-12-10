@@ -39,9 +39,17 @@ class MainActivity : FlutterActivity() {
     private var platformChannel: MethodChannel? = null
     private var pendingPick: MethodChannel.Result? = null
     private var pendingFolders = false
+    private var pendingReceiveFolder: MethodChannel.Result? = null
+    private var pendingPublish: PendingPublish? = null
     private var pendingRoute: String? = null
     private val wifiDirect by lazy { WifiDirectBridge(this) }
     private val wifiDirectPermissionRequest = 4102
+
+    private data class PendingPublish(
+        val paths: List<String>,
+        val useTree: Boolean,
+        val result: MethodChannel.Result,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,6 +105,16 @@ class MainActivity : FlutterActivity() {
                     "saveToDownloads" -> {
                         val paths = call.argument<List<String>>("paths") ?: emptyList()
                         saveToDownloads(paths, result)
+                    }
+                    "pickReceiveFolder" -> pickReceiveFolder(result)
+                    "publishReceived" -> {
+                        val paths = call.argument<List<String>>("paths") ?: emptyList()
+                        publishReceived(paths, result)
+                    }
+                    "receiveFolderName" -> result.success(receiveFolderName())
+                    "clearReceiveFolder" -> {
+                        clearReceiveFolder()
+                        result.success(receiveFolderName())
                     }
                     "startForeground" -> {
                         TransferService.start(
@@ -210,16 +228,49 @@ class MainActivity : FlutterActivity() {
     private fun paths(): Map<String, String> {
         val data = filesDir.absolutePath
         val cache = cacheDir.absolutePath
-        val downloads = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        // Rust writes into app-private external storage so it works without a
+        // runtime permission on every API level. Completed receives are then
+        // published to the folder the user chose (public Download/SparkDrop by
+        // default), where every file manager can see them.
+        val staging = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: File(filesDir, "received")
-        val receive = File(downloads, "SparkDrop").apply { mkdirs() }
+        val receive = File(staging, "SparkDrop").apply { mkdirs() }
+        val publicDownloads = publicDownloadsRoot()
         return mapOf(
             "dataDir" to data,
             "cacheDir" to cache,
             "receiveDir" to receive.absolutePath,
-            "downloadsDir" to downloads.absolutePath,
+            "downloadsDir" to publicDownloads.absolutePath,
             "deviceName" to (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"),
         )
+    }
+
+    private fun publicDownloadsRoot(): File {
+        val root = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS,
+        )
+        return File(root, "SparkDrop")
+    }
+
+    private fun receiveFolderName(): String =
+        onboardingPrefs().getString("receive_folder_name", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: "Download/SparkDrop"
+
+    private fun storedReceiveTree(): Uri? {
+        val text = onboardingPrefs().getString("receive_tree", null) ?: return null
+        val uri = runCatching { Uri.parse(text) }.getOrNull() ?: return null
+        val persisted = contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isWritePermission
+        }
+        return uri.takeIf { persisted }
+    }
+
+    private fun clearReceiveFolder() {
+        onboardingPrefs().edit()
+            .remove("receive_tree")
+            .remove("receive_folder_name")
+            .apply()
     }
 
     private fun onboardingPrefs() =
@@ -301,7 +352,7 @@ class MainActivity : FlutterActivity() {
         ) {
             return
         }
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x5D02)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
     private fun pickFiles(folders: Boolean, multiple: Boolean, result: MethodChannel.Result) {
@@ -331,9 +382,62 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun pickReceiveFolder(result: MethodChannel.Result) {
+        if (pendingReceiveFolder != null) {
+            result.error("busy", "a folder picker is already open", null)
+            return
+        }
+        pendingReceiveFolder = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+        try {
+            startActivityForResult(intent, REQUEST_RECEIVE_FOLDER)
+        } catch (error: Exception) {
+            pendingReceiveFolder = null
+            // Wear OS and a few vendor builds ship without DocumentsUI or
+            // reject the tree intent outright. The caller falls back to the
+            // default public Downloads folder instead of crashing.
+            result.success(null)
+        }
+    }
+
     @Deprecated("Deprecated in Android but still the path Flutter uses")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_RECEIVE_FOLDER) {
+            val reply = pendingReceiveFolder ?: return
+            pendingReceiveFolder = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                reply.success(null)
+                return
+            }
+            val flags = data.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            try {
+                contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (_: Exception) {
+                // Still usable for this session through the returned grant.
+            }
+            val name = displayName(uri)?.takeIf { it.isNotBlank() }
+                ?: runCatching {
+                    DocumentsContract.getTreeDocumentId(uri).substringAfterLast(':')
+                }.getOrNull()?.ifBlank { "SparkDrop" }
+                ?: "SparkDrop"
+            onboardingPrefs().edit()
+                .putString("receive_tree", uri.toString())
+                .putString("receive_folder_name", name)
+                .apply()
+            reply.success(mapOf("uri" to uri.toString(), "name" to name))
+            return
+        }
         if (requestCode != REQUEST_PICK) return
         val reply = pendingPick ?: return
         pendingPick = null
@@ -427,10 +531,14 @@ class MainActivity : FlutterActivity() {
 
     private fun displayName(uri: Uri): String? {
         if (uri.scheme == "file") return uri.lastPathSegment
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) return cursor.getString(0)
-            }
+        // Tree URIs and a few vendor providers reject an OpenableColumns query
+        // with IllegalArgumentException; a picked folder must never crash.
+        runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) return cursor.getString(0)
+                }
+        }
         return uri.lastPathSegment
     }
 
@@ -470,14 +578,74 @@ class MainActivity : FlutterActivity() {
             result.success(emptyList<String>())
             return
         }
+        publish(paths, useTree = false, result)
+    }
+
+    /**
+     * Publish a completed receive into the folder the user chose, or into
+     * public Downloads/SparkDrop when no SAF tree was selected. The Rust
+     * receiver keeps writing to app-private storage; this copy is what makes
+     * the files visible to every file manager.
+     */
+    private fun publishReceived(paths: List<String>, result: MethodChannel.Result) {
+        if (paths.isEmpty()) {
+            result.success(emptyList<String>())
+            return
+        }
+        publish(paths, useTree = storedReceiveTree() != null, result)
+    }
+
+    private fun publish(
+        paths: List<String>,
+        useTree: Boolean,
+        result: MethodChannel.Result,
+    ) {
+        if (needsLegacyStoragePermission()) {
+            if (pendingPublish != null) {
+                result.success(emptyList<String>())
+                return
+            }
+            pendingPublish = PendingPublish(paths, useTree, result)
+            requestPermissions(
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                REQUEST_STORAGE,
+            )
+            return
+        }
         Thread {
             try {
-                val saved = paths.flatMap { saveToPublicDownloads(File(it), "") }
+                val tree = if (useTree) storedReceiveTree() else null
+                val saved = if (tree != null) {
+                    paths.flatMap { publishToTree(File(it), tree, "") }
+                } else {
+                    paths.flatMap { saveToPublicDownloads(File(it), "") }
+                }
                 runOnUiThread { result.success(saved) }
             } catch (error: Exception) {
                 runOnUiThread { result.error("save", error.message, null) }
             }
         }.start()
+    }
+
+    private fun needsLegacyStoragePermission(): Boolean =
+        Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_STORAGE) return
+        val pending = pendingPublish ?: return
+        pendingPublish = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            publish(pending.paths, pending.useTree, pending.result)
+        } else {
+            pending.result.success(emptyList<String>())
+        }
     }
 
     private fun saveToPublicDownloads(source: File, relativeDir: String): List<String> {
@@ -541,6 +709,89 @@ class MainActivity : FlutterActivity() {
         return target.path
     }
 
+    /**
+     * Copy `source` into a SAF tree using DocumentProvider APIs. This never
+     * materialises the destination as a filesystem path, so it works for any
+     * folder the user picked through the system picker.
+     */
+    private fun publishToTree(source: File, treeUri: Uri, relativeDir: String): List<String> {
+        if (!source.exists()) return emptyList()
+        val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }
+            .getOrNull() ?: return emptyList()
+        val root = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
+        return copyIntoTree(source, treeUri, root, relativeDir)
+    }
+
+    private fun copyIntoTree(
+        source: File,
+        treeUri: Uri,
+        parent: Uri,
+        relativeDir: String,
+    ): List<String> {
+        if (source.isDirectory) {
+            val dirName = uniqueDocumentName(treeUri, parent, sanitizeName(source.name, "SparkDrop"))
+            val dir = createDocument(parent, DocumentsContract.Document.MIME_TYPE_DIR, dirName)
+                ?: return emptyList()
+            val next = if (relativeDir.isEmpty()) dirName else "$relativeDir/$dirName"
+            val saved = mutableListOf<String>()
+            source.listFiles()?.sortedBy { it.name }?.forEach { child ->
+                saved.addAll(copyIntoTree(child, treeUri, dir, next))
+            }
+            return saved
+        }
+        val name = uniqueDocumentName(treeUri, parent, sanitizeName(source.name, "file"))
+        val doc = createDocument(parent, mimeFor(source), name) ?: return emptyList()
+        contentResolver.openOutputStream(doc)?.use { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+        } ?: return emptyList()
+        return listOf(if (relativeDir.isEmpty()) name else "$relativeDir/$name")
+    }
+
+    private fun createDocument(parent: Uri, mime: String, name: String): Uri? = try {
+        DocumentsContract.createDocument(contentResolver, parent, mime, name)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun uniqueDocumentName(treeUri: Uri, parent: Uri, wanted: String): String {
+        val existing = documentNames(treeUri, parent)
+        if (wanted !in existing) return wanted
+        val dot = wanted.lastIndexOf('.')
+        val base = if (dot > 0) wanted.substring(0, dot) else wanted
+        val ext = if (dot > 0) wanted.substring(dot) else ""
+        var index = 1
+        while ("$base ($index)$ext" in existing) index += 1
+        return "$base ($index)$ext"
+    }
+
+    private fun documentNames(treeUri: Uri, parent: Uri): Set<String> {
+        val parentId = runCatching { DocumentsContract.getDocumentId(parent) }.getOrNull()
+            ?: return emptySet()
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+        val names = mutableSetOf<String>()
+        try {
+            contentResolver.query(
+                children,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    cursor.getString(0)?.let { names.add(it) }
+                }
+            }
+        } catch (_: Exception) {
+            return emptySet()
+        }
+        return names
+    }
+
+    private fun sanitizeName(name: String, fallback: String): String {
+        val safe = name.replace(Regex("[/\\\\:*?\"<>|]"), "_").trim()
+        return safe.ifBlank { fallback }
+    }
+
     private fun mimeFor(file: File): String = when (file.extension.lowercase()) {
         "txt", "log", "md" -> "text/plain"
         "png" -> "image/png"
@@ -555,6 +806,9 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val REQUEST_PICK = 0x5D01
+        const val REQUEST_STORAGE = 0x5D02
         const val RESET_REQUEST = 0x5D03
+        const val REQUEST_RECEIVE_FOLDER = 0x5D04
+        const val REQUEST_NOTIFICATIONS = 0x5D05
     }
 }

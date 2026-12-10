@@ -51,10 +51,15 @@ pub const PEER_TTL: Duration = Duration::from_secs(90);
 const MAGIC: &[u8; 4] = b"MGD1";
 const WIRE_VERSION: u8 = 1;
 const FIXED_LEN: usize = 4 + 1 + 16 + 2 + 1 + 2 + 32 + 1;
+/// Optional trailer added after the display name. Peers that predate it stop
+/// reading at the name and simply ignore these bytes.
+const APP_TRAILER_MAGIC: &[u8; 4] = b"SDV1";
 /// Reject oversized datagrams before parsing.
 pub const MAX_PACKET_LEN: usize = 1024;
 /// Longest accepted display name (also bounded by the one-byte length field).
 pub const MAX_NAME_LEN: usize = 255;
+/// Longest accepted application version string.
+pub const MAX_APP_VERSION_LEN: usize = 32;
 
 /// One multicast announcement.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +72,9 @@ pub struct Announcement {
     /// TCP port of the receiver/control plane.
     pub port: u16,
     pub fingerprint: [u8; 32],
+    /// Human-readable application version (`0.3.1`). Optional on the wire so
+    /// older releases stay compatible.
+    pub app_version: String,
 }
 
 impl Announcement {
@@ -85,6 +93,7 @@ impl Announcement {
             protocol: PROTOCOL_VERSION,
             port,
             fingerprint: identity.fingerprint(),
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
         }
     }
 
@@ -116,7 +125,10 @@ impl Announcement {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let name = self.name.as_bytes();
-        let mut out = Vec::with_capacity(FIXED_LEN + name.len());
+        let app = self.app_version.as_bytes();
+        let app_len = app.len().min(MAX_APP_VERSION_LEN);
+        let trailer = if app_len == 0 { 0 } else { 5 + app_len };
+        let mut out = Vec::with_capacity(FIXED_LEN + name.len() + trailer);
         out.extend_from_slice(MAGIC);
         out.push(WIRE_VERSION);
         out.extend_from_slice(&self.device_id);
@@ -126,6 +138,11 @@ impl Announcement {
         out.extend_from_slice(&self.fingerprint);
         out.push(u8::try_from(name.len()).unwrap_or(u8::MAX));
         out.extend_from_slice(&name[..name.len().min(MAX_NAME_LEN)]);
+        if app_len > 0 {
+            out.extend_from_slice(APP_TRAILER_MAGIC);
+            out.push(u8::try_from(app_len).unwrap_or(u8::MAX));
+            out.extend_from_slice(&app[..app_len]);
+        }
         out
     }
 
@@ -161,6 +178,7 @@ impl Announcement {
         let name = std::str::from_utf8(&bytes[start..end])
             .map_err(|_| DiscoveryError::Malformed)?
             .to_owned();
+        let app_version = decode_app_trailer(&bytes[end..]);
         let announcement = Self {
             device_id,
             name,
@@ -168,10 +186,28 @@ impl Announcement {
             protocol,
             port,
             fingerprint,
+            app_version,
         };
         announcement.validate()?;
         Ok(announcement)
     }
+}
+
+/// Read the optional version trailer. Malformed trailers are ignored: an old
+/// or broken peer must never make discovery fail.
+fn decode_app_trailer(rest: &[u8]) -> String {
+    if rest.len() < 5 || &rest[..4] != APP_TRAILER_MAGIC {
+        return String::new();
+    }
+    let len = usize::from(rest[4]);
+    if len == 0 || len > MAX_APP_VERSION_LEN || rest.len() < 5 + len {
+        return String::new();
+    }
+    std::str::from_utf8(&rest[5..5 + len])
+        .ok()
+        .filter(|text| !text.chars().any(char::is_control))
+        .map(str::to_owned)
+        .unwrap_or_default()
 }
 
 /// Errors produced while encoding or parsing detection records.
@@ -237,6 +273,8 @@ pub struct DiscoveredPeer {
     pub name: String,
     pub platform: Platform,
     pub version: u16,
+    /// Application version advertised by the peer, when it sent one.
+    pub app_version: String,
     pub port: u16,
     /// Full fingerprint when the source carried it; mDNS peers may omit it.
     pub fingerprint: Option<[u8; 32]>,
@@ -254,6 +292,7 @@ impl DiscoveredPeer {
             name: announcement.name.clone(),
             platform: announcement.platform,
             version: announcement.protocol,
+            app_version: announcement.app_version.clone(),
             port: announcement.port,
             fingerprint: Some(announcement.fingerprint),
             addresses: vec![addr],
@@ -388,7 +427,12 @@ impl DiscoveredPeer {
             self.name = other.name;
             self.platform = other.platform;
             self.version = other.version;
+            if !other.app_version.is_empty() {
+                self.app_version = other.app_version;
+            }
             self.port = other.port;
+        } else if self.app_version.is_empty() && !other.app_version.is_empty() {
+            self.app_version = other.app_version;
         }
         for addr in other.addresses {
             if !self.addresses.contains(&addr) {
@@ -566,6 +610,9 @@ impl MdnsAdvertiser {
             platform_name(announcement.platform).to_owned(),
         );
         properties.insert("ver".to_owned(), announcement.protocol.to_string());
+        if !announcement.app_version.is_empty() {
+            properties.insert("app".to_owned(), announcement.app_version.clone());
+        }
         properties.insert("port".to_owned(), announcement.port.to_string());
         properties.insert("fp".to_owned(), hex_fingerprint(announcement.fingerprint));
 
@@ -633,6 +680,15 @@ fn peer_from_resolved(resolved: &mdns_sd::ResolvedService) -> Option<DiscoveredP
         .get_property_val_str("ver")
         .and_then(|text| text.parse::<u16>().ok())
         .unwrap_or(PROTOCOL_VERSION);
+    let app_version = properties
+        .get_property_val_str("app")
+        .filter(|text| {
+            !text.is_empty()
+                && text.len() <= MAX_APP_VERSION_LEN
+                && !text.chars().any(char::is_control)
+        })
+        .unwrap_or_default()
+        .to_owned();
     let port = resolved.get_port();
     if port == 0 {
         return None;
@@ -650,6 +706,7 @@ fn peer_from_resolved(resolved: &mdns_sd::ResolvedService) -> Option<DiscoveredP
         name,
         platform,
         version,
+        app_version,
         port,
         fingerprint,
         addresses,
@@ -1040,6 +1097,48 @@ mod tests {
     }
 
     #[test]
+    fn app_version_travels_in_an_optional_trailer() {
+        let mut announcement = announcement();
+        announcement.app_version = "0.3.1".to_owned();
+        let encoded = announcement.encode();
+        assert_eq!(
+            Announcement::decode(&encoded).expect("decode").app_version,
+            "0.3.1"
+        );
+
+        // Peers that predate the trailer stop reading after the name, and this
+        // decoder must do the same when the trailer is absent.
+        let legacy = &encoded[..encoded.len() - 5 - "0.3.1".len()];
+        assert_eq!(
+            Announcement::decode(legacy)
+                .expect("legacy decode")
+                .app_version,
+            ""
+        );
+    }
+
+    #[test]
+    fn malformed_app_trailer_is_ignored() {
+        let mut announcement = announcement();
+        announcement.app_version = "1.2.3".to_owned();
+        let mut encoded = announcement.encode();
+        let len_at = encoded.len() - announcement.app_version.len() - 1;
+        encoded[len_at] = 0;
+        assert_eq!(
+            Announcement::decode(&encoded).expect("decode").app_version,
+            ""
+        );
+
+        let mut encoded = announcement.encode();
+        let last = encoded.len() - 1;
+        encoded[last] = 0x07;
+        assert_eq!(
+            Announcement::decode(&encoded).expect("decode").app_version,
+            ""
+        );
+    }
+
+    #[test]
     fn rejects_malformed_packets() {
         assert_eq!(
             Announcement::decode(b"short").unwrap_err(),
@@ -1146,6 +1245,7 @@ mod tests {
             name: "peer".into(),
             platform: Platform::Unknown,
             version: 5,
+            app_version: String::new(),
             port: 47_200,
             fingerprint: None,
             addresses: vec![

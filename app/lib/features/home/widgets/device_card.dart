@@ -75,7 +75,7 @@ class DeviceCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${_platformLabel(device.platform)} · ${device.ip}',
+                  _subtitle(device),
                   style: text.bodySmall?.copyWith(color: palette.textTertiary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -209,3 +209,9 @@ String _platformLabel(String platform) => switch (platform) {
   'ios' => 'iOS',
   _ => platform,
 };
+
+String _subtitle(PeerDevice device) {
+  final parts = <String>[_platformLabel(device.platform), device.ip];
+  if (device.version.isNotEmpty) parts.add('v${device.version}');
+  return parts.join(' · ');
+}

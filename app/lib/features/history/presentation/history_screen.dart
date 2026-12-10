@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
@@ -148,6 +149,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 l10n: l10n,
                 onResume: _resume,
                 onSave: _save,
+                onOpen: _open,
               ),
             if (yesterday.isNotEmpty) ...[
               const SizedBox(height: SparkSpacing.xxl),
@@ -157,6 +159,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 l10n: l10n,
                 onResume: _resume,
                 onSave: _save,
+                onOpen: _open,
               ),
             ],
             if (earlier.isNotEmpty) ...[
@@ -167,6 +170,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 l10n: l10n,
                 onResume: _resume,
                 onSave: _save,
+                onOpen: _open,
               ),
             ],
           ],
@@ -227,6 +231,22 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ? l10n.saveToDownloadsFailed
           : l10n.saveToDownloadsDone(saved.length),
     );
+  }
+
+  /// Opens a completed receive at its saved location.
+  Future<void> _open(HistoryEntry entry) async {
+    final l10n = AppLocalizations.of(context);
+    final path = entry.savePath;
+    if (path == null || path.isEmpty) return;
+    var opened = true;
+    try {
+      opened = PlatformIntegration.isAndroid
+          ? await PlatformIntegration.openPath(path)
+          : await NodeService.instance.openPath(path).then((_) => true);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) _toast(l10n.openLocationFailed);
   }
 }
 
@@ -324,6 +344,7 @@ class _Group extends StatelessWidget {
     required this.l10n,
     required this.onResume,
     required this.onSave,
+    required this.onOpen,
   });
 
   final String title;
@@ -331,6 +352,7 @@ class _Group extends StatelessWidget {
   final AppLocalizations l10n;
   final ValueChanged<HistoryEntry> onResume;
   final ValueChanged<HistoryEntry> onSave;
+  final ValueChanged<HistoryEntry> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -355,6 +377,7 @@ class _Group extends StatelessWidget {
                   l10n: l10n,
                   onResume: onResume,
                   onSave: onSave,
+                  onOpen: onOpen,
                 ),
                 if (i != entries.length - 1)
                   Divider(color: palette.border, height: 1),
@@ -373,12 +396,14 @@ class _HistoryRow extends StatelessWidget {
     required this.l10n,
     required this.onResume,
     required this.onSave,
+    required this.onOpen,
   });
 
   final HistoryEntry entry;
   final AppLocalizations l10n;
   final ValueChanged<HistoryEntry> onResume;
   final ValueChanged<HistoryEntry> onSave;
+  final ValueChanged<HistoryEntry> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -386,6 +411,10 @@ class _HistoryRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final canSave =
         PlatformIntegration.isAndroid &&
+        !entry.sent &&
+        entry.state == 'completed' &&
+        (entry.savePath?.isNotEmpty ?? false);
+    final canOpen =
         !entry.sent &&
         entry.state == 'completed' &&
         (entry.savePath?.isNotEmpty ?? false);
@@ -460,6 +489,11 @@ class _HistoryRow extends StatelessWidget {
           onPressed: () => onResume(entry),
           child: Text(l10n.resumeTransfer),
         ),
+      if (canOpen)
+        TextButton(
+          onPressed: () => onOpen(entry),
+          child: Text(l10n.openLocation),
+        ),
       if (canSave)
         TextButton(
           onPressed: () => onSave(entry),
@@ -467,7 +501,7 @@ class _HistoryRow extends StatelessWidget {
         ),
     ];
 
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: SparkSpacing.md),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -532,6 +566,14 @@ class _HistoryRow extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SparkRadii.sm),
+        onTap: canOpen ? () => onOpen(entry) : null,
+        child: row,
       ),
     );
   }

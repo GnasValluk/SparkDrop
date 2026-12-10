@@ -40,6 +40,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     final palette = SparkPalette.of(context);
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final receiveFolder = ref.watch(receiveFolderProvider);
     final wide = MediaQuery.sizeOf(context).width >= 980;
 
     final hero = _Hero(
@@ -105,6 +106,17 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                 setState(() => _shortcut = value);
                 AppPreferences.instance.saveShortcut(value);
               },
+            ),
+          ],
+          if (Platform.isAndroid) ...[
+            const SizedBox(height: SparkSpacing.lg),
+            _Label(l10n.welcomeReceiveFolder),
+            const SizedBox(height: SparkSpacing.sm),
+            _FolderPicker(
+              path: receiveFolder,
+              hint: l10n.welcomeReceiveFolderHint,
+              buttonLabel: l10n.welcomeChooseFolder,
+              onPick: _chooseReceiveFolder,
             ),
           ],
           if (_busy) ...[
@@ -213,6 +225,20 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       );
       if (!mounted || paths.isEmpty) return;
       setState(() => _installDir = paths.first);
+    } catch (error) {
+      if (mounted) _toast('$error');
+    }
+  }
+
+  Future<void> _chooseReceiveFolder() async {
+    try {
+      final name = await PlatformIntegration.pickReceiveFolder();
+      if (!mounted) return;
+      if (name == null) {
+        _toast(AppLocalizations.of(context).receiveFolderUnavailable);
+        return;
+      }
+      await ref.read(receiveFolderProvider.notifier).set(name);
     } catch (error) {
       if (mounted) _toast('$error');
     }

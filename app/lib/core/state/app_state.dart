@@ -36,6 +36,24 @@ final localeProvider = NotifierProvider<LocaleNotifier, Locale>(
   LocaleNotifier.new,
 );
 
+/// Receive destination shown in onboarding, settings and diagnostics.
+///
+/// On Android the Rust receiver writes to app-private staging and publishes
+/// completed sessions to this label (a SAF folder or public Downloads).
+class ReceiveFolderNotifier extends Notifier<String> {
+  @override
+  String build() => AppPreferences.instance.receiveFolderLabel;
+
+  Future<void> set(String label) async {
+    state = label;
+    await AppPreferences.instance.saveReceiveFolderLabel(label);
+  }
+}
+
+final receiveFolderProvider = NotifierProvider<ReceiveFolderNotifier, String>(
+  ReceiveFolderNotifier.new,
+);
+
 @immutable
 class AppSettings {
   const AppSettings({

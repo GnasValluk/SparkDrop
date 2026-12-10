@@ -184,7 +184,11 @@ class _DeviceRow extends ConsumerWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              '${platformLabel(device.platform)} · ${device.ip}',
+              [
+                platformLabel(device.platform),
+                device.ip,
+                if (device.version.isNotEmpty) 'v${device.version}',
+              ].join(' · '),
               style: text.bodySmall?.copyWith(color: palette.textTertiary),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

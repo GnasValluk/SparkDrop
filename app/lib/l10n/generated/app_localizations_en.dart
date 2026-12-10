@@ -855,6 +855,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get saveToDownloadsFailed => 'Nothing could be saved to Downloads.';
 
   @override
+  String get openLocation => 'Open location';
+
+  @override
+  String get openLocationFailed => 'The saved location could not be opened.';
+
+  @override
+  String get receiveFolderUnavailable =>
+      'This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.';
+
+  @override
   String get speedTestNoPeer =>
       'Pair a device and make sure it is online first.';
 
@@ -974,6 +984,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get welcomeChooseFolder => 'Choose folder';
+
+  @override
+  String get welcomeReceiveFolder => 'Receive folder';
+
+  @override
+  String get welcomeReceiveFolderHint =>
+      'Completed receives are saved here. The default, Downloads/SparkDrop, is visible to every file manager.';
 
   @override
   String get welcomeShortcut => 'Create a Desktop shortcut';

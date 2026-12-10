@@ -157,6 +157,8 @@ struct PeerView {
     id: String,
     name: String,
     platform: String,
+    /// Application version the peer advertises, if it sent one.
+    version: String,
     /// Best route, kept for clients that predate `addresses`.
     address: Option<String>,
     /// Every path currently known for this peer, best first.
@@ -184,6 +186,11 @@ struct FileView {
 /// The UI only renders a short tail of the per-file list, so the node keeps
 /// the newest entries instead of every file in a 100 000-file session.
 const MAX_TRANSFER_FILES: usize = 256;
+
+/// Cap on the distinct top-level entries published after a receive. A folder
+/// transfer has one entry; only a session with thousands of loose files can
+/// reach this bound.
+const MAX_TRANSFER_ROOTS: usize = 512;
 
 #[derive(Debug, Clone, Serialize)]
 struct RouteView {
@@ -224,6 +231,14 @@ struct TransferView {
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<String>,
     files: Vec<FileView>,
+    /// Top-level names this receive wrote under `save_path`.
+    ///
+    /// Android publishes a completed session into the folder the user chose;
+    /// copying `save_path` itself would duplicate earlier sessions, so the
+    /// publisher needs the entries that belong to this one. Bounded because a
+    /// pathological session can contain thousands of loose files.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    roots: Vec<String>,
     /// Route that actually carried the connection once it is known.
     #[serde(skip_serializing_if = "Option::is_none")]
     route: Option<RouteView>,
@@ -367,6 +382,21 @@ impl Shared {
         });
     }
 
+    /// Read one field of a live transfer without holding the lock afterwards.
+    fn transfer_value<T>(
+        &self,
+        session_id: &str,
+        read: impl FnOnce(&TransferView) -> T,
+    ) -> Option<T> {
+        self.live
+            .lock()
+            .ok()?
+            .transfers
+            .iter()
+            .find(|view| view.session_id == session_id)
+            .map(read)
+    }
+
     fn set_pairing(&self, view: Option<PairingView>) {
         self.update(|live| live.pairing = view);
     }
@@ -391,6 +421,28 @@ impl Shared {
     fn record(&self, record: &TransferRecord) {
         if let Ok(store) = self.store.lock() {
             if let Err(error) = store.record_transfer(record) {
+                self.push_warning(format!("history: {error}"));
+            }
+        }
+    }
+
+    /// Close a receive row that was opened when the offer was accepted.
+    fn finish_receive(&self, session: &str, state: &str, error_code: Option<&str>) {
+        let (bytes, files) = self
+            .live
+            .lock()
+            .ok()
+            .and_then(|live| {
+                live.transfers
+                    .iter()
+                    .find(|view| view.session_id == session)
+                    .map(|view| (view.bytes_done, view.files_done))
+            })
+            .unwrap_or((0, 0));
+        if let Ok(store) = self.store.lock() {
+            if let Err(error) =
+                store.finish_transfer(session, state, bytes, files, now_unix(), error_code)
+            {
                 self.push_warning(format!("history: {error}"));
             }
         }
@@ -938,6 +990,7 @@ impl NodeService {
             error: None,
             notice: None,
             files: Vec::new(),
+            roots: Vec::new(),
             route: None,
         };
         shared.upsert_transfer(view.clone());
@@ -2040,6 +2093,7 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredP
                 platform: platform_str(
                     record.map_or(peer.platform, |item| platform_from_str(&item.platform)),
                 ),
+                version: peer.app_version.clone(),
                 address,
                 addresses,
                 fingerprint: peer
@@ -2075,6 +2129,7 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredP
                 id,
                 name: record.name,
                 platform: record.platform,
+                version: String::new(),
                 address,
                 addresses,
                 fingerprint: Some(hex_fingerprint(record.fingerprint)),
@@ -2416,7 +2471,7 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                 // Auto-accept is a trust-store privilege. A discovered but
                 // unpaired sender still gets the normal accept prompt.
                 if peer_is_trusted(&shared, fingerprint) {
-                    begin_receive(&shared, offer, Arc::clone(&progress));
+                    begin_receive(&shared, offer, Arc::clone(&progress), fingerprint);
                     true
                 } else {
                     confirm_offer(&shared, offer, Arc::clone(&progress), fingerprint)
@@ -2440,6 +2495,11 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                 };
                 let status = file_status_str(event.status).to_owned();
                 let file_id = u64::from(event.file_id);
+                let root = event
+                    .path
+                    .split(['/', '\\'])
+                    .find(|segment| !segment.is_empty())
+                    .map(str::to_owned);
                 shared.update_transfer(&session, |view| {
                     if let Some(existing) =
                         view.files.iter_mut().find(|file| file.file_id == file_id)
@@ -2461,6 +2521,11 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                             status,
                         });
                     }
+                    if let Some(root) = root {
+                        if view.roots.len() < MAX_TRANSFER_ROOTS && !view.roots.contains(&root) {
+                            view.roots.push(root);
+                        }
+                    }
                 });
             })
         });
@@ -2471,6 +2536,7 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
         };
 
         let result = receive_once(&listener, &identity, options).await;
+        let session = current_session.lock().ok().and_then(|slot| slot.clone());
         if let Ok(mut slot) = current_session.lock() {
             *slot = None;
         }
@@ -2499,10 +2565,21 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                     };
                     view.eta_seconds = None;
                     view.stalled = false;
-                    view.save_path = Some(report.path.display().to_string());
+                    // One top-level entry means "Open location" can jump
+                    // straight to the file or folder this session produced;
+                    // otherwise the shared receive root is the honest answer.
+                    let base = report.path.display().to_string();
+                    view.save_path = Some(match view.roots.as_slice() {
+                        [root] => Path::new(&base).join(root).display().to_string(),
+                        _ => base,
+                    });
                     view.peer_id = peer_id.clone();
                     view.peer_name = peer_name.clone();
                 });
+                let save_path = shared
+                    .transfer_value(&session, |view| view.save_path.clone())
+                    .flatten()
+                    .unwrap_or_else(|| report.path.display().to_string());
                 let mut record = TransferRecord::new(
                     session,
                     device_id_from_fp(report.peer_fingerprint),
@@ -2514,7 +2591,7 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                 record.bytes_done = report.bytes;
                 record.file_count = report.files;
                 record.files_done = report.files;
-                record.save_path = Some(report.path.display().to_string());
+                record.save_path = Some(save_path);
                 record.finished_at = Some(now_unix());
                 shared.record(&record);
             }
@@ -2531,6 +2608,17 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                         ..
                     }
                 );
+                if let Some(session) = &session {
+                    let state = if expected { "cancelled" } else { "failed" };
+                    let message = error.to_string();
+                    shared.update_transfer(session, |view| {
+                        view.state = state.to_owned();
+                        view.error = Some(message);
+                        view.stalled = false;
+                        view.eta_seconds = None;
+                    });
+                    shared.finish_receive(session, state, Some(state));
+                }
                 if expected {
                     diag_info!("receive session ended without a transfer: {error}");
                 } else {
@@ -2568,19 +2656,21 @@ fn confirm_offer(
     if !accepted {
         return false;
     }
-    begin_receive(shared, offer, progress);
+    begin_receive(shared, offer, progress, fingerprint);
     true
 }
 
 /// Create the live transfer view and progress monitor for an accepted offer.
-fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
+fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress, fingerprint: [u8; 32]) {
     let session = hex_session(&offer.session_id);
     let started_at = now_unix_ms();
+    let peer_id = bytes_hex(&device_id_from_fp(fingerprint));
+    let peer_name = peer_display_name(shared, fingerprint);
     shared.upsert_transfer(TransferView {
         session_id: session.clone(),
         direction: "receive".to_owned(),
-        peer_id: String::new(),
-        peer_name: "incoming".to_owned(),
+        peer_id: peer_id.clone(),
+        peer_name: peer_name.clone(),
         state: "active".to_owned(),
         bytes_done: 0,
         bytes_total: offer.estimated_bytes,
@@ -2595,7 +2685,32 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress) {
         error: None,
         notice: None,
         files: Vec::new(),
+        roots: Vec::new(),
         route: None,
+    });
+
+    // Open the history row at accept time. A completed receive updates this
+    // same row; a dropped or cancelled session closes it as incomplete instead
+    // of leaving no history at all (the old completion-only write did exactly
+    // that on Android when the process died mid-session).
+    let mut record = TransferRecord::new(
+        session.clone(),
+        device_id_from_fp(fingerprint),
+        TransferDirection::Receive,
+        now_unix(),
+    );
+    record.total_bytes = offer.estimated_bytes;
+    record.file_count = offer.estimated_items;
+    shared.record(&record);
+    shared.update(|live| {
+        if let Some(view) = live
+            .transfers
+            .iter_mut()
+            .find(|view| view.session_id == session)
+        {
+            view.peer_id = peer_id;
+            view.peer_name = peer_name;
+        }
     });
 
     let shared_for_monitor = Arc::clone(shared);
@@ -3210,6 +3325,7 @@ mod tests {
             id: id.clone(),
             name: "laptop".to_owned(),
             platform: "windows".to_owned(),
+            version: "0.3.1".to_owned(),
             address: Some("192.168.1.9:47200".to_owned()),
             addresses: vec![PeerAddressView {
                 host: "192.168.1.9".to_owned(),
@@ -3253,6 +3369,7 @@ mod tests {
             id: id.clone(),
             name: "phone".to_owned(),
             platform: "android".to_owned(),
+            version: String::new(),
             address: Some("192.168.42.129:47200".to_owned()),
             addresses: vec![
                 PeerAddressView {
@@ -3313,6 +3430,7 @@ mod tests {
             name: "desktop".to_owned(),
             platform: Platform::Windows,
             version: PROTOCOL_VERSION,
+            app_version: "0.3.1".to_owned(),
             port: 47_200,
             fingerprint: Some(fingerprint),
             addresses: vec![
@@ -3380,6 +3498,7 @@ mod tests {
             id: id.clone(),
             name: "phone".to_owned(),
             platform: "android".to_owned(),
+            version: String::new(),
             address: Some("192.168.1.8:47200".to_owned()),
             addresses: vec![PeerAddressView {
                 host: "192.168.1.8".to_owned(),

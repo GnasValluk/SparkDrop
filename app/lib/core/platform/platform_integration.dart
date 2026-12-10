@@ -256,6 +256,67 @@ class PlatformIntegration {
     }
   }
 
+  /// Opens the system folder picker for the receive destination.
+  ///
+  /// Returns the chosen folder name, or null when the user cancelled or the
+  /// device has no document picker (some Wear OS builds).
+  static Future<String?> pickReceiveFolder() async {
+    if (!isAndroid) return null;
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'pickReceiveFolder',
+      );
+      final name = result?['name'];
+      return name is String && name.isNotEmpty ? name : null;
+    } catch (error) {
+      debugPrint('sparkdrop: receive folder picker failed: $error');
+      return null;
+    }
+  }
+
+  /// Current receive destination label, e.g. `Download/SparkDrop`.
+  static Future<String> receiveFolderName() async {
+    if (!isAndroid) return '';
+    try {
+      return await _channel.invokeMethod<String>('receiveFolderName') ??
+          'Download/SparkDrop';
+    } catch (_) {
+      return 'Download/SparkDrop';
+    }
+  }
+
+  /// Restores the default public Downloads receive destination.
+  static Future<String> clearReceiveFolder() async {
+    if (!isAndroid) return '';
+    try {
+      return await _channel.invokeMethod<String>('clearReceiveFolder') ??
+          'Download/SparkDrop';
+    } catch (_) {
+      return 'Download/SparkDrop';
+    }
+  }
+
+  /// Publishes completed receive output into the chosen destination.
+  ///
+  /// Returns the written locations. The caller can use the list length to
+  /// confirm that at least one file became visible outside app storage.
+  static Future<List<String>> publishReceived(List<String> paths) async {
+    if (!isAndroid || paths.isEmpty) return const [];
+    try {
+      final result = await _channel.invokeMethod<List<dynamic>>(
+        'publishReceived',
+        {'paths': paths},
+      );
+      return [
+        for (final item in result ?? const [])
+          if (item is String && item.isNotEmpty) item,
+      ];
+    } catch (error) {
+      debugPrint('sparkdrop: publish receive failed: $error');
+      return const [];
+    }
+  }
+
   static Future<void> startForeground({
     required String title,
     required String text,

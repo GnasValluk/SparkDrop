@@ -7,6 +7,7 @@ import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/desktop/app_installer.dart';
 import 'package:sparkdrop/core/desktop/app_maintenance.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/motion_scope.dart';
@@ -29,6 +30,7 @@ class SettingsScreen extends ConsumerWidget {
     final locale = ref.watch(localeProvider);
     final settings = ref.watch(appSettingsProvider);
     final node = ref.watch(nodeProvider);
+    final receiveFolder = ref.watch(receiveFolderProvider);
     final status = node.snapshot.status;
     final trustedCount = node.snapshot.trustedPeers.length;
 
@@ -200,7 +202,9 @@ class SettingsScreen extends ConsumerWidget {
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 230),
                       child: _ValueText(
-                        status?.receiveDir ?? '~/Downloads/SparkDrop',
+                        Platform.isAndroid
+                            ? receiveFolder
+                            : status?.receiveDir ?? '~/Downloads/SparkDrop',
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -432,6 +436,19 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _chooseFolder(BuildContext context, WidgetRef ref) async {
     try {
+      if (Platform.isAndroid) {
+        final name = await PlatformIntegration.pickReceiveFolder();
+        if (!context.mounted) return;
+        if (name == null) {
+          _toast(
+            context,
+            AppLocalizations.of(context).receiveFolderUnavailable,
+          );
+          return;
+        }
+        await ref.read(receiveFolderProvider.notifier).set(name);
+        return;
+      }
       final paths = await NodeService.instance.pickPaths(
         folders: true,
         multiple: false,

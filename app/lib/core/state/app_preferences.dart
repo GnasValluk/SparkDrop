@@ -34,6 +34,11 @@ class AppPreferences {
   String installDir = '';
   bool createShortcut = true;
 
+  /// Android receive destination label (`Download/SparkDrop` by default).
+  /// Rust writes to app-private staging; this is where completed receives are
+  /// published so file managers can see them.
+  String receiveFolderLabel = 'Download/SparkDrop';
+
   bool _loaded = false;
   bool get loaded => _loaded;
 
@@ -89,6 +94,9 @@ class AppPreferences {
           await PlatformIntegration.readPreference('notifyOnlyBackground'),
           fallback: true,
         );
+        receiveFolderLabel =
+            await PlatformIntegration.readPreference('receive_folder_name') ??
+            'Download/SparkDrop';
       } catch (_) {}
       try {
         var state = await PlatformIntegration.onboardingState();
@@ -138,6 +146,18 @@ class AppPreferences {
 
   Future<void> saveThemeMode(ThemeMode mode) async {
     themeMode = mode;
+    await _write();
+  }
+
+  Future<void> saveReceiveFolderLabel(String value) async {
+    receiveFolderLabel = value.trim().isEmpty ? 'Download/SparkDrop' : value;
+    if (Platform.isAndroid) {
+      await PlatformIntegration.writePreference(
+        'receive_folder_name',
+        receiveFolderLabel,
+      );
+      return;
+    }
     await _write();
   }
 

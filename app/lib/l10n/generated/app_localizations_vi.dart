@@ -848,6 +848,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get saveToDownloadsFailed => 'Không lưu được tệp nào vào Downloads.';
 
   @override
+  String get openLocation => 'Mở vị trí';
+
+  @override
+  String get openLocationFailed => 'Không mở được vị trí đã lưu.';
+
+  @override
+  String get receiveFolderUnavailable =>
+      'Thiết bị này không có trình chọn thư mục. SparkDrop dùng Downloads/SparkDrop.';
+
+  @override
   String get speedTestNoPeer => 'Hãy ghép đôi và bật thiết bị kia trước.';
 
   @override
@@ -966,6 +976,13 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get welcomeChooseFolder => 'Chọn thư mục';
+
+  @override
+  String get welcomeReceiveFolder => 'Thư mục nhận tệp';
+
+  @override
+  String get welcomeReceiveFolderHint =>
+      'Tệp nhận xong sẽ được lưu vào thư mục này. Mặc định là Downloads/SparkDrop để mọi ứng dụng quản lý tệp đều thấy.';
 
   @override
   String get welcomeShortcut => 'Tạo lối tắt trên Desktop';

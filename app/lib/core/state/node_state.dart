@@ -99,6 +99,7 @@ class NodeController extends Notifier<NodeState> {
   bool _disposed = false;
   final Map<String, String> _transferStates = <String, String>{};
   final Map<String, String> _transferRouteKinds = <String, String>{};
+  final Set<String> _publishedReceives = <String>{};
   final StreamController<String> _routeSwitches =
       StreamController<String>.broadcast();
   final StreamController<NodeAlert> _alerts =
@@ -357,6 +358,9 @@ class NodeController extends Notifier<NodeState> {
         );
       }
       if (transfer.complete) {
+        if (transfer.direction != 'send') {
+          unawaited(_publishReceive(transfer));
+        }
         final title = transfer.direction == 'send'
             ? (vietnamese ? 'Đã gửi xong' : 'Transfer sent')
             : (vietnamese ? 'Đã nhận xong' : 'Transfer received');
@@ -455,6 +459,28 @@ class NodeController extends Notifier<NodeState> {
     _pairingWasSuccessful = succeeded;
     _pairingState = pairingState;
     _track(snapshot);
+  }
+
+  /// Publish a completed receive into the folder the user chose.
+  ///
+  /// Rust always receives into app-private external storage. Without this copy
+  /// the files live under `Android/data/...`, which most file managers hide.
+  /// Only the entries this session wrote are copied: `savePath` is the shared
+  /// receive root, so publishing it wholesale would duplicate older sessions.
+  Future<void> _publishReceive(ActiveTransfer transfer) async {
+    if (!PlatformIntegration.isAndroid) return;
+    final path = transfer.savePath;
+    if (path == null || path.isEmpty) return;
+    if (!_publishedReceives.add(transfer.sessionId)) return;
+    final sources = transfer.roots.isEmpty
+        ? <String>[path]
+        : [
+            for (final root in transfer.roots)
+              '$path${Platform.pathSeparator}$root',
+          ];
+    // Best effort: History keeps the manual "Save to Downloads" action as a
+    // fallback when a legacy permission prompt was declined.
+    await PlatformIntegration.publishReceived(sources);
   }
 
   void _emitAlert(NodeAlert alert) {

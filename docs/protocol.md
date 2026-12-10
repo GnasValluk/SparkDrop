@@ -210,7 +210,7 @@ Hai cơ chế chạy song song và hợp nhất theo `device_id`:
 
 | Cơ chế | Chi tiết |
 |---|---|
-| mDNS | Dịch vụ `_sparkdrop._tcp.local.`; TXT `id` (32 hex), `name`, `type` (windows/macos/android/ios/unknown), `ver` (u16), `port` (u16), `fp` (64 hex) |
+| mDNS | Dịch vụ `_sparkdrop._tcp.local.`; TXT `id` (32 hex), `name`, `type` (windows/macos/android/ios/unknown), `ver` (u16), `app` (phiên bản ứng dụng, tuỳ chọn), `port` (u16), `fp` (64 hex) |
 | UDP multicast | Nhóm `239.255.42.42`, cổng `47201`; gói nhị phân cùng nội dung; announce mỗi 2 s trong 10 s đầu, sau đó mỗi 30 s; hết hạn sau 90 s |
 
 Gói multicast:
@@ -225,8 +225,17 @@ u16    port
 u8[32] fingerprint
 u8     name_len
 u8[]   name_utf8
+# trailer tuỳ chọn, peer cũ bỏ qua
+u8[4]  app_magic = "SDV1"
+u8     app_len
+u8[]   app_version_utf8
 ```
 
+- Trailer `SDV1` chỉ xuất hiện khi peer biết phiên bản ứng dụng; peer cũ dừng
+  đọc sau `name_utf8` nên không cần tăng `wire_version`. Trailer sai magic, độ
+  dài 0/> 32 hoặc chứa ký tự điều khiển bị bỏ qua, không làm hỏng discovery.
+- Phiên bản ứng dụng chỉ để hiển thị trên card thiết bị; không tham gia quyết
+  định tin cậy hay tương thích giao thức.
 - Gói > 1024 byte, sai magic/version, UTF-8 lỗi, hoặc `device_id` khác 16 byte
   đầu fingerprint đều bị bỏ qua.
 - Announce phát trên mọi giao diện IPv4 đang hoạt động; bản ghi trùng

@@ -425,6 +425,37 @@ impl TrustStore {
         Ok(())
     }
 
+    /// Mark an existing history row terminal without touching its start time.
+    ///
+    /// Receive sessions are recorded when the offer is accepted, so a crash or
+    /// an interrupted connection still leaves a history entry. This update
+    /// closes that row when the session ends without a successful report.
+    pub fn finish_transfer(
+        &self,
+        session_id: &str,
+        state: &str,
+        bytes_done: u64,
+        files_done: u64,
+        finished_at: i64,
+        error_code: Option<&str>,
+    ) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "UPDATE transfers
+             SET state = ?2, bytes_done = ?3, files_done = ?4,
+                 finished_at = ?5, error_code = ?6
+             WHERE session_id = ?1",
+            params![
+                session_id,
+                state,
+                bytes_done as i64,
+                files_done as i64,
+                finished_at,
+                error_code,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
     /// Most recent transfer rows first.
     pub fn list_transfers(&self, limit: u32) -> Result<Vec<TransferRecord>, StoreError> {
         let mut statement = self.connection.prepare(
@@ -811,6 +842,33 @@ mod tests {
         assert_eq!(listed[0].state, "completed");
         assert_eq!(listed[0].bytes_done, 1_000);
         assert!(store.list_unfinished(10).expect("unfinished").is_empty());
+    }
+
+    #[test]
+    fn finish_transfer_closes_an_open_receive_row() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut record = TransferRecord::new("s-1", [7; 16], TransferDirection::Receive, 10);
+        record.total_bytes = 4_096;
+        record.file_count = 2;
+        store.record_transfer(&record).expect("insert");
+
+        assert!(
+            store
+                .finish_transfer("s-1", "failed", 1_024, 1, 20, Some("failed"))
+                .expect("finish")
+        );
+        let listed = store.list_transfers(10).expect("list");
+        assert_eq!(listed[0].state, "failed");
+        assert_eq!(listed[0].bytes_done, 1_024);
+        assert_eq!(listed[0].files_done, 1);
+        assert_eq!(listed[0].started_at, 10);
+        assert_eq!(listed[0].finished_at, Some(20));
+        assert_eq!(listed[0].error_code.as_deref(), Some("failed"));
+        assert!(
+            !store
+                .finish_transfer("missing", "failed", 0, 0, 20, None)
+                .expect("finish missing")
+        );
     }
 
     #[test]

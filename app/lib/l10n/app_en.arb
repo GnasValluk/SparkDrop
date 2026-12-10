@@ -375,6 +375,9 @@
     }
   },
   "saveToDownloadsFailed": "Nothing could be saved to Downloads.",
+  "openLocation": "Open location",
+  "openLocationFailed": "The saved location could not be opened.",
+  "receiveFolderUnavailable": "This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.",
   "speedTestNoPeer": "Pair a device and make sure it is online first.",
   "speedTestRunning": "Measuring…",
   "speedTestResult": "{speed} over {elapsed} ms",
@@ -432,6 +435,8 @@
   "welcomeFolder": "Install folder",
   "welcomeFolderHint": "SparkDrop installs here and opens from the Desktop shortcut.",
   "welcomeChooseFolder": "Choose folder",
+  "welcomeReceiveFolder": "Receive folder",
+  "welcomeReceiveFolderHint": "Completed receives are saved here. The default, Downloads/SparkDrop, is visible to every file manager.",
   "welcomeShortcut": "Create a Desktop shortcut",
   "welcomeShortcutHint": "Add a SparkDrop shortcut to the Desktop.",
   "welcomeStart": "Get started",

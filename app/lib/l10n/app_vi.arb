@@ -375,6 +375,9 @@
     }
   },
   "saveToDownloadsFailed": "Không lưu được tệp nào vào Downloads.",
+  "openLocation": "Mở vị trí",
+  "openLocationFailed": "Không mở được vị trí đã lưu.",
+  "receiveFolderUnavailable": "Thiết bị này không có trình chọn thư mục. SparkDrop dùng Downloads/SparkDrop.",
   "speedTestNoPeer": "Hãy ghép đôi và bật thiết bị kia trước.",
   "speedTestRunning": "Đang đo…",
   "speedTestResult": "{speed} trong {elapsed} ms",
@@ -432,6 +435,8 @@
   "welcomeFolder": "Thư mục cài đặt",
   "welcomeFolderHint": "SparkDrop được cài tại thư mục này và mở từ lối tắt trên Desktop.",
   "welcomeChooseFolder": "Chọn thư mục",
+  "welcomeReceiveFolder": "Thư mục nhận tệp",
+  "welcomeReceiveFolderHint": "Tệp nhận xong sẽ được lưu vào thư mục này. Mặc định là Downloads/SparkDrop để mọi ứng dụng quản lý tệp đều thấy.",
   "welcomeShortcut": "Tạo lối tắt trên Desktop",
   "welcomeShortcutHint": "Thêm lối tắt SparkDrop trên Desktop.",
   "welcomeStart": "Bắt đầu",
