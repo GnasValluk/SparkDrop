@@ -4,6 +4,34 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-10
+
+### Added
+
+- **Chọn thư mục nhận trên Android:** màn hình chào mừng và Cài đặt có nút
+  chọn thư mục đích qua SAF; quyền ghi được giữ lâu dài nên thiết lập sống qua
+  các lần mở ứng dụng. Mặc định là `Download/SparkDrop`.
+- **Tự sao tệp nhận vào thư mục công khai:** sau khi phiên nhận xong, ứng dụng
+  sao nội dung từ vùng đệm riêng sang cây SAF đã chọn hoặc `Download/SparkDrop`
+  để trình quản lý tệp thường thấy được, thay vì nằm trong
+  `Android/data/...` bị ẩn.
+- **Lịch sử nhận đầy đủ hơn:** phiên nhận được ghi vào lịch sử ngay khi chấp
+  nhận lời mời, không chỉ khi hoàn tất; phiên bị ngắt được đóng thành
+  `failed`/`cancelled` kèm số byte đã nhận thay vì biến mất.
+- **Mở tệp từ lịch sử:** bấm vào một dòng nhận đã xong hoặc nút “Mở vị trí” để
+  mở tệp/thư mục đã lưu.
+- **Phiên bản ứng dụng trên card thiết bị:** discovery phát thêm phiên bản qua
+  trailer `SDV1` (multicast) và TXT `app` (mDNS); card và danh sách thiết bị
+  hiển thị `v0.3.1` khi thiết bị kia gửi kèm. Peer cũ vẫn tương thích.
+
+### Fixed
+
+- **Android 7 / smartwatch báo dừng khi chọn thư mục:** picker SAF thiếu
+  `DocumentsUI` hoặc từ chối intent không còn làm ứng dụng dừng; ứng dụng trả
+  về thư mục mặc định và tiếp tục chạy.
+- **Mã yêu cầu quyền bị trùng:** xin quyền thông báo và quyền ghi bộ nhớ dùng
+  hai mã khác nhau nên kết quả không còn bị xử lý nhầm.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
