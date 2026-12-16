@@ -1,8 +1,10 @@
 # SparkDrop — Kế hoạch UI/UX
 
-> Trạng thái: **v2.1 — trạng thái thiết bị, chẩn đoán tách lớp, chuyển động 3 mức**.
-> Phạm vi đã kiểm chứng: Windows (build + widget test) và Android (M7, chưa
-> kiểm thử lại sau thay đổi giao diện này). macOS/iOS vẫn tạm hoãn.
+> Trạng thái: **v2.3 — ba tab (Trang chủ · Thiết bị/Đa phương tiện · Cài đặt),
+> hội thoại tạm thời, media kiểm chứng trên đĩa, card tự responsive**.
+> Phạm vi đã kiểm chứng: Windows (build + widget test); Android đã cập nhật mã
+> Dart nhưng chưa build/chạy lại APK sau thay đổi giao diện này. macOS/iOS vẫn
+> tạm hoãn.
 > Liên quan: [`brand.md`](brand.md), [`release-0.1.3-plan.md`](release-0.1.3-plan.md)
 
 ---
@@ -18,16 +20,37 @@ thương hiệu duy nhất.
 
 ### Nguyên tắc
 
-1. **Một hành động chính mỗi màn hình.** Trang chủ là gửi file; các màn khác chỉ
-   hỗ trợ hành động đó.
-2. **Phẳng và rõ.** Không gradient, không glass, không glow lớn. Phân cấp bằng
-   màu nền, viền và khoảng trắng.
-3. **Không tràn bố cục.** Mọi hàng có thể xuống dòng; mọi trang có gutter và
-   chiều rộng tối đa thống nhất.
-4. **Chuyển động có mục đích.** Chỉ dùng để giải thích thay đổi trạng thái, tôn
+1. **Ba tab, không thừa.** `Trang chủ` (`/`) là bảng điều khiển ngắn: trạng
+   thái máy, việc đang chạy, thiết bị gần đây và tệp nhận gần đây. `Thiết bị`
+   (`/devices`) giống tab danh sách bạn trong app nhắn tin — danh sách máy và
+   luồng hội thoại, chuyển sang segment **Đa phương tiện** để xem tệp đã nhận.
+   `Cài đặt` (`/settings`) là tab thứ ba. Màn phụ (lịch sử, thiết bị tin cậy,
+   kết nối, chẩn đoán) mở từ Cài đặt hoặc từ ngữ cảnh hội thoại.
+2. **Gửi file như nhắn tin.** Mỗi thiết bị là một hội thoại; gửi file bằng hành
+   động đính kèm (chọn tệp/thư mục/đường dẫn/dán). Lịch sử phiên hiển thị dạng
+   bong bóng nhận/gửi/lỗi.
+3. **Người nhận quyết định.** File chỉ được nhận khi bên nhận bấm **Nhận**
+   trong thẻ yêu cầu ngay trong hội thoại — trừ thiết bị đã ghép đôi tin cậy và
+   bật tự động nhận. Từ chối sẽ hủy yêu cầu.
+4. **Phiên tạm thời.** **Kết thúc phiên** hủy giao dịch đang chạy, từ chối yêu
+   cầu đang chờ và xóa lịch sử của thiết bị đó khỏi SQLite; không giữ lại bản
+   ghi sau khi kết thúc.
+5. **Tệp nhận nằm ở thư mục công khai.** Mặc định desktop là
+   `Downloads/SparkDrop`; Android công bố từ vùng đệm riêng sang
+   `Download/SparkDrop` hoặc thư mục SAF người dùng chọn.
+6. **Đa phương tiện có kiểm chứng.** Mỗi lần nhận xong, Rust lưu tên, đường dẫn,
+   kích thước và mtime của từng mục cấp cao nhất vào SQLite; tab Đa phương tiện
+   hỏi lại Rust trạng thái hiện tại và báo **Còn nguyên**, **Đã xoá** hoặc
+   **Đã thay đổi** như lịch sử tải xuống của trình duyệt. Flutter không tự đọc
+   tệp để kiểm tra.
+7. **Phẳng và rõ.** Không gradient, không glass, không glow lớn. Phân cấp bằng
+   màu nền, viền, khoảng trắng và token trong `lib/core/theme/tokens.dart`.
+8. **Card tự responsive.** Mỗi card đo bề rộng của chính nó bằng `LayoutBuilder`
+   và token `SparkCardSize`/`SparkSizes`, không đoán theo kích thước cửa sổ.
+9. **Chuyển động có mục đích.** Chỉ dùng để giải thích thay đổi trạng thái, tôn
    trọng `disableAnimations`.
-5. **Tin cậy nhìn thấy được.** TLS, fingerprint, trạng thái thiết bị luôn có
-   nhãn, không chỉ dựa vào màu.
+10. **Tin cậy nhìn thấy được.** TLS, fingerprint, trạng thái thiết bị luôn có
+    nhãn, không chỉ dựa vào màu.
 
 ---
 
@@ -124,7 +147,7 @@ danger `#C02A3C` / `#FF7C87`. Trạng thái luôn kèm icon hoặc nhãn.
 | `fast` | 140 ms | Icon, tooltip, chip |
 | `base` | 200 ms | Hover card, rail |
 | `slow` | 280 ms | Dialog, panel |
-| `page` | 320 ms | Chuyển màn hình |
+| `page` | 240 ms | Mở màn phụ (History, Thiết bị tin cậy, Gửi…) |
 | `hero` | 560 ms | Logo, tiến trình lớn |
 | `celebrate` | 800 ms | Hoàn tất |
 | `logoStart` | 1100 ms | Pha start của logo |
@@ -136,7 +159,17 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 
 - Stagger tối đa 6 item, 30–40 ms/item.
 - Chỉ animate `transform` và `opacity`; `RepaintBoundary` cho logo, vòng tiến
-  độ và sparkline.
+  độ và sparkline, và cho từng tab cùng nội dung màn phụ.
+- **Tab chuyển tức thời, không cross-fade.** Ba tab là ba branch của
+  `StatefulShellRoute.indexedStack`; chọn tab chỉ đổi index của `IndexedStack`
+  trong một frame, nên không có lớp opacity toàn màn hình nào phải dựng lại và
+  branch cũ giữ nguyên vị trí cuộn, thiết bị đang chọn và luồng hội thoại. Một
+  cross-fade giữa hai trang đầy đủ vừa làm màn hình tối đi ở giữa (hai lớp bán
+  trong suốt) vừa tốn frame trên GPU yếu — đó là cảm giác "khựng" trước đây.
+- Màn phụ chỉ fade + nhích lên 1,4 % trên một curve, và dùng
+  `animation.drive(CurveTween(...))` thay cho `CurvedAnimation`: builder này
+  chạy mỗi tick, còn `CurvedAnimation` tạo mới mỗi tick sẽ gắn listener trạng
+  thái vào route animation mà không gỡ.
 - Ba mức chuyển động, lưu trong preferences và áp dụng toàn app qua
   `SparkMotionScope`:
   - **Đầy đủ:** stagger, page fade, logo `start`/`loop`/`end` đầy đủ.
@@ -150,25 +183,49 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 
 | Chiều rộng | Điều hướng | Nội dung |
 |---|---|---|
-| `< 600` | Bottom navigation 5 mục | 1 cột, gutter 16 |
-| `600–939` | Top bar gọn, không rail | 1 cột rộng, gutter 24 |
-| `940–1179` | Rail icon 72 px | 1 cột, gutter 24 |
-| `≥ 1180` | Rail đầy đủ 248 px | Tối đa 1120, gutter 32 |
+| `< 880` | Bottom `NavigationBar` 3 tab | Một cột; tab Thiết bị dùng dải thiết bị cuộn ngang (`ConversationPeerTile` compact) trên luồng hội thoại |
+| `≥ 880` | `NavigationRail` 3 tab, logo ở đầu rail | Tab Thiết bị: sidebar hội thoại 304 px + luồng hội thoại; Trang chủ và Đa phương tiện dùng tối đa 1100 px |
 
-- `PageScroll` sở hữu gutter, max width và scroll cho mọi màn cấp trang.
-- `PageHeader` và `SectionHeader` tự xếp dọc khi hẹp; không đặt `Row` không
-  `Expanded` cạnh nút.
-- Trang chủ: drop zone phẳng; lưới thiết bị dùng `Wrap` 1/2/3 cột tại
-  `<640`, `≥640`, `≥980`; không còn hero radar.
-- Send: hai cột từ 900 px; dưới 900 px xếp dọc. Dialog chọn đích cuộn được.
-- Settings: hàng cài đặt chuyển trailing xuống dưới khi <500 px.
-- History/Devices: hàng chuyển sang bố cục dọc khi <600–620 px.
-- Diagnostics: gauge co theo bề rộng card; bảng interface ellipsis.
-- Trạng thái rỗng: khi mọi mục của trang đều rỗng, chỉ hiển thị **một** khối
-  `EmptyState`; nếu chỉ một mục rỗng thì dùng một dòng mô tả mờ dưới tiêu đề
-  mục, không lặp lại khối rỗng lớn.
-- Top bar desktop canh nội dung theo cùng gutter và `maxContent` với
-  `PageScroll`, nên tiêu đề thanh trên thẳng hàng với `PageHeader`.
+- `PageScroll` sở hữu gutter, max width và scroll cho Trang chủ, Đa phương tiện
+  và các màn phụ.
+- `AppShell` dựng rail ở cửa sổ rộng, bottom bar ở cửa sổ hẹp, cộng một top bar
+  gọn (logo, trạng thái node, tên máy). Không còn nút Cài đặt riêng vì Cài đặt
+  là tab thứ ba.
+- Màn phụ (`/trusted`, `/history`, `/transfers`) được bọc trong
+  `SubPageScaffold`: `Scaffold` + thanh 56 px có nút quay lại, để chúng không
+  trông như tab thứ tư và vẫn có `Material` cho ink khi rời khỏi shell.
+- Tab Thiết bị dùng `IndexedStack`: segment **Thiết bị** giữ `ConversationsView`
+  (dải thiết bị + luồng dưới 880, hai cột từ 880), segment **Đa phương tiện** giữ
+  `MediaView`; chuyển segment không mất vị trí cuộn hay thiết bị đang chọn.
+- Ba tab chính là ba branch của `StatefulShellRoute.indexedStack`; branch chỉ
+  được dựng lần đầu khi mở tab, sau đó giữ nguyên state (cuộn, thiết bị, segment)
+  khi rời đi và quay lại. `AppShell` nhận `StatefulNavigationShell` và gọi
+  `goBranch`, không `context.go` — nhờ vậy chuyển tab không đẩy route và không
+  phát lại animation vào màn.
+- `ConversationsView` dùng `LayoutBuilder`: dưới `SparkBreakpoints.rail` (880) là
+  dải thiết bị ngang + một luồng; từ 880 trở lên là hai cột. Composer giới hạn
+  `SparkSizes.threadMax`; bong bóng giới hạn `SparkSizes.bubbleMax`; thẻ yêu cầu
+  nhận giới hạn `SparkSizes.offerMax`.
+- Thiết bị đang chọn nằm trong `selectedPeerProvider`, nên bấm một máy ở Trang
+  chủ mở đúng hội thoại đó; segment nằm trong `devicesViewProvider`.
+- Card tự responsive theo **bề rộng của card** qua
+  `LayoutBuilder` + `sparkCardSize` (`SparkCardSize.compact < 360`,
+  `regular < 520`, `wide ≥ 520`):
+  - `DeviceCard`: compact bỏ pill trạng thái khỏi hàng tiêu đề và gom hành động
+    xuống dưới; regular giữ một hành động; wide đủ nút đo/gửi.
+  - `TransferCard`: ring/đường tiến độ nhỏ lại, hàng thông số và nút dừng/hủy
+    rút gọn ở compact; danh sách tệp cuộn trong chiều cao giới hạn.
+  - `IncomingOfferCard`, `ChatReceiptCard`: icon/tile và padding co theo bề
+    rộng; hàng hành động xuống dòng thay vì tràn.
+  - `ConversationPeerTile`: biến thể compact cho dải ngang và biến thể hàng
+    cho sidebar.
+  - `MediaView`/`MediaStatusBadge`: card tệp thu badge và bỏ bớt metadata khi
+    dưới `SparkBreakpoints.compact`; hàng hành động xuống dòng.
+- Các trang phụ vẫn giữ quy tắc cũ: hai cột Send từ 900 px, hàng cài đặt xuống
+  dòng khi hẹp, gauge chẩn đoán co theo card, bảng interface ellipsis.
+- Trạng thái rỗng: chưa có thiết bị thì tab Thiết bị hiện `EmptyState` với hành
+  động ghép đôi; chưa có tệp nhận thì tab Đa phương tiện hiện `EmptyState` kèm
+  nút mở thư mục nhận.
 
 ---
 
@@ -176,15 +233,19 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 
 | Nhóm | Thành phần |
 |---|---|
-| Khung | `AppShell`, `PageScroll`, `PageHeader`, `SectionHeader` |
+| Khung | `AppShell` (`NavigationRail`/`NavigationBar` 3 tab + top bar), `SubPageScaffold` cho màn phụ (thanh quay lại), `PageScroll`, `PageHeader`, `SectionHeader` |
 | Bề mặt | `SparkCard` (phẳng, viền 1 px, hover nhẹ) |
-| Hành động | `FilledButton` (primary), `OutlinedButton`, `TextButton`, `IconButton` |
+| Hành động | `FilledButton` (pill), `OutlinedButton`, `TextButton`, `IconButton` |
 | Trạng thái | `StatusPill`, `PulseDot`, `EmptyState`, `SparkProgressRing`, `SpeedSparkline` |
-| Dữ liệu | `DeviceCard`, `TransferCard`, fingerprint mono, badge tin cậy |
+| Dữ liệu | `DeviceCard`, `TransferCard`, `SparkAdaptiveGrid`, fingerprint mono, badge tin cậy |
+| Hội thoại | `ConversationPeerTile`, `IncomingOfferCard` (Nhận/Từ chối inline), `ChatReceiptCard` |
+| Đa phương tiện | `MediaView` (tab) + `MediaStatusBadge` (Còn nguyên/Đã xoá/Đã thay đổi/Chưa xác minh) |
 | Thương hiệu | `SparkLogo`, `SparkWordmark` |
-| Lớp phủ | `AlertDialog` giới hạn 380 px, `PairDeviceDialog`, `ReceiveOfferDialog` |
+| Lớp phủ | `AlertDialog` giới hạn `SparkSizes.dialogMax`, `PairDeviceDialog`, `PeerProbeSheet` |
 
 Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarView`.
+`ReceiveOfferDialog` vẫn tồn tại nhưng `DesktopLifecycle` không tự mở nữa: yêu
+cầu nhận đến hiển thị inline trong hội thoại của thiết bị gửi.
 
 ### 8.1. Trạng thái thiết bị
 
@@ -226,6 +287,25 @@ Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarVie
 - Thông báo ngoài app do `NotificationService` quyết định: bật/tắt tổng, lời mời
   nhận, hoàn tất/lỗi, chỉ khi chạy nền; chống trùng theo phiên và sự kiện.
 
+### 8.5. Đa phương tiện đã nhận
+
+- Bảng `transfers` (schema v4) có cột `items`: JSON các mục cấp cao nhất của
+  phiên nhận — `name`, `path`, `size`, `modified_at`, `dir`. Chỉ lưu mục gốc,
+  nên một thư mục 100 000 tệp vẫn là một dòng.
+- Lệnh node `media_list` chỉ trả phiên **nhận đã hoàn tất**, mỗi mục kèm trạng
+  thái hiện tại:
+  - `ok` — còn tệp và kích thước/mtime khớp lúc nhận (thư mục chỉ cần còn tồn
+    tại và vẫn là thư mục).
+  - `missing` — không còn trên đĩa.
+  - `modified` — kích thước hoặc mtime đã đổi, hoặc tệp thành thư mục.
+  - `unknown` — bản ghi cũ trước schema v4, không có metadata để so.
+- Trang chủ hiện 4 mục gần nhất; tab Đa phương tiện hiện đầy đủ, kèm banner
+  tổng hợp khi có tệp bị xoá/đổi và đường dẫn đã lưu cho từng phiên.
+- Hành động: **Mở** tệp đầu tiên, **Mở thư mục** tại `save_path`, **Xoá** bản
+  ghi khỏi danh sách qua `history_remove` (không xoá tệp). Xoá có xác nhận.
+- Android: nội dung thật được công bố sang `Download/SparkDrop` hoặc SAF, còn
+  Rust kiểm tra bản trong vùng đệm riêng; trạng thái mô tả bản mà node đã ghi.
+
 ---
 
 ## 9. Trạng thái màn hình
@@ -236,6 +316,13 @@ Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarVie
 - **Offline:** top bar hiện trạng thái quét; nội dung cục bộ vẫn dùng được.
 - **Đang truyền:** tiến độ cập nhật tối đa 10 Hz; pause chuyển màu warning.
 - **Hoàn tất:** check + nhãn xác minh; không confetti toàn màn.
+- **Hội thoại tạm thời:** kết thúc phiên hủy giao dịch đang chạy, từ chối yêu
+  cầu đang chờ và xóa lịch sử của thiết bị đó; hội thoại trở về trạng thái rỗng
+  nếu không còn hoạt động.
+- **Yêu cầu nhận:** thẻ inline chờ người dùng chọn Nhận/Từ chối; thiết bị tin
+  cậy có auto-accept được nhận tự động và không hiện thẻ chờ.
+- **Tệp đã nhận:** badge trạng thái + đường dẫn; tệp bị xoá/đổi hiện banner
+  tổng hợp ở đầu tab và dòng lý do trên đúng mục đó.
 
 ---
 
@@ -252,6 +339,18 @@ Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarVie
 
 ## 11. Tiêu chí nghiệm thu
 
+- [x] Ba tab: Trang chủ, Thiết bị/Đa phương tiện, Cài đặt; rail ở cửa sổ rộng,
+  bottom bar ở cửa sổ hẹp; Cài đặt không còn là nút riêng trên top bar.
+- [x] Tab Đa phương tiện liệt kê tệp đã nhận kèm đường dẫn lưu và trạng thái
+  Còn nguyên/Đã xoá/Đã thay đổi/Chưa xác minh do Rust kiểm tra trên đĩa.
+- [x] Gửi file theo luồng nhắn tin; yêu cầu nhận hiển thị inline và chỉ nhận
+  khi đồng ý hoặc thiết bị tin cậy bật auto-accept.
+- [x] Kết thúc phiên hủy giao dịch, từ chối yêu cầu chờ và xóa lịch sử của
+  thiết bị khỏi store (`history_clear`).
+- [x] Mặc định nhận vào thư mục công khai `Downloads/SparkDrop` (desktop) /
+  `Download/SparkDrop` (Android công bố từ vùng đệm riêng).
+- [x] Card dùng `LayoutBuilder` + token `SparkBreakpoints`/`SparkSizes`/
+  `SparkCardSize`; không hard-code màu/kích thước mới trong `features/`.
 - [x] Không còn gradient trong mã UI.
 - [x] Theme tối dùng primary trắng; theme sáng dùng cam tươi `#FF6A1A` với chữ
   nâu đen trên nền gần trắng.
@@ -265,6 +364,6 @@ Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarVie
 - [x] Không còn lưới/hero cố định chiều cao gây tràn.
 - [x] `dart format`, `flutter analyze`, `flutter test` sạch.
 - [x] `flutter build windows --debug` thành công.
-- [ ] Kiểm thử lại APK Android trên máy thật sau thay đổi giao diện.
+- [ ] Build và kiểm thử lại APK Android trên máy thật sau thay đổi giao diện.
 - [ ] Chụp ảnh store cho Windows/Android.
 - [ ] Đo jank khi truyền dữ liệu thật bằng DevTools.

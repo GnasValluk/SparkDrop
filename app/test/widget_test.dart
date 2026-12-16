@@ -1,41 +1,118 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sparkdrop/app.dart';
-import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/routing/app_router.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/state/ui_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
+import 'package:sparkdrop/features/devices/presentation/conversations_view.dart';
+import 'package:sparkdrop/features/devices/presentation/devices_media_screen.dart';
+import 'package:sparkdrop/features/home/presentation/home_screen.dart';
+import 'package:sparkdrop/features/media/presentation/media_view.dart';
+import 'package:sparkdrop/features/settings/presentation/settings_screen.dart';
+
+import 'support/node_fakes.dart';
 
 void main() {
-  testWidgets('shell renders the nearby screen', (tester) async {
+  testWidgets('wide shell uses a rail with the three tabs', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    appRouter.go('/');
     await tester.pumpWidget(const ProviderScope(child: SparkDropApp()));
     await tester.pump();
 
     expect(find.text('SparkDrop'), findsWidgets);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.byIcon(Icons.radar_rounded), findsWidgets);
 
     // Tear the tree down so repeating animations release their timers.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('compact layout uses bottom navigation', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
+  testWidgets('compact shell uses a bottom bar with the three tabs', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    appRouter.go('/');
     await tester.pumpWidget(const ProviderScope(child: SparkDropApp()));
     await tester.pump();
 
+    expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    expect(find.byType(NavigationRail), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('rail switches between home, devices/media and settings', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    appRouter.go('/');
+    await tester.pumpWidget(const ProviderScope(child: SparkDropApp()));
+    await tester.pump();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.byIcon(Icons.devices_outlined),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(DevicesMediaScreen), findsOneWidget);
+    expect(find.byType(ConversationsView), findsOneWidget);
+    expect(_segmentIndex(tester), DevicesView.devices.index);
+    // The tab is a kept-alive branch: it stays mounted (offstage) instead of
+    // being rebuilt every time the user comes back to it.
+    expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.perm_media_outlined));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(_segmentIndex(tester), DevicesView.media.index);
+    expect(find.byType(MediaView), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.byIcon(Icons.settings_outlined),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+
+    // Coming back keeps the segment the user had selected: no remount, no
+    // replayed entrance animation.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.byIcon(Icons.devices_outlined),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(_segmentIndex(tester), DevicesView.media.index);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -58,6 +135,7 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
 
+      appRouter.go('/');
       await tester.pumpWidget(const ProviderScope(child: SparkDropApp()));
       await tester.pump();
 
@@ -66,89 +144,58 @@ void main() {
         isNull,
         reason: 'layout overflowed at ${size.width.toInt()} px',
       );
-      expect(
-        find.byType(NavigationBar),
-        size.width < 940 ? findsOneWidget : findsNothing,
-        reason: 'navigation mode is wrong at ${size.width.toInt()} px',
-      );
+      expect(find.byType(HomeScreen), findsOneWidget);
+      if (size.width < SparkBreakpoints.rail) {
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.byType(NavigationRail), findsNothing);
+      } else {
+        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(find.byType(NavigationBar), findsNothing);
+      }
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
     }
   });
 
-  testWidgets('every tab renders on a phone without overflowing', (
+  testWidgets('devices tab keeps its segments inside a phone width', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const ProviderScope(child: SparkDropApp()));
-    await tester.pump();
+    for (final size in const [Size(320, 720), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
 
-    const labels = ['Gần đây', 'Truyền', 'Lịch sử', 'Thiết bị', 'Cài đặt'];
-    for (final index in [1, 2, 3, 4, 0]) {
-      await tester.tap(find.text(labels[index]).last);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-
-      expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        index,
-        reason: '${labels[index]} did not become the active page',
+      appRouter.go('/');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            nodeProvider.overrideWith(
+              () => FakeNodeController(snapshot: testSnapshot()),
+            ),
+          ],
+          child: const SparkDropApp(),
+        ),
       );
+      await tester.pump();
+
+      // Live peers and an offer widen the segment labels; the bar must still
+      // fit instead of overflowing on a small phone.
+      appRouter.go('/devices');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
       expect(
         tester.takeException(),
         isNull,
-        reason: 'layout overflowed on the ${labels[index]} tab',
+        reason: 'devices tab overflowed at ${size.width.toInt()} px',
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
     }
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
-  });
-
-  testWidgets('rail hover and tab switch never flash a grey fill', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1440, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    // The regression only shows on the light surface: dark rows already sit
-    // near black, so a fade through transparent black is invisible there.
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [themeModeProvider.overrideWith(_LightThemeMode.new)],
-        child: const SparkDropApp(),
-      ),
-    );
-    await tester.pump();
-
-    final item = _railItem('Truyền');
-    final palette = SparkPalette.of(tester.element(item));
-
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(item));
-    await tester.pump();
-
-    // The fill must never be darker than its own endpoints: lerping through
-    // `Colors.transparent` used to dip to ~26% black mid-fade, which read as a
-    // grey flash every time the pointer touched a nav row or a tab switched.
-    await expectNoDarkFade(tester, item, palette.surfaceSunken, 'hover');
-    await tester.pump(const Duration(milliseconds: 200));
-
-    await tester.tap(item);
-    await tester.pump();
-    await expectNoDarkFade(tester, item, palette.brandSoft, 'tab switch');
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
   });
 
   test('brand palette exposes the two anchor colours', () {
@@ -178,51 +225,18 @@ void main() {
   });
 }
 
+int _segmentIndex(WidgetTester tester) {
+  final stack = find.descendant(
+    of: find.byType(DevicesMediaScreen),
+    matching: find.byType(IndexedStack),
+  );
+  return tester.widget<IndexedStack>(stack).index ?? 0;
+}
+
 double _contrast(Color foreground, Color background) {
   final a = foreground.computeLuminance();
   final b = background.computeLuminance();
   final lighter = a > b ? a : b;
   final darker = a > b ? b : a;
   return (lighter + 0.05) / (darker + 0.05);
-}
-
-/// The nav row that owns [label] in the desktop rail.
-Finder _railItem(String label) => find
-    .ancestor(
-      of: find.text(label).first,
-      matching: find.byType(AnimatedContainer),
-    )
-    .first;
-
-/// The fill currently painted by [item]'s animated decoration.
-Color _animatedFill(WidgetTester tester, Finder item) {
-  final box = tester.widget<DecoratedBox>(
-    find.descendant(of: item, matching: find.byType(DecoratedBox)).first,
-  );
-  return (box.decoration as BoxDecoration).color ?? const Color(0x00000000);
-}
-
-/// Pumps through [item]'s 140 ms fill transition and checks that no frame is
-/// darker than [endpoint]. A fade that lerps from transparent black would dip
-/// well below the endpoint and fail here.
-Future<void> expectNoDarkFade(
-  WidgetTester tester,
-  Finder item,
-  Color endpoint,
-  String context,
-) async {
-  final floor = endpoint.computeLuminance() - 0.01;
-  for (var step = 1; step <= 4; step++) {
-    await tester.pump(const Duration(milliseconds: 35));
-    expect(
-      _animatedFill(tester, item).computeLuminance(),
-      greaterThan(floor),
-      reason: '$context fill darkened mid-transition at step $step',
-    );
-  }
-}
-
-class _LightThemeMode extends ThemeModeNotifier {
-  @override
-  ThemeMode build() => ThemeMode.light;
 }

@@ -23,6 +23,7 @@ import 'package:sparkdrop/core/routing/app_router.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/state/ui_state.dart';
 import 'package:sparkdrop/core/theme/app_theme.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
@@ -60,6 +61,9 @@ class _FakeNode extends NodeController {
 
   @override
   Future<List<HistoryEntry>> history() async => historyEntries;
+
+  @override
+  Future<List<MediaEntry>> mediaList() async => _media();
 
   @override
   Future<void> startPairReceive({String? kind}) async => _showPairing();
@@ -438,6 +442,76 @@ List<HistoryEntry> _history() {
   ];
 }
 
+/// Completed receives with the on-disk status Rust would return: one intact
+/// session, one with a deleted and a changed file.
+List<MediaEntry> _media() {
+  final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  return [
+    MediaEntry(
+      sessionId: 'c2b5d0e3f4a51627',
+      peerId: '9a8b7c6d5e4f3021',
+      peerName: 'Pixel 9 Pro',
+      startedAt: now - 1800,
+      finishedAt: now - 1700,
+      savePath: r'C:\Users\gnasv\Downloads\SparkDrop\Camera',
+      bytes: 380000000,
+      fileCount: 96,
+      items: const [
+        MediaItem(
+          name: 'Camera',
+          path: r'C:\Users\gnasv\Downloads\SparkDrop\Camera',
+          size: 380000000,
+          modifiedAt: 1763000000,
+          dir: true,
+          status: 'ok',
+        ),
+      ],
+      status: 'ok',
+      missingCount: 0,
+      changedCount: 0,
+    ),
+    MediaEntry(
+      sessionId: 'b2c3d4e5f6071829',
+      peerId: '77f0e1d2c3b4a596',
+      peerName: 'MacBook Pro',
+      startedAt: now - 5400,
+      finishedAt: now - 5380,
+      savePath: r'C:\Users\gnasv\Downloads\SparkDrop\Designs',
+      bytes: 140000000,
+      fileCount: 3,
+      items: const [
+        MediaItem(
+          name: 'homepage.sketch',
+          path: r'C:\Users\gnasv\Downloads\SparkDrop\Designs\homepage.sketch',
+          size: 96000000,
+          modifiedAt: 1763000000,
+          dir: false,
+          status: 'ok',
+        ),
+        MediaItem(
+          name: 'old-logo.svg',
+          path: r'C:\Users\gnasv\Downloads\SparkDrop\Designs\old-logo.svg',
+          size: 12000000,
+          modifiedAt: 1763000000,
+          dir: false,
+          status: 'missing',
+        ),
+        MediaItem(
+          name: 'tokens.json',
+          path: r'C:\Users\gnasv\Downloads\SparkDrop\Designs\tokens.json',
+          size: 32000000,
+          modifiedAt: 1763000000,
+          dir: false,
+          status: 'modified',
+        ),
+      ],
+      status: 'missing',
+      missingCount: 1,
+      changedCount: 1,
+    ),
+  ];
+}
+
 const _offer = IncomingOffer(
   sessionId: 'f60718293a4b5c6d',
   name: 'Holiday photos',
@@ -566,7 +640,8 @@ Future<void> _shootShell(WidgetTester tester, _FakeNode fake) async {
     ('/welcome', 'welcome'),
     ('/transfers', 'transfers'),
     ('/history', 'history'),
-    ('/devices', 'devices'),
+    ('/devices', 'conversations'),
+    ('/trusted', 'devices'),
     ('/settings', 'settings'),
     ('/connection', 'connection'),
     ('/diagnostics', 'diagnostics'),
@@ -585,6 +660,18 @@ Future<void> _shootShell(WidgetTester tester, _FakeNode fake) async {
       await _settle(tester);
       await _capture(tester, '${size.$1}-${route.$2}');
     }
+
+    // The Devices tab keeps two segments; capture the media one too.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SparkDropApp)),
+    );
+    appRouter.go('/devices');
+    await _settle(tester);
+    container.read(devicesViewProvider.notifier).show(DevicesView.media);
+    await _settle(tester);
+    await _capture(tester, '${size.$1}-media');
+    container.read(devicesViewProvider.notifier).show(DevicesView.devices);
+    await _settle(tester);
   }
 }
 

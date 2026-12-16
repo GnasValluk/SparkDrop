@@ -74,7 +74,7 @@ abstract final class SparkTheme {
     );
 
     final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(SparkRadii.md),
+      borderRadius: BorderRadius.circular(SparkRadii.pill),
     );
 
     return base.copyWith(
@@ -107,9 +107,9 @@ abstract final class SparkTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           ),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
@@ -132,9 +132,9 @@ abstract final class SparkTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           ),
           foregroundColor: WidgetStatePropertyAll(palette.textPrimary),
           side: WidgetStateProperty.resolveWith((states) {
@@ -391,29 +391,21 @@ class _SparkPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final entering = CurvedAnimation(
-      parent: animation,
-      curve: SparkMotion.emphasized,
-      reverseCurve: SparkMotion.accelerate,
-    );
-    // Dim the page underneath while the next one covers it so the switch has
-    // a defined in/out instead of a hard cut at the end of the push.
-    final leaving = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: SparkMotion.standard,
-      reverseCurve: SparkMotion.standard,
-    );
+    // One fade and a small rise. [Animation.drive] composes the curve without
+    // creating a [CurvedAnimation]; this builder runs on every tick, and a
+    // CurvedAnimation allocated here would add an unremoved status listener to
+    // the route animation each frame. The page underneath is left alone: an
+    // extra full-screen opacity layer bought no visible depth but cost a
+    // composited layer for the whole screen during every push.
+    final curved = animation.drive(CurveTween(curve: SparkMotion.standard));
     return FadeTransition(
-      opacity: entering,
+      opacity: curved,
       child: SlideTransition(
         position: Tween<Offset>(
           begin: const Offset(0, 0.014),
           end: Offset.zero,
-        ).animate(entering),
-        child: FadeTransition(
-          opacity: Tween<double>(begin: 1, end: 0.92).animate(leaving),
-          child: child,
-        ),
+        ).animate(curved),
+        child: RepaintBoundary(child: child),
       ),
     );
   }

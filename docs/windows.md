@@ -16,6 +16,22 @@ nhỏ, launcher này giải nén ở lần chạy đầu rồi mở ứng dụng
 
 Không cần Inno Setup, NSIS hay 7-Zip.
 
+## Chạy khi phát triển
+
+CMake chỉ **chép** DLL cầu Rust vào bundle, không tự biên dịch nó. Trước lần
+`flutter run`/`flutter build windows --debug` đầu tiên, hãy chạy:
+
+```powershell
+cd core
+cargo build -p sparkdrop-bridge
+```
+
+Thiếu bước này, ứng dụng vẫn mở nhưng Trang chủ hiện banner đỏ *Rust bridge not
+found* và node không khởi động. Bản debug tìm DLL theo thứ tự: cạnh
+`sparkdrop.exe`, `build/windows/x64/runner/Debug/sparkdrop_bridge.dll`, rồi
+`core/target/debug/sparkdrop_bridge.dll` (đường dẫn tương đối với thư mục làm
+việc), cuối cùng là `core/target/release/sparkdrop_bridge.dll`.
+
 ## Đóng gói
 
 ```powershell

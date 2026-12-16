@@ -1,650 +1,829 @@
-import 'dart:convert';
-import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
+import 'package:sparkdrop/core/platform/receive_folders.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/state/ui_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
-import 'package:sparkdrop/core/widgets/device_status.dart';
-import 'package:sparkdrop/core/widgets/drop_zone.dart';
-import 'package:sparkdrop/core/widgets/empty_state.dart';
-import 'package:sparkdrop/core/widgets/motion_enter.dart';
+import 'package:sparkdrop/core/widgets/adaptive_grid.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
-import 'package:sparkdrop/core/widgets/path_input.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
-import 'package:sparkdrop/features/diagnostics/widgets/peer_probe_sheet.dart';
-import 'package:sparkdrop/features/home/widgets/device_card.dart';
+import 'package:sparkdrop/features/home/widgets/incoming_offer_card.dart';
+import 'package:sparkdrop/features/media/widgets/media_status_badge.dart';
 import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
-enum _HomeAction { manualConnect, connectionCenter, diagnostics }
-
-class HomeScreen extends ConsumerWidget {
+/// Home dashboard: the state of this machine, live work and recent media,
+/// without duplicating the full conversation surface.
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final node = ref.watch(nodeProvider);
-    final snapshot = node.snapshot;
-    final status = snapshot.status;
-    final active = snapshot.transfers.where((item) => item.active).toList();
-    final onlinePeers = snapshot.peers.where((peer) => peer.online).toList();
-    final offlinePeers = snapshot.peers.where((peer) => !peer.online).toList();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
 
-    return PageScroll(
-      header: PageHeader(
-        title: 'SparkDrop',
-        subtitle: status == null
-            ? l10n.networkScanning
-            : '${status.name} · ${l10n.homeReady}',
-        trailing: PopupMenuButton<_HomeAction>(
-          tooltip: l10n.connectionCenter,
-          onSelected: (action) {
-            switch (action) {
-              case _HomeAction.manualConnect:
-                _pair(context, PairMode.send);
-              case _HomeAction.connectionCenter:
-                context.push('/connection');
-              case _HomeAction.diagnostics:
-                context.push('/diagnostics');
-            }
-          },
-          itemBuilder: (context) => [
-            PopupMenuItem(
-              value: _HomeAction.manualConnect,
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.link_rounded, size: 20),
-                title: Text(l10n.manualConnect),
-              ),
-            ),
-            PopupMenuItem(
-              value: _HomeAction.connectionCenter,
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.hub_rounded, size: 20),
-                title: Text(l10n.connectionCenter),
-              ),
-            ),
-            PopupMenuItem(
-              value: _HomeAction.diagnostics,
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.monitor_heart_outlined, size: 20),
-                title: Text(l10n.diagnostics),
-              ),
-            ),
-          ],
-          icon: const Icon(Icons.more_horiz_rounded),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (node.error != null) ...[
-            _ErrorBanner(
-              message: node.error!,
-              retryLabel: l10n.refresh,
-              onRetry: () => ref.read(nodeProvider.notifier).refresh(),
-            ),
-            const SizedBox(height: SparkSpacing.lg),
-          ],
-          if (snapshot.offers.isNotEmpty) ...[
-            _OfferBanner(offers: snapshot.offers),
-            const SizedBox(height: SparkSpacing.lg),
-          ],
-          DropZone(
-            title: l10n.dropTitle,
-            subtitle: l10n.dropSubtitle,
-            chooseFilesLabel: l10n.chooseFiles,
-            chooseFolderLabel: l10n.chooseFolder,
-            textLabel: l10n.textPath,
-            pasteLabel: l10n.pastePath,
-            onChooseFiles: () => _pickAndSend(context, ref, folders: false),
-            onChooseFolder: () => _pickAndSend(context, ref, folders: true),
-            onText: () => _enterPaths(context, ref),
-            onPaste: () => _pasteAndSend(context, ref),
-          ),
-          const SizedBox(height: SparkSpacing.xxxl),
-          SectionHeader(
-            title: l10n.nearbyTitle,
-            subtitle: l10n.devicesOnlineCount(
-              onlinePeers.length,
-              offlinePeers.length,
-            ),
-            trailing: TextButton.icon(
-              onPressed: () => ref.read(nodeProvider.notifier).refresh(),
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: Text(l10n.refresh),
-            ),
-          ),
-          const SizedBox(height: SparkSpacing.md),
-          if (snapshot.peers.isEmpty)
-            EmptyState(
-              icon: Icons.radar_rounded,
-              title: l10n.noDevicesTitle,
-              body: l10n.noDevicesBody,
-              dense: true,
-            )
-          else ...[
-            if (onlinePeers.isEmpty)
-              EmptyState(
-                icon: Icons.wifi_tethering_off_rounded,
-                title: l10n.noOnlineDevicesTitle,
-                body: l10n.noOnlineDevicesBody,
-                dense: true,
-              )
-            else
-              _DeviceGrid(devices: onlinePeers),
-            if (offlinePeers.isNotEmpty) ...[
-              const SizedBox(height: SparkSpacing.xxl),
-              SectionHeader(
-                title: l10n.knownDevices,
-                subtitle: l10n.itemsCount(offlinePeers.length),
-              ),
-              const SizedBox(height: SparkSpacing.md),
-              _DeviceGrid(devices: offlinePeers),
-            ],
-          ],
-          if (active.isNotEmpty) ...[
-            const SizedBox(height: SparkSpacing.xxxl),
-            SectionHeader(
-              title: l10n.activeTransfers,
-              trailing: TextButton(
-                onPressed: () => context.go('/transfers'),
-                child: Text(l10n.viewAll),
-              ),
-            ),
-            const SizedBox(height: SparkSpacing.md),
-            for (final transfer in active.take(3))
-              enterAnimated(
-                context,
-                Padding(
-                  padding: const EdgeInsets.only(bottom: SparkSpacing.md),
-                  child: TransferCard(
-                    transfer: transfer,
-                    expanded: false,
-                    pausedLabel: l10n.paused,
-                    etaLabel: l10n.eta,
-                    onPause: () =>
-                        ref.read(nodeProvider.notifier).pause(transfer),
-                    onTap: () => context.go('/transfers'),
-                  ),
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(ref.read(mediaFeedProvider.notifier).load());
+    });
   }
 
-  Future<void> _pickAndSend(
-    BuildContext context,
-    WidgetRef ref, {
-    required bool folders,
-  }) async {
-    List<String> paths;
+  Future<void> _respondOffer(IncomingOffer offer, bool accept) async {
     try {
-      paths = await NodeService.instance.pickPaths(
-        folders: folders,
-        multiple: !folders,
-      );
+      await ref.read(nodeProvider.notifier).respondOffer(offer, accept);
     } catch (error) {
-      if (context.mounted) {
+      if (mounted) {
         showSparkNotice(
           context,
           message: '$error',
           kind: SparkNoticeKind.error,
         );
       }
-      return;
     }
-    if (paths.isEmpty || !context.mounted) return;
-    await _sendPaths(context, ref, paths);
   }
 
-  Future<void> _enterPaths(BuildContext context, WidgetRef ref) async {
-    final paths = await PathTextDialog.show(context);
-    if (paths.isEmpty || !context.mounted) return;
-    await _sendPaths(context, ref, paths);
+  Future<void> _pauseTransfer(ActiveTransfer transfer) async {
+    try {
+      await ref.read(nodeProvider.notifier).pause(transfer);
+    } catch (error) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: '$error',
+          kind: SparkNoticeKind.error,
+        );
+      }
+    }
   }
 
-  Future<void> _pasteAndSend(BuildContext context, WidgetRef ref) async {
-    final paths = await readClipboardPaths();
-    if (!context.mounted) return;
-    if (paths.isEmpty) {
+  Future<void> _cancelTransfer(ActiveTransfer transfer) async {
+    try {
+      await ref.read(nodeProvider.notifier).cancel(transfer);
+    } catch (error) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: '$error',
+          kind: SparkNoticeKind.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _openReceiveFolder() async {
+    final l10n = AppLocalizations.of(context);
+    final path = ref.read(nodeProvider).snapshot.status?.receiveDir;
+    if (path == null || path.isEmpty) return;
+    try {
+      await NodeService.instance.openPath(path);
+    } catch (_) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: l10n.openLocationFailed,
+          kind: SparkNoticeKind.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _quickSend() async {
+    final l10n = AppLocalizations.of(context);
+    final peers = ref
+        .read(nodeProvider)
+        .snapshot
+        .peers
+        .where((peer) => peer.online)
+        .toList();
+    if (peers.isEmpty) {
       showSparkNotice(
         context,
-        message: AppLocalizations.of(context).pasteEmpty,
+        message: l10n.quickSendEmpty,
         kind: SparkNoticeKind.warning,
       );
       return;
     }
-    await _sendPaths(context, ref, paths);
-  }
-
-  /// One tap after picking files: choose a device in a sheet and start.
-  ///
-  /// The dedicated send screen stays available for multi-device sends and
-  /// advanced options, but the common path never leaves the home screen.
-  Future<void> _sendPaths(
-    BuildContext context,
-    WidgetRef ref,
-    List<String> paths,
-  ) async {
-    final choice = await showModalBottomSheet<_SendChoice>(
+    final peer = await showModalBottomSheet<PeerDevice>(
       context: context,
-      isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (context) => _QuickSendSheet(paths: paths),
+      builder: (sheetContext) {
+        final palette = SparkPalette.of(sheetContext);
+        final text = Theme.of(sheetContext).textTheme;
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: SparkSizes.sheetMax),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                SparkSpacing.sm,
+                0,
+                SparkSpacing.sm,
+                SparkSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      SparkSpacing.lg,
+                      0,
+                      SparkSpacing.lg,
+                      SparkSpacing.sm,
+                    ),
+                    child: Text(
+                      l10n.homeDevicePickerTitle,
+                      style: text.titleSmall,
+                    ),
+                  ),
+                  for (final peer in peers)
+                    ListTile(
+                      onTap: () => Navigator.of(sheetContext).pop(peer),
+                      leading: Container(
+                        width: SparkSizes.iconTileMd,
+                        height: SparkSizes.iconTileMd,
+                        decoration: BoxDecoration(
+                          color: palette.surfaceSunken,
+                          borderRadius: BorderRadius.circular(SparkRadii.md),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Icon(
+                          peer.icon,
+                          size: SparkSizes.iconMd,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      title: Text(peer.name, style: text.bodyMedium),
+                      subtitle: Text(
+                        peer.trusted
+                            ? '${platformLabel(peer.platform)} · ${l10n.trusted}'
+                            : platformLabel(peer.platform),
+                        style: text.bodySmall?.copyWith(
+                          color: palette.textTertiary,
+                        ),
+                      ),
+                      trailing: Icon(
+                        Icons.north_east_rounded,
+                        size: SparkSizes.iconMd,
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
-    if (choice == null || !context.mounted) return;
-    if (choice.advanced) {
-      final encoded = Uri.encodeComponent(jsonEncode(paths));
-      context.push('/send?paths=$encoded');
-      return;
-    }
-    final peerId = choice.peerId;
-    if (peerId == null) return;
+    if (peer == null || !mounted) return;
+    ref.read(selectedPeerProvider.notifier).select(peer.id);
+    ref.read(devicesViewProvider.notifier).show(DevicesView.devices);
+    context.go('/devices');
+  }
+
+  void _openPeer(PeerDevice peer) {
+    ref.read(selectedPeerProvider.notifier).select(peer.id);
+    ref.read(devicesViewProvider.notifier).show(DevicesView.devices);
+    context.go('/devices');
+  }
+
+  void _openDevices() {
+    ref.read(devicesViewProvider.notifier).show(DevicesView.devices);
+    context.go('/devices');
+  }
+
+  void _openMedia() {
+    ref.read(devicesViewProvider.notifier).show(DevicesView.media);
+    context.go('/devices');
+  }
+
+  Future<void> _openMediaItem(MediaEntry entry) async {
+    final l10n = AppLocalizations.of(context);
+    final path = entry.items.isNotEmpty
+        ? entry.items.first.path
+        : entry.savePath ?? '';
+    if (path.isEmpty) return;
     try {
-      await ref.read(nodeProvider.notifier).send(peer: peerId, paths: paths);
-      if (context.mounted) context.go('/transfers');
-    } catch (error) {
-      if (!context.mounted) return;
-      showSparkNotice(context, message: '$error', kind: SparkNoticeKind.error);
+      await NodeService.instance.openPath(path);
+    } catch (_) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: l10n.openLocationFailed,
+          kind: SparkNoticeKind.error,
+        );
+      }
     }
   }
-
-  Future<void> _pair(BuildContext context, PairMode mode) async {
-    await PairDeviceDialog.show(context, initialMode: mode);
-  }
-}
-
-/// Result of the quick-send sheet.
-class _SendChoice {
-  const _SendChoice.peer(this.peerId) : advanced = false;
-  const _SendChoice.advanced() : peerId = null, advanced = true;
-
-  final String? peerId;
-  final bool advanced;
-}
-
-class _QuickSendSheet extends ConsumerStatefulWidget {
-  const _QuickSendSheet({required this.paths});
-
-  final List<String> paths;
-
-  @override
-  ConsumerState<_QuickSendSheet> createState() => _QuickSendSheetState();
-}
-
-class _QuickSendSheetState extends ConsumerState<_QuickSendSheet> {
-  /// Measured once: walking a folder on every rebuild would jank the sheet
-  /// while the peer list polls.
-  late final ({int bytes, int files}) _stats = _measure(widget.paths);
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final peers = ref.watch(
-      nodeProvider.select(
-        (state) => state.snapshot.peers.where((peer) => peer.online).toList(),
-      ),
-    );
+    final node = ref.watch(nodeProvider);
+    final snapshot = node.snapshot;
+    final status = snapshot.status;
+    final media = ref.watch(mediaFeedProvider).entries;
+    final peers = [...snapshot.peers]
+      ..sort((a, b) {
+        if (a.online != b.online) return a.online ? -1 : 1;
+        if (a.trusted != b.trusted) return a.trusted ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    final online = peers.where((peer) => peer.online).length;
+    final active = snapshot.transfers
+        .where((transfer) => transfer.active)
+        .toList(growable: false);
+    final hasLive = active.isNotEmpty || snapshot.offers.isNotEmpty;
+    final receiveDir = PlatformIntegration.isAndroid
+        ? ref.watch(receiveFolderProvider)
+        : (status?.receiveDir.isNotEmpty ?? false)
+        ? status!.receiveDir
+        : kDesktopReceiveFolderLabel;
 
-    return SafeArea(
-      top: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              SparkSpacing.xl,
-              0,
-              SparkSpacing.xl,
-              SparkSpacing.xl,
+    return PageScroll(
+      maxWidth: 1100,
+      header: PageHeader(title: l10n.homeTitle, subtitle: l10n.homeLead),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _StatusCard(
+            deviceName: status?.name ?? 'SparkDrop',
+            online: snapshot.running,
+            onlinePeers: online,
+            receiveDir: receiveDir,
+            activeCount: active.length,
+            onSend: _quickSend,
+            onPair: () => PairDeviceDialog.show(context),
+            onOpenFolder: PlatformIntegration.isAndroid
+                ? null
+                : _openReceiveFolder,
+          ),
+          if (node.error != null) ...[
+            const SizedBox(height: SparkSpacing.md),
+            _Banner(
+              message: node.error!,
+              actionLabel: l10n.refresh,
+              onAction: () => ref.read(nodeProvider.notifier).refresh(),
+              tone: palette.danger,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+          ],
+          if (hasLive) ...[
+            const SizedBox(height: SparkSpacing.xxxl),
+            SectionHeader(
+              title: l10n.homeActiveSection,
+              subtitle: l10n.itemsCount(active.length + snapshot.offers.length),
+            ),
+            const SizedBox(height: SparkSpacing.md),
+            for (final transfer in active) ...[
+              TransferCard(
+                transfer: transfer,
+                pausedLabel: l10n.paused,
+                etaLabel: l10n.eta,
+                onPause: () => _pauseTransfer(transfer),
+                onCancel: () => _cancelTransfer(transfer),
+              ),
+              const SizedBox(height: SparkSpacing.sm),
+            ],
+            for (final offer in snapshot.offers) ...[
+              IncomingOfferCard(
+                offer: offer,
+                onRespond: (accept) => _respondOffer(offer, accept),
+              ),
+              const SizedBox(height: SparkSpacing.sm),
+            ],
+          ],
+          const SizedBox(height: SparkSpacing.xxxl),
+          SectionHeader(
+            title: l10n.homeDevicesSection,
+            subtitle: l10n.homeStatusOnline(online),
+            trailing: TextButton(
+              onPressed: _openDevices,
+              child: Text(l10n.homeSeeAll),
+            ),
+          ),
+          const SizedBox(height: SparkSpacing.md),
+          if (peers.isEmpty)
+            SparkCard(
+              liftOnHover: false,
+              padding: const EdgeInsets.all(SparkSpacing.lg),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.devices_other_rounded,
+                    size: SparkSizes.iconMd,
+                    color: palette.textTertiary,
+                  ),
+                  const SizedBox(width: SparkSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      l10n.homeNoPeers,
+                      style: text.bodySmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: SparkSpacing.sm),
+                  OutlinedButton(
+                    onPressed: () => PairDeviceDialog.show(context),
+                    child: Text(l10n.homePairAction),
+                  ),
+                ],
+              ),
+            )
+          else
+            SparkAdaptiveGrid(
+              minItemWidth: 250,
+              maxColumns: 3,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: palette.brandSoft,
-                        borderRadius: BorderRadius.circular(SparkRadii.md),
-                      ),
-                      child: Icon(
-                        Icons.arrow_upward_rounded,
-                        color: palette.primary,
-                        size: 21,
-                      ),
-                    ),
-                    const SizedBox(width: SparkSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(l10n.quickSendTitle, style: text.titleMedium),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${l10n.itemsCount(_stats.files)} · '
-                            '${formatBytes(_stats.bytes)}',
-                            style: text.bodySmall?.copyWith(
-                              color: palette.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.commonClose,
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: SparkSpacing.sm),
-                Text(
-                  l10n.quickSendHint,
-                  style: text.bodySmall?.copyWith(color: palette.textSecondary),
-                ),
-                const SizedBox(height: SparkSpacing.md),
-                if (peers.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: SparkSpacing.xl,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.quickSendEmpty,
-                          style: text.bodyMedium?.copyWith(
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: SparkSpacing.sm),
-                        TextButton.icon(
-                          onPressed: () =>
-                              ref.read(nodeProvider.notifier).refresh(),
-                          icon: const Icon(Icons.refresh_rounded, size: 17),
-                          label: Text(l10n.refresh),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      padding: EdgeInsets.zero,
-                      itemCount: peers.length,
-                      separatorBuilder: (context, index) =>
-                          Divider(height: 1, color: palette.border),
-                      itemBuilder: (context, index) {
-                        final peer = peers[index];
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(peer.icon, size: 22),
-                          title: Text(peer.name),
-                          subtitle: Text(
-                            '${platformLabel(peer.platform)} · ${peer.ip}'
-                            '${peer.trusted ? ' · ${l10n.trusted}' : ''}',
-                          ),
-                          trailing: const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 18,
-                          ),
-                          onTap: () => Navigator.of(
-                            context,
-                          ).pop(_SendChoice.peer(peer.id)),
-                        );
-                      },
-                    ),
-                  ),
-                const SizedBox(height: SparkSpacing.sm),
-                Divider(height: 1, color: palette.border),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () =>
-                        Navigator.of(context).pop(const _SendChoice.advanced()),
-                    icon: const Icon(Icons.tune_rounded, size: 17),
-                    label: Text(l10n.quickSendOptions),
-                  ),
-                ),
+                for (final peer in peers.take(6))
+                  _PeerShortcut(peer: peer, onTap: () => _openPeer(peer)),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({
-    required this.message,
-    required this.retryLabel,
-    required this.onRetry,
-  });
-
-  final String message;
-  final String retryLabel;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = SparkPalette.of(context);
-    return SparkCard(
-      padding: const EdgeInsets.all(SparkSpacing.md),
-      liftOnHover: false,
-      borderColor: palette.danger.withValues(alpha: 0.35),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline_rounded, color: palette.danger, size: 18),
-          const SizedBox(width: SparkSpacing.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: palette.danger),
+          const SizedBox(height: SparkSpacing.xxxl),
+          SectionHeader(
+            title: l10n.homeRecentMediaSection,
+            subtitle: l10n.homeRecentMediaHint,
+            trailing: TextButton(
+              onPressed: _openMedia,
+              child: Text(l10n.homeSeeAll),
             ),
           ),
-          TextButton(onPressed: onRetry, child: Text(retryLabel)),
+          const SizedBox(height: SparkSpacing.md),
+          if (media.isEmpty)
+            SparkCard(
+              liftOnHover: false,
+              padding: const EdgeInsets.all(SparkSpacing.lg),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.inbox_outlined,
+                    size: SparkSizes.iconMd,
+                    color: palette.textTertiary,
+                  ),
+                  const SizedBox(width: SparkSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      l10n.mediaEmptyBody,
+                      style: text.bodySmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            SparkAdaptiveGrid(
+              minItemWidth: 300,
+              maxColumns: 2,
+              children: [
+                for (final entry in media.take(4))
+                  _RecentMediaCard(
+                    entry: entry,
+                    onOpen: () => _openMediaItem(entry),
+                    onShowAll: _openMedia,
+                  ),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-class _OfferBanner extends ConsumerWidget {
-  const _OfferBanner({required this.offers});
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.deviceName,
+    required this.online,
+    required this.onlinePeers,
+    required this.receiveDir,
+    required this.activeCount,
+    required this.onSend,
+    required this.onPair,
+    required this.onOpenFolder,
+  });
 
-  final List<IncomingOffer> offers;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final palette = SparkPalette.of(context);
-    return Column(
-      children: [
-        for (final offer in offers)
-          Padding(
-            padding: const EdgeInsets.only(bottom: SparkSpacing.sm),
-            child: SparkCard(
-              padding: const EdgeInsets.all(SparkSpacing.lg),
-              liftOnHover: false,
-              borderColor: palette.borderStrong,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 560;
-                  final copy = Row(
-                    children: [
-                      Icon(
-                        Icons.download_rounded,
-                        color: palette.textSecondary,
-                        size: 20,
-                      ),
-                      const SizedBox(width: SparkSpacing.md),
-                      Expanded(
-                        child: Text(
-                          offer.peerName.isEmpty
-                              ? l10n.offerBody(
-                                  offer.name,
-                                  offer.items,
-                                  formatBytes(offer.bytes),
-                                )
-                              : l10n.offerFromBody(
-                                  offer.peerName,
-                                  offer.name,
-                                  offer.items,
-                                  formatBytes(offer.bytes),
-                                ),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ),
-                    ],
-                  );
-                  final actions = Wrap(
-                    spacing: SparkSpacing.sm,
-                    alignment: WrapAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => ref
-                            .read(nodeProvider.notifier)
-                            .respondOffer(offer, false),
-                        child: Text(l10n.cancel),
-                      ),
-                      FilledButton(
-                        onPressed: () => ref
-                            .read(nodeProvider.notifier)
-                            .respondOffer(offer, true),
-                        child: Text(l10n.accept),
-                      ),
-                    ],
-                  );
-                  if (compact) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        copy,
-                        const SizedBox(height: SparkSpacing.md),
-                        actions,
-                      ],
-                    );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(child: copy),
-                      const SizedBox(width: SparkSpacing.md),
-                      actions,
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-({int bytes, int files}) _measure(List<String> paths) {
-  var bytes = 0;
-  var files = 0;
-
-  void walk(String path) {
-    final type = FileSystemEntity.typeSync(path, followLinks: false);
-    if (type == FileSystemEntityType.file) {
-      bytes += File(path).lengthSync();
-      files += 1;
-      return;
-    }
-    if (type != FileSystemEntityType.directory) return;
-    try {
-      for (final entry in Directory(path).listSync(followLinks: false)) {
-        walk(entry.path);
-      }
-    } on FileSystemException {
-      // Skip a folder we cannot read; the Rust estimate is authoritative for
-      // the transfer itself.
-    }
-  }
-
-  for (final path in paths) {
-    walk(path);
-  }
-  return (bytes: bytes, files: files);
-}
-
-class _DeviceGrid extends StatelessWidget {
-  const _DeviceGrid({required this.devices});
-
-  final List<PeerDevice> devices;
+  final String deviceName;
+  final bool online;
+  final int onlinePeers;
+  final String receiveDir;
+  final int activeCount;
+  final VoidCallback onSend;
+  final VoidCallback onPair;
+  final Future<void> Function()? onOpenFolder;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final columns = width >= 980
-            ? 3
-            : width >= 640
-            ? 2
-            : 1;
-        final gap = SparkSpacing.lg;
-        final cardWidth = (width - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
+        final compact = constraints.maxWidth < 560;
+        final header = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (var index = 0; index < devices.length; index++)
-              SizedBox(
-                width: cardWidth,
-                child: enterAnimated(
-                  context,
-                  DeviceCard(
-                    device: devices[index],
-                    trustedLabel: l10n.trusted,
-                    newLabel: l10n.newDevice,
-                    sendLabel: l10n.send,
-                    onlineLabel: l10n.online,
-                    offlineLabel: l10n.offline,
-                    lastSeenLabel: lastSeenLabel(l10n, devices[index].lastSeen),
-                    probeLabel: l10n.probeTitle,
-                    onSend: () =>
-                        context.push('/send?device=${devices[index].id}'),
-                    onProbe: () => PeerProbeSheet.show(context, devices[index]),
+            Container(
+              width: SparkSizes.iconTileLg,
+              height: SparkSizes.iconTileLg,
+              decoration: BoxDecoration(
+                color: palette.brandSoft,
+                borderRadius: BorderRadius.circular(SparkRadii.md),
+                border: Border.all(color: palette.border),
+              ),
+              child: Icon(
+                Icons.bolt_rounded,
+                size: SparkSizes.iconLg,
+                color: palette.accentText,
+              ),
+            ),
+            const SizedBox(width: SparkSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    deviceName,
+                    style: text.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  index: index,
-                  slide: 0.04,
-                ),
+                  const SizedBox(height: 2),
+                  Text(
+                    online
+                        ? onlinePeers > 0
+                              ? l10n.homeStatusOnline(onlinePeers)
+                              : l10n.homeStatusReady
+                        : l10n.networkScanning,
+                    style: text.bodySmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (!compact) ...[
+              const SizedBox(width: SparkSpacing.sm),
+              _PulseLabel(online: online, activeCount: activeCount),
+            ],
+          ],
+        );
+
+        final folder = Row(
+          children: [
+            Icon(
+              Icons.folder_open_rounded,
+              size: SparkSizes.iconSm,
+              color: palette.textTertiary,
+            ),
+            const SizedBox(width: SparkSpacing.sm),
+            Text(
+              l10n.homeReceiveFolder,
+              style: text.labelSmall?.copyWith(color: palette.textTertiary),
+            ),
+            const SizedBox(width: SparkSpacing.sm),
+            Expanded(
+              child: Text(
+                receiveDir,
+                style: SparkType.mono(size: 11.5, color: palette.textSecondary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        );
+
+        final actions = Wrap(
+          spacing: SparkSpacing.sm,
+          runSpacing: SparkSpacing.sm,
+          children: [
+            FilledButton.icon(
+              onPressed: onSend,
+              icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+              label: Text(l10n.homeSendAction),
+            ),
+            OutlinedButton.icon(
+              onPressed: onPair,
+              icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+              label: Text(l10n.homePairAction),
+            ),
+            if (onOpenFolder != null)
+              TextButton.icon(
+                onPressed: onOpenFolder,
+                icon: const Icon(Icons.folder_open_rounded, size: 18),
+                label: Text(l10n.homeOpenFolder),
               ),
           ],
         );
+
+        return SparkCard(
+          liftOnHover: false,
+          padding: EdgeInsets.all(compact ? SparkSpacing.lg : SparkSpacing.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              if (compact) ...[
+                const SizedBox(height: SparkSpacing.md),
+                _PulseLabel(online: online, activeCount: activeCount),
+              ],
+              const SizedBox(height: SparkSpacing.lg),
+              folder,
+              const SizedBox(height: SparkSpacing.lg),
+              actions,
+            ],
+          ),
+        );
       },
+    );
+  }
+}
+
+class _PulseLabel extends StatelessWidget {
+  const _PulseLabel({required this.online, required this.activeCount});
+
+  final bool online;
+  final int activeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final tone = online ? palette.success : palette.warning;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SparkSpacing.md,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(SparkRadii.pill),
+        border: Border.all(color: tone.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            activeCount > 0 ? l10n.activeNow : l10n.homeReady,
+            style: text.labelSmall?.copyWith(color: tone),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeerShortcut extends StatelessWidget {
+  const _PeerShortcut({required this.peer, required this.onTap});
+
+  final PeerDevice peer;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return SparkCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(SparkSpacing.lg),
+      child: Row(
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: SparkSizes.avatarMd,
+                height: SparkSizes.avatarMd,
+                decoration: BoxDecoration(
+                  color: palette.surfaceSunken,
+                  borderRadius: BorderRadius.circular(SparkRadii.md),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Icon(
+                  peer.icon,
+                  size: SparkSizes.iconMd,
+                  color: peer.online
+                      ? palette.textSecondary
+                      : palette.textTertiary,
+                ),
+              ),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: SparkSizes.dot,
+                  height: SparkSizes.dot,
+                  decoration: BoxDecoration(
+                    color: peer.online ? palette.success : palette.textTertiary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: palette.surface, width: 2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: SparkSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        peer.name,
+                        style: text.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (peer.trusted) ...[
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.verified_user_rounded,
+                        size: SparkSizes.iconSm,
+                        color: palette.success,
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  peer.online ? l10n.online : l10n.offline,
+                  style: text.bodySmall?.copyWith(
+                    color: peer.online ? palette.success : palette.textTertiary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: SparkSizes.iconMd,
+            color: palette.textTertiary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentMediaCard extends StatelessWidget {
+  const _RecentMediaCard({
+    required this.entry,
+    required this.onOpen,
+    required this.onShowAll,
+  });
+
+  final MediaEntry entry;
+  final VoidCallback onOpen;
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final item = entry.items.isEmpty ? null : entry.items.first;
+    final title =
+        item?.name ??
+        (entry.savePath?.split(RegExp(r'[\\/]')).last ?? entry.peerName);
+    final icon = item == null
+        ? Icons.insert_drive_file_outlined
+        : mediaItemIcon(item);
+    return SparkCard(
+      onTap: onShowAll,
+      padding: const EdgeInsets.all(SparkSpacing.lg),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: SparkSizes.iconTileSm,
+            height: SparkSizes.iconTileSm,
+            decoration: BoxDecoration(
+              color: palette.surfaceSunken,
+              borderRadius: BorderRadius.circular(SparkRadii.md),
+              border: Border.all(color: palette.border),
+            ),
+            child: Icon(
+              icon,
+              size: SparkSizes.iconMd,
+              color: palette.textSecondary,
+            ),
+          ),
+          const SizedBox(width: SparkSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: text.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${entry.peerName} · ${formatBytes(entry.bytes)}',
+                  style: text.bodySmall?.copyWith(color: palette.textTertiary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: SparkSpacing.sm),
+                MediaStatusBadge(status: entry.status, dense: true),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: l10n.mediaOpen,
+            onPressed: onOpen,
+            icon: const Icon(
+              Icons.open_in_new_rounded,
+              size: SparkSizes.iconMd,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({
+    required this.message,
+    required this.actionLabel,
+    required this.onAction,
+    required this.tone,
+  });
+
+  final String message;
+  final String actionLabel;
+  final Future<void> Function() onAction;
+  final Color tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SparkSpacing.md,
+        vertical: SparkSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(SparkRadii.md),
+        border: Border.all(color: tone.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.error_outline_rounded,
+            color: tone,
+            size: SparkSizes.iconMd,
+          ),
+          const SizedBox(width: SparkSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: tone),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(onPressed: onAction, child: Text(actionLabel)),
+        ],
+      ),
     );
   }
 }

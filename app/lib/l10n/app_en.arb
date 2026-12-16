@@ -581,5 +581,123 @@
   "profileHint": "Auto adapts; weak Wi-Fi uses fewer streams; fast LAN uses eight.",
   "autoSelectRoutes": "Choose routes automatically",
   "autoSelectRoutesHint": "Pick the fastest, most stable route; override per device",
-  "diagnosticsSparkline": "Last 60 seconds"
+  "diagnosticsSparkline": "Last 60 seconds",
+  "conversationNote": "Messages disappear when you end the session · TLS 1.3",
+  "conversations": "Conversations",
+  "endSession": "End session",
+  "endSessionTitle": "End this session?",
+  "endSessionBody": "Active transfers are cancelled, incoming offers are rejected, and this conversation is cleared from the device.",
+  "endSessionAction": "End & clear",
+  "sessionCleared": "Session ended and cleared",
+  "noConversationTitle": "No device nearby yet",
+  "noConversationBody": "Pair a device or turn on SparkDrop on another machine on the same network.",
+  "noMessagesTitle": "Start the conversation",
+  "noMessagesBody": "Send files like a message. The other device only receives when it accepts, or automatically when it is a trusted device.",
+  "composerHint": "Send files to {name}",
+  "@composerHint": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "composerOffline": "{name} is offline",
+  "@composerOffline": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "chooseFilesAction": "Files",
+  "chooseFolderAction": "Folder",
+  "enterPathAction": "Path or text",
+  "pastePathAction": "Paste path",
+  "incomingRequest": "Wants to send files",
+  "waitingConsent": "Waiting for your consent",
+  "receivingAuto": "Auto-accept · trusted device",
+  "trustedAutoHint": "Trusted devices with auto-accept enabled receive without prompts.",
+  "sessionActive": "Active",
+  "messageSentTitle": "Sent",
+  "messageReceivedTitle": "Received",
+  "messageFailedTitle": "Failed",
+  "filesCount": "{count} files",
+  "@filesCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "sendTo": "Send to {name}",
+  "@sendTo": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "historyRowHint": "Recent sessions kept by the node",
+  "devicesRowHint": "Pair, forget or inspect known devices",
+  "connectionRowHint": "Local links, Wi-Fi Direct and manual pairing",
+  "openSettings": "Open settings",
+  "noActivityPreview": "No messages yet",
+  "activeNow": "Transferring",
+  "offersWaiting": "{count} requests",
+  "@offersWaiting": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "tabHome": "Home",
+  "tabDevices": "Devices",
+  "tabSettings": "Settings",
+  "devicesSegmentDevices": "Devices",
+  "devicesSegmentMedia": "Media",
+  "homeTitle": "Home",
+  "homeLead": "This machine, live work and what you received.",
+  "homeStatusOnline": "{count} online",
+  "@homeStatusOnline": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "homeStatusReady": "Ready to receive",
+  "homeReceiveFolder": "Saving to",
+  "homeSendAction": "Send",
+  "homePairAction": "Pair device",
+  "homeOpenFolder": "Open folder",
+  "homeActiveSection": "Happening now",
+  "homeDevicesSection": "Devices",
+  "homeSeeAll": "See all",
+  "homeNoPeers": "No device yet. Pair one, or open SparkDrop on another machine.",
+  "homeRecentMediaSection": "Recently received",
+  "homeRecentMediaHint": "Every saved file is checked against disk",
+  "homeDevicePickerTitle": "Send to",
+  "mediaTitle": "Received media",
+  "mediaSubtitle": "Saved to disk, checked live",
+  "mediaEmptyTitle": "Nothing received yet",
+  "mediaEmptyBody": "Accepted transfers appear here with the folder they were saved to.",
+  "mediaIssuesTitle": "Some saved files are gone or changed",
+  "mediaIssuesBody": "{missing} deleted · {changed} changed",
+  "@mediaIssuesBody": {
+    "placeholders": {
+      "missing": { "type": "int" },
+      "changed": { "type": "int" }
+    }
+  },
+  "mediaSavedTo": "Saved to",
+  "mediaOpen": "Open",
+  "mediaReveal": "Show in folder",
+  "mediaRemove": "Remove",
+  "mediaRemoveTitle": "Remove this entry?",
+  "mediaRemoveBody": "Only the history entry is removed. The file stays on disk.",
+  "mediaRemoved": "Removed from the list",
+  "mediaStatusOk": "On disk",
+  "mediaStatusMissing": "Deleted",
+  "mediaStatusModified": "Changed",
+  "mediaStatusUnknown": "Unverified",
+  "mediaReceivedAt": "Received {when}",
+  "@mediaReceivedAt": {
+    "placeholders": {
+      "when": { "type": "String" }
+    }
+  },
+  "mediaAllItemsOk": "All files match what was received",
+  "mediaItemMissing": "Deleted from disk",
+  "mediaItemModified": "Size or date changed",
+  "mediaItemUnknown": "Received before file checks existed",
+  "trustedTitle": "Trusted devices"
 }

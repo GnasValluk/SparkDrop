@@ -1312,4 +1312,260 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsSparkline => 'Last 60 seconds';
+
+  @override
+  String get conversationNote =>
+      'Messages disappear when you end the session · TLS 1.3';
+
+  @override
+  String get conversations => 'Conversations';
+
+  @override
+  String get endSession => 'End session';
+
+  @override
+  String get endSessionTitle => 'End this session?';
+
+  @override
+  String get endSessionBody =>
+      'Active transfers are cancelled, incoming offers are rejected, and this conversation is cleared from the device.';
+
+  @override
+  String get endSessionAction => 'End & clear';
+
+  @override
+  String get sessionCleared => 'Session ended and cleared';
+
+  @override
+  String get noConversationTitle => 'No device nearby yet';
+
+  @override
+  String get noConversationBody =>
+      'Pair a device or turn on SparkDrop on another machine on the same network.';
+
+  @override
+  String get noMessagesTitle => 'Start the conversation';
+
+  @override
+  String get noMessagesBody =>
+      'Send files like a message. The other device only receives when it accepts, or automatically when it is a trusted device.';
+
+  @override
+  String composerHint(String name) {
+    return 'Send files to $name';
+  }
+
+  @override
+  String composerOffline(String name) {
+    return '$name is offline';
+  }
+
+  @override
+  String get chooseFilesAction => 'Files';
+
+  @override
+  String get chooseFolderAction => 'Folder';
+
+  @override
+  String get enterPathAction => 'Path or text';
+
+  @override
+  String get pastePathAction => 'Paste path';
+
+  @override
+  String get incomingRequest => 'Wants to send files';
+
+  @override
+  String get waitingConsent => 'Waiting for your consent';
+
+  @override
+  String get receivingAuto => 'Auto-accept · trusted device';
+
+  @override
+  String get trustedAutoHint =>
+      'Trusted devices with auto-accept enabled receive without prompts.';
+
+  @override
+  String get sessionActive => 'Active';
+
+  @override
+  String get messageSentTitle => 'Sent';
+
+  @override
+  String get messageReceivedTitle => 'Received';
+
+  @override
+  String get messageFailedTitle => 'Failed';
+
+  @override
+  String filesCount(int count) {
+    return '$count files';
+  }
+
+  @override
+  String sendTo(String name) {
+    return 'Send to $name';
+  }
+
+  @override
+  String get historyRowHint => 'Recent sessions kept by the node';
+
+  @override
+  String get devicesRowHint => 'Pair, forget or inspect known devices';
+
+  @override
+  String get connectionRowHint =>
+      'Local links, Wi-Fi Direct and manual pairing';
+
+  @override
+  String get openSettings => 'Open settings';
+
+  @override
+  String get noActivityPreview => 'No messages yet';
+
+  @override
+  String get activeNow => 'Transferring';
+
+  @override
+  String offersWaiting(int count) {
+    return '$count requests';
+  }
+
+  @override
+  String get tabHome => 'Home';
+
+  @override
+  String get tabDevices => 'Devices';
+
+  @override
+  String get tabSettings => 'Settings';
+
+  @override
+  String get devicesSegmentDevices => 'Devices';
+
+  @override
+  String get devicesSegmentMedia => 'Media';
+
+  @override
+  String get homeTitle => 'Home';
+
+  @override
+  String get homeLead => 'This machine, live work and what you received.';
+
+  @override
+  String homeStatusOnline(int count) {
+    return '$count online';
+  }
+
+  @override
+  String get homeStatusReady => 'Ready to receive';
+
+  @override
+  String get homeReceiveFolder => 'Saving to';
+
+  @override
+  String get homeSendAction => 'Send';
+
+  @override
+  String get homePairAction => 'Pair device';
+
+  @override
+  String get homeOpenFolder => 'Open folder';
+
+  @override
+  String get homeActiveSection => 'Happening now';
+
+  @override
+  String get homeDevicesSection => 'Devices';
+
+  @override
+  String get homeSeeAll => 'See all';
+
+  @override
+  String get homeNoPeers =>
+      'No device yet. Pair one, or open SparkDrop on another machine.';
+
+  @override
+  String get homeRecentMediaSection => 'Recently received';
+
+  @override
+  String get homeRecentMediaHint => 'Every saved file is checked against disk';
+
+  @override
+  String get homeDevicePickerTitle => 'Send to';
+
+  @override
+  String get mediaTitle => 'Received media';
+
+  @override
+  String get mediaSubtitle => 'Saved to disk, checked live';
+
+  @override
+  String get mediaEmptyTitle => 'Nothing received yet';
+
+  @override
+  String get mediaEmptyBody =>
+      'Accepted transfers appear here with the folder they were saved to.';
+
+  @override
+  String get mediaIssuesTitle => 'Some saved files are gone or changed';
+
+  @override
+  String mediaIssuesBody(int missing, int changed) {
+    return '$missing deleted · $changed changed';
+  }
+
+  @override
+  String get mediaSavedTo => 'Saved to';
+
+  @override
+  String get mediaOpen => 'Open';
+
+  @override
+  String get mediaReveal => 'Show in folder';
+
+  @override
+  String get mediaRemove => 'Remove';
+
+  @override
+  String get mediaRemoveTitle => 'Remove this entry?';
+
+  @override
+  String get mediaRemoveBody =>
+      'Only the history entry is removed. The file stays on disk.';
+
+  @override
+  String get mediaRemoved => 'Removed from the list';
+
+  @override
+  String get mediaStatusOk => 'On disk';
+
+  @override
+  String get mediaStatusMissing => 'Deleted';
+
+  @override
+  String get mediaStatusModified => 'Changed';
+
+  @override
+  String get mediaStatusUnknown => 'Unverified';
+
+  @override
+  String mediaReceivedAt(String when) {
+    return 'Received $when';
+  }
+
+  @override
+  String get mediaAllItemsOk => 'All files match what was received';
+
+  @override
+  String get mediaItemMissing => 'Deleted from disk';
+
+  @override
+  String get mediaItemModified => 'Size or date changed';
+
+  @override
+  String get mediaItemUnknown => 'Received before file checks existed';
+
+  @override
+  String get trustedTitle => 'Trusted devices';
 }

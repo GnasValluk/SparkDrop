@@ -3,17 +3,15 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/desktop/desktop_integration.dart';
 import 'package:sparkdrop/core/routing/app_router.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
-import 'package:sparkdrop/features/transfers/widgets/receive_offer_dialog.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
-/// Bridges desktop-only concerns (tray, notification icon, incoming dialogs)
+/// Bridges desktop-only concerns (tray, notification icon, incoming offers)
 /// into the widget tree without adding Flutter plugins.
 class DesktopLifecycle extends ConsumerStatefulWidget {
   const DesktopLifecycle({super.key, required this.child});
@@ -25,8 +23,6 @@ class DesktopLifecycle extends ConsumerStatefulWidget {
 }
 
 class _DesktopLifecycleState extends ConsumerState<DesktopLifecycle> {
-  final Set<String> _handledOffers = <String>{};
-  bool _offerDialogOpen = false;
   String? _trayLocale;
   bool? _trayMinimize;
   StreamSubscription<List<String>>? _dropSubscription;
@@ -69,11 +65,8 @@ class _DesktopLifecycleState extends ConsumerState<DesktopLifecycle> {
       });
     }
 
-    ref.listen<List<IncomingOffer>>(
-      nodeProvider.select((state) => state.snapshot.offers),
-      (_, offers) => _scheduleOfferDialog(offers),
-    );
-
+    // Incoming offers are answered inline in the peer's conversation, so the
+    // old blocking offer dialog is intentionally not scheduled here.
     return widget.child;
   }
 
@@ -109,34 +102,8 @@ class _DesktopLifecycleState extends ConsumerState<DesktopLifecycle> {
         message: detail,
         kind: alert.failed ? SparkNoticeKind.error : SparkNoticeKind.success,
         actionLabel: l10n.viewAll,
-        onAction: () => appRouter.go('/transfers'),
+        onAction: () => appRouter.go('/'),
       );
-    });
-  }
-
-  void _scheduleOfferDialog(List<IncomingOffer> offers) {
-    if (_offerDialogOpen) return;
-    IncomingOffer? pending;
-    for (final offer in offers) {
-      if (_handledOffers.add(offer.sessionId)) {
-        pending = offer;
-        break;
-      }
-    }
-    if (pending == null) return;
-    final offer = pending;
-    _offerDialogOpen = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      // This widget sits above the app Navigator (MaterialApp.builder), so
-      // `showDialog(context)` would throw. Use the root navigator instead.
-      final navContext = rootNavigatorKey.currentContext;
-      if (navContext == null) {
-        _offerDialogOpen = false;
-        return;
-      }
-      await ReceiveOfferDialog.show(navContext, offer);
-      if (mounted) _offerDialogOpen = false;
     });
   }
 }

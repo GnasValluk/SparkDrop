@@ -116,4 +116,25 @@ void main() {
     });
     expect(legacy.links, isEmpty);
   });
+
+  test('polls are equal only when the payload is identical', () {
+    const json = {
+      'running': true,
+      'status': {'name': 'Laptop'},
+      'peers': <dynamic>[],
+      'transfers': <dynamic>[],
+      'offers': <dynamic>[],
+      'warnings': <dynamic>[],
+    };
+    final first = NodeSnapshot.fromJson(json, signature: 'reply-a');
+    final same = NodeSnapshot.fromJson(json, signature: 'reply-a');
+    final changed = NodeSnapshot.fromJson(json, signature: 'reply-b');
+
+    expect(first, same);
+    expect(first.hashCode, same.hashCode);
+    expect(first, isNot(changed));
+    // Snapshots without a signature (start, tests) never compare equal, so a
+    // publisher can never drop a state it has not actually seen twice.
+    expect(NodeSnapshot.fromJson(json), isNot(NodeSnapshot.fromJson(json)));
+  });
 }

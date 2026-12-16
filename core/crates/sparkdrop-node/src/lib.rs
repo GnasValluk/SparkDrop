@@ -21,7 +21,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc as std_mpsc,
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use routes::{MAX_PROBE_ROUTES, PROBE_BUDGET, PROBE_BYTES, RouteBook};
@@ -192,6 +192,17 @@ const MAX_TRANSFER_FILES: usize = 256;
 /// reach this bound.
 const MAX_TRANSFER_ROOTS: usize = 512;
 
+/// One top-level item a receive wrote, persisted with its size and mtime so the
+/// Media tab can later tell the user the file was deleted or changed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct MediaItemRecord {
+    name: String,
+    path: String,
+    size: u64,
+    modified_at: Option<i64>,
+    dir: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 struct RouteView {
     kind: String,
@@ -248,6 +259,7 @@ struct TransferView {
 struct OfferView {
     session_id: String,
     name: String,
+    peer_id: String,
     peer_name: String,
     bytes: u64,
     items: u64,
@@ -537,6 +549,9 @@ impl NodeService {
             "settings_get" => Ok(self.settings_json(shared)),
             "settings_set" => self.settings_set(shared, &value),
             "history" => self.history(shared),
+            "history_clear" => self.history_clear(shared, &value),
+            "history_remove" => self.history_remove(shared, &value),
+            "media_list" => self.media_list(shared),
             "net_test" => self.net_test(shared, &value),
             "net_bench" => self.net_bench(shared, &value),
             "export_logs" => self.export_logs(shared),
@@ -1846,6 +1861,188 @@ impl NodeService {
             .collect();
         Ok(Value::Array(values))
     }
+
+    /// Received media with the on-disk status of every saved item.
+    ///
+    /// Only completed receives are listed. `status` is `ok`, `missing`,
+    /// `modified` or `unknown` when a legacy row predates item metadata.
+    fn media_list(&self, shared: &Arc<Shared>) -> Result<Value, String> {
+        let store = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?;
+        let records = store
+            .list_transfers(200)
+            .map_err(|error| error.to_string())?;
+        let trusted = store.list().unwrap_or_default();
+        let values: Vec<Value> = records
+            .into_iter()
+            .filter(|record| {
+                record.direction == TransferDirection::Receive && record.state == "completed"
+            })
+            .map(|record| {
+                let peer_name = trusted
+                    .iter()
+                    .find(|device| device.device_id == record.peer_id)
+                    .map_or_else(|| bytes_hex(&record.peer_id), |device| device.name.clone());
+                let parsed: Vec<MediaItemRecord> = record
+                    .items
+                    .as_deref()
+                    .and_then(|text| serde_json::from_str(text).ok())
+                    .unwrap_or_default();
+                let mut missing = 0_usize;
+                let mut changed = 0_usize;
+                let items: Vec<Value> = parsed
+                    .iter()
+                    .map(|item| {
+                        let status = media_item_status(item);
+                        if status == "missing" {
+                            missing += 1;
+                        } else if status == "modified" {
+                            changed += 1;
+                        }
+                        json!({
+                            "name": item.name,
+                            "path": item.path,
+                            "size": item.size,
+                            "modified_at": item.modified_at,
+                            "dir": item.dir,
+                            "status": status,
+                        })
+                    })
+                    .collect();
+                let status = if parsed.is_empty() {
+                    "unknown"
+                } else if missing > 0 {
+                    "missing"
+                } else if changed > 0 {
+                    "modified"
+                } else {
+                    "ok"
+                };
+                json!({
+                    "session_id": record.session_id,
+                    "peer_id": bytes_hex(&record.peer_id),
+                    "peer_name": peer_name,
+                    "started_at": record.started_at,
+                    "finished_at": record.finished_at,
+                    "save_path": record.save_path,
+                    "bytes": record.total_bytes,
+                    "file_count": record.file_count,
+                    "status": status,
+                    "missing_count": missing,
+                    "changed_count": changed,
+                    "items": items,
+                })
+            })
+            .collect();
+        Ok(Value::Array(values))
+    }
+
+    /// Remove one history row. Files on disk are never touched.
+    fn history_remove(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let session = value
+            .get("session")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(|| "missing session".to_owned())?;
+        let removed = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?
+            .remove_transfer(session)
+            .map_err(|error| error.to_string())?;
+        Ok(json!({ "removed": removed }))
+    }
+
+    /// End an ephemeral conversation: cancel its live sends, reject offers
+    /// still waiting for consent, and delete its persisted history rows.
+    /// Omitting `peer` clears every conversation.
+    fn history_clear(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let peer = match value.get("peer").and_then(Value::as_str) {
+            Some(text) if !text.trim().is_empty() => Some(parse_device_id(text)?),
+            _ => None,
+        };
+        let peer_text = peer.as_ref().map(|id| bytes_hex(id));
+
+        // Reject pending offers belonging to this conversation. Collect the
+        // session ids first so the live lock never nests the waiter lock.
+        let rejected: Vec<String> = shared.update_collect_offers(peer_text.as_deref());
+        if !rejected.is_empty() {
+            if let Ok(mut waiters) = shared.offer_waiters.lock() {
+                for session in &rejected {
+                    if let Some(waiter) = waiters.remove(session) {
+                        let _ = waiter.send(false);
+                    }
+                }
+            }
+        }
+
+        // Cancel live outbound sessions for this peer.
+        let cancels: Vec<String> = shared
+            .live
+            .lock()
+            .map_err(|_| "live state".to_owned())?
+            .transfers
+            .iter()
+            .filter(|view| {
+                view.direction == "send"
+                    && (view.state == "active" || view.state == "paused")
+                    && peer_text.as_deref().is_none_or(|peer| view.peer_id == peer)
+            })
+            .map(|view| view.session_id.clone())
+            .collect();
+        for session in &cancels {
+            let command = shared
+                .send_commands
+                .lock()
+                .map_err(|_| "send state poisoned".to_owned())?
+                .get(session)
+                .cloned();
+            if let Some(sender) = command {
+                let _ = sender.send(SessionCommand::Cancel);
+            }
+            shared.update_transfer(session, |view| view.state = "cancelled".to_owned());
+        }
+        if let Some(peer_text) = peer_text.as_deref() {
+            // Drop terminal rows from the live list so a cleared conversation
+            // does not surface them again until a new transfer starts.
+            shared.update(|live| {
+                live.transfers
+                    .retain(|view| view.peer_id != peer_text || view.state == "active");
+            });
+        } else {
+            shared.update(|live| live.transfers.clear());
+        }
+
+        let cleared = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?
+            .clear_transfers(peer)
+            .map_err(|error| error.to_string())?;
+        Ok(json!({ "cleared": cleared, "rejected": rejected.len() }))
+    }
+}
+
+impl Shared {
+    /// Remove and return pending offer session ids for a peer (or all).
+    fn update_collect_offers(&self, peer: Option<&str>) -> Vec<String> {
+        let Ok(mut live) = self.live.lock() else {
+            return Vec::new();
+        };
+        let mut removed = Vec::new();
+        live.offers.retain(|offer| {
+            let matches = peer.is_none_or(|peer| offer.peer_id == peer);
+            if matches {
+                removed.push(offer.session_id.clone());
+                false
+            } else {
+                true
+            }
+        });
+        removed
+    }
 }
 
 fn snapshot_value(shared: &Arc<Shared>) -> Result<Value, String> {
@@ -2580,6 +2777,13 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                     .transfer_value(&session, |view| view.save_path.clone())
                     .flatten()
                     .unwrap_or_else(|| report.path.display().to_string());
+                let roots = shared
+                    .transfer_value(&session, |view| view.roots.clone())
+                    .unwrap_or_default();
+                let mut media_items = collect_media_items(&report.path, &roots);
+                if media_items.is_empty() {
+                    media_items.extend(media_item_from_path(Path::new(&save_path)));
+                }
                 let mut record = TransferRecord::new(
                     session,
                     device_id_from_fp(report.peer_fingerprint),
@@ -2593,6 +2797,7 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
                 record.files_done = report.files;
                 record.save_path = Some(save_path);
                 record.finished_at = Some(now_unix());
+                record.items = serde_json::to_string(&media_items).ok();
                 shared.record(&record);
             }
             Err(error) => {
@@ -2638,9 +2843,11 @@ fn confirm_offer(
     fingerprint: [u8; 32],
 ) -> bool {
     let session = hex_session(&offer.session_id);
+    let peer_id = bytes_hex(&device_id_from_fp(fingerprint));
     let view = OfferView {
         session_id: session.clone(),
         name: offer.session_name.clone(),
+        peer_id,
         peer_name: peer_display_name(shared, fingerprint),
         bytes: offer.estimated_bytes,
         items: offer.estimated_items,
@@ -2980,6 +3187,61 @@ fn device_id_from_fp(fingerprint: [u8; 32]) -> [u8; 16] {
     let mut id = [0_u8; 16];
     id.copy_from_slice(&fingerprint[..16]);
     id
+}
+
+fn modified_millis(metadata: &std::fs::Metadata) -> Option<i64> {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis().min(i64::MAX as u128) as i64)
+}
+
+fn media_item_from_path(path: &Path) -> Option<MediaItemRecord> {
+    let metadata = std::fs::metadata(path).ok()?;
+    let dir = metadata.is_dir();
+    Some(MediaItemRecord {
+        name: path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string()),
+        path: path.display().to_string(),
+        size: if dir { 0 } else { metadata.len() },
+        modified_at: modified_millis(&metadata),
+        dir,
+    })
+}
+
+/// Capture the top-level items a receive produced. Only roots are stored so a
+/// folder with 100 000 files stays one row; the folder itself is the item.
+fn collect_media_items(root: &Path, roots: &[String]) -> Vec<MediaItemRecord> {
+    roots
+        .iter()
+        .take(MAX_TRANSFER_ROOTS)
+        .filter_map(|name| media_item_from_path(&root.join(name)))
+        .collect()
+}
+
+/// Compare a persisted item with what is on disk now.
+fn media_item_status(item: &MediaItemRecord) -> &'static str {
+    let Ok(metadata) = std::fs::metadata(&item.path) else {
+        return "missing";
+    };
+    if metadata.is_dir() != item.dir {
+        return "modified";
+    }
+    if item.dir {
+        return "ok";
+    }
+    let time_changed = match (item.modified_at, modified_millis(&metadata)) {
+        (Some(before), Some(after)) => before != after,
+        _ => false,
+    };
+    if metadata.len() != item.size || time_changed {
+        "modified"
+    } else {
+        "ok"
+    }
 }
 
 /// A resolved send/probe target: the preferred address plus every candidate

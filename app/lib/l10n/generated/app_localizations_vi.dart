@@ -1302,4 +1302,260 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get diagnosticsSparkline => '60 giây gần nhất';
+
+  @override
+  String get conversationNote =>
+      'Tin nhắn tự xoá khi bạn kết thúc phiên · TLS 1.3';
+
+  @override
+  String get conversations => 'Hội thoại';
+
+  @override
+  String get endSession => 'Kết thúc phiên';
+
+  @override
+  String get endSessionTitle => 'Kết thúc phiên này?';
+
+  @override
+  String get endSessionBody =>
+      'Các phiên đang truyền sẽ bị huỷ, lời mời nhận bị từ chối và hội thoại này được xoá khỏi thiết bị.';
+
+  @override
+  String get endSessionAction => 'Kết thúc & xoá';
+
+  @override
+  String get sessionCleared => 'Đã kết thúc và xoá phiên';
+
+  @override
+  String get noConversationTitle => 'Chưa có thiết bị nào gần đây';
+
+  @override
+  String get noConversationBody =>
+      'Ghép đôi thiết bị hoặc bật SparkDrop trên máy khác cùng mạng.';
+
+  @override
+  String get noMessagesTitle => 'Bắt đầu hội thoại';
+
+  @override
+  String get noMessagesBody =>
+      'Gửi tệp như nhắn tin. Máy kia chỉ nhận khi đồng ý, hoặc tự động nhận nếu là thiết bị tin cậy.';
+
+  @override
+  String composerHint(String name) {
+    return 'Gửi tệp cho $name';
+  }
+
+  @override
+  String composerOffline(String name) {
+    return '$name đang ngoại tuyến';
+  }
+
+  @override
+  String get chooseFilesAction => 'Tệp';
+
+  @override
+  String get chooseFolderAction => 'Thư mục';
+
+  @override
+  String get enterPathAction => 'Đường dẫn';
+
+  @override
+  String get pastePathAction => 'Dán đường dẫn';
+
+  @override
+  String get incomingRequest => 'Muốn gửi tệp';
+
+  @override
+  String get waitingConsent => 'Đang chờ bạn đồng ý';
+
+  @override
+  String get receivingAuto => 'Tự động nhận · thiết bị tin cậy';
+
+  @override
+  String get trustedAutoHint =>
+      'Thiết bị tin cậy có bật tự động nhận sẽ nhận mà không cần hỏi.';
+
+  @override
+  String get sessionActive => 'Đang hoạt động';
+
+  @override
+  String get messageSentTitle => 'Đã gửi';
+
+  @override
+  String get messageReceivedTitle => 'Đã nhận';
+
+  @override
+  String get messageFailedTitle => 'Thất bại';
+
+  @override
+  String filesCount(int count) {
+    return '$count tệp';
+  }
+
+  @override
+  String sendTo(String name) {
+    return 'Gửi cho $name';
+  }
+
+  @override
+  String get historyRowHint => 'Các phiên gần đây được lưu trên node';
+
+  @override
+  String get devicesRowHint => 'Ghép đôi, xoá hoặc xem thiết bị đã biết';
+
+  @override
+  String get connectionRowHint =>
+      'Kết nối nội bộ, Wi-Fi Direct và ghép thủ công';
+
+  @override
+  String get openSettings => 'Mở cài đặt';
+
+  @override
+  String get noActivityPreview => 'Chưa có tin nhắn';
+
+  @override
+  String get activeNow => 'Đang truyền';
+
+  @override
+  String offersWaiting(int count) {
+    return '$count lời mời';
+  }
+
+  @override
+  String get tabHome => 'Trang chủ';
+
+  @override
+  String get tabDevices => 'Thiết bị';
+
+  @override
+  String get tabSettings => 'Cài đặt';
+
+  @override
+  String get devicesSegmentDevices => 'Thiết bị';
+
+  @override
+  String get devicesSegmentMedia => 'Đa phương tiện';
+
+  @override
+  String get homeTitle => 'Trang chủ';
+
+  @override
+  String get homeLead => 'Máy này, việc đang chạy và những gì bạn đã nhận.';
+
+  @override
+  String homeStatusOnline(int count) {
+    return '$count trực tuyến';
+  }
+
+  @override
+  String get homeStatusReady => 'Sẵn sàng nhận tệp';
+
+  @override
+  String get homeReceiveFolder => 'Đang lưu vào';
+
+  @override
+  String get homeSendAction => 'Gửi tệp';
+
+  @override
+  String get homePairAction => 'Ghép đôi';
+
+  @override
+  String get homeOpenFolder => 'Mở thư mục';
+
+  @override
+  String get homeActiveSection => 'Đang diễn ra';
+
+  @override
+  String get homeDevicesSection => 'Thiết bị';
+
+  @override
+  String get homeSeeAll => 'Xem tất cả';
+
+  @override
+  String get homeNoPeers =>
+      'Chưa có thiết bị. Ghép đôi hoặc mở SparkDrop trên máy khác.';
+
+  @override
+  String get homeRecentMediaSection => 'Nhận gần đây';
+
+  @override
+  String get homeRecentMediaHint => 'Mỗi tệp đã lưu được kiểm tra lại trên đĩa';
+
+  @override
+  String get homeDevicePickerTitle => 'Gửi tới';
+
+  @override
+  String get mediaTitle => 'Đa phương tiện đã nhận';
+
+  @override
+  String get mediaSubtitle => 'Đã lưu vào đĩa, kiểm tra trực tiếp';
+
+  @override
+  String get mediaEmptyTitle => 'Chưa nhận được gì';
+
+  @override
+  String get mediaEmptyBody =>
+      'Các phiên bạn nhận sẽ hiện ở đây kèm thư mục đã lưu.';
+
+  @override
+  String get mediaIssuesTitle => 'Một số tệp đã bị xoá hoặc thay đổi';
+
+  @override
+  String mediaIssuesBody(int missing, int changed) {
+    return '$missing tệp bị xoá · $changed tệp thay đổi';
+  }
+
+  @override
+  String get mediaSavedTo => 'Đã lưu vào';
+
+  @override
+  String get mediaOpen => 'Mở';
+
+  @override
+  String get mediaReveal => 'Mở thư mục';
+
+  @override
+  String get mediaRemove => 'Xoá';
+
+  @override
+  String get mediaRemoveTitle => 'Xoá mục này?';
+
+  @override
+  String get mediaRemoveBody =>
+      'Chỉ xoá bản ghi lịch sử. Tệp vẫn còn trên máy.';
+
+  @override
+  String get mediaRemoved => 'Đã xoá khỏi danh sách';
+
+  @override
+  String get mediaStatusOk => 'Còn nguyên';
+
+  @override
+  String get mediaStatusMissing => 'Đã xoá';
+
+  @override
+  String get mediaStatusModified => 'Đã thay đổi';
+
+  @override
+  String get mediaStatusUnknown => 'Chưa xác minh';
+
+  @override
+  String mediaReceivedAt(String when) {
+    return 'Nhận $when';
+  }
+
+  @override
+  String get mediaAllItemsOk => 'Mọi tệp vẫn khớp với lúc nhận';
+
+  @override
+  String get mediaItemMissing => 'Đã bị xoá khỏi đĩa';
+
+  @override
+  String get mediaItemModified => 'Kích thước hoặc ngày đã đổi';
+
+  @override
+  String get mediaItemUnknown => 'Nhận trước khi có kiểm tra tệp';
+
+  @override
+  String get trustedTitle => 'Thiết bị tin cậy';
 }

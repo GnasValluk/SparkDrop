@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/platform/receive_folders.dart';
 
 /// Paths the Android shell provides to the Rust node.
 class PlatformPaths {
@@ -279,9 +280,9 @@ class PlatformIntegration {
     if (!isAndroid) return '';
     try {
       return await _channel.invokeMethod<String>('receiveFolderName') ??
-          'Download/SparkDrop';
+          kAndroidReceiveFolderLabel;
     } catch (_) {
-      return 'Download/SparkDrop';
+      return kAndroidReceiveFolderLabel;
     }
   }
 
@@ -290,9 +291,9 @@ class PlatformIntegration {
     if (!isAndroid) return '';
     try {
       return await _channel.invokeMethod<String>('clearReceiveFolder') ??
-          'Download/SparkDrop';
+          kAndroidReceiveFolderLabel;
     } catch (_) {
-      return 'Download/SparkDrop';
+      return kAndroidReceiveFolderLabel;
     }
   }
 

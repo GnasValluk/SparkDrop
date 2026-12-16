@@ -51,6 +51,16 @@ class NodeService {
     String command, [
     Map<String, dynamic> arguments = const {},
   ]) async {
+    final reply = await _callWithRaw(command, arguments);
+    return reply.data;
+  }
+
+  /// Same as [call] but keeps the raw reply so callers that poll can detect an
+  /// unchanged payload without re-encoding it.
+  Future<({dynamic data, String raw})> _callWithRaw(
+    String command, [
+    Map<String, dynamic> arguments = const {},
+  ]) async {
     await ensureInitialized();
     final request = jsonEncode({'cmd': command, ...arguments});
     final raw = await sdCall(request: request);
@@ -61,7 +71,7 @@ class NodeService {
     if (decoded['ok'] != true) {
       throw NodeException(decoded['error'] as String? ?? 'unknown error');
     }
-    return decoded['data'];
+    return (data: decoded['data'], raw: raw);
   }
 
   Future<NodeSnapshot> start({Map<String, dynamic> config = const {}}) async {
@@ -70,8 +80,9 @@ class NodeService {
   }
 
   Future<NodeSnapshot> poll() async {
-    final data = await call('poll');
-    return NodeSnapshot.fromJson(_asMap(data));
+    final reply = await _callWithRaw('poll');
+    final data = _asMap(reply.data);
+    return NodeSnapshot.fromJson(data, signature: reply.raw);
   }
 
   Future<void> stop() async {
@@ -197,6 +208,28 @@ class NodeService {
       for (final item in data)
         if (item is Map<String, dynamic>) HistoryEntry.fromJson(item),
     ];
+  }
+
+  /// Delete persisted history rows for one peer, or everything when omitted.
+  Future<int> clearHistory({String? peer}) async {
+    final data = await call('history_clear', {'peer': ?peer});
+    return (_asMap(data)['cleared'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Completed receives with the current on-disk status of every saved item.
+  Future<List<MediaEntry>> mediaList() async {
+    final data = await call('media_list');
+    if (data is! List) return const [];
+    return [
+      for (final item in data)
+        if (item is Map<String, dynamic>) MediaEntry.fromJson(item),
+    ];
+  }
+
+  /// Remove one history row without deleting the saved file.
+  Future<bool> removeHistory(String session) async {
+    final data = await call('history_remove', {'session': session});
+    return _asMap(data)['removed'] as bool? ?? false;
   }
 
   Future<String> bridgeVersion() => sdVersion();

@@ -2461,6 +2461,468 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Last 60 seconds'**
   String get diagnosticsSparkline;
+
+  /// No description provided for @conversationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages disappear when you end the session · TLS 1.3'**
+  String get conversationNote;
+
+  /// No description provided for @conversations.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations'**
+  String get conversations;
+
+  /// No description provided for @endSession.
+  ///
+  /// In en, this message translates to:
+  /// **'End session'**
+  String get endSession;
+
+  /// No description provided for @endSessionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'End this session?'**
+  String get endSessionTitle;
+
+  /// No description provided for @endSessionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Active transfers are cancelled, incoming offers are rejected, and this conversation is cleared from the device.'**
+  String get endSessionBody;
+
+  /// No description provided for @endSessionAction.
+  ///
+  /// In en, this message translates to:
+  /// **'End & clear'**
+  String get endSessionAction;
+
+  /// No description provided for @sessionCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended and cleared'**
+  String get sessionCleared;
+
+  /// No description provided for @noConversationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No device nearby yet'**
+  String get noConversationTitle;
+
+  /// No description provided for @noConversationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a device or turn on SparkDrop on another machine on the same network.'**
+  String get noConversationBody;
+
+  /// No description provided for @noMessagesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the conversation'**
+  String get noMessagesTitle;
+
+  /// No description provided for @noMessagesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Send files like a message. The other device only receives when it accepts, or automatically when it is a trusted device.'**
+  String get noMessagesBody;
+
+  /// No description provided for @composerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Send files to {name}'**
+  String composerHint(String name);
+
+  /// No description provided for @composerOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is offline'**
+  String composerOffline(String name);
+
+  /// No description provided for @chooseFilesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get chooseFilesAction;
+
+  /// No description provided for @chooseFolderAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get chooseFolderAction;
+
+  /// No description provided for @enterPathAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Path or text'**
+  String get enterPathAction;
+
+  /// No description provided for @pastePathAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste path'**
+  String get pastePathAction;
+
+  /// No description provided for @incomingRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Wants to send files'**
+  String get incomingRequest;
+
+  /// No description provided for @waitingConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your consent'**
+  String get waitingConsent;
+
+  /// No description provided for @receivingAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-accept · trusted device'**
+  String get receivingAuto;
+
+  /// No description provided for @trustedAutoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted devices with auto-accept enabled receive without prompts.'**
+  String get trustedAutoHint;
+
+  /// No description provided for @sessionActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get sessionActive;
+
+  /// No description provided for @messageSentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get messageSentTitle;
+
+  /// No description provided for @messageReceivedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get messageReceivedTitle;
+
+  /// No description provided for @messageFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get messageFailedTitle;
+
+  /// No description provided for @filesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String filesCount(int count);
+
+  /// No description provided for @sendTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to {name}'**
+  String sendTo(String name);
+
+  /// No description provided for @historyRowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent sessions kept by the node'**
+  String get historyRowHint;
+
+  /// No description provided for @devicesRowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair, forget or inspect known devices'**
+  String get devicesRowHint;
+
+  /// No description provided for @connectionRowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Local links, Wi-Fi Direct and manual pairing'**
+  String get connectionRowHint;
+
+  /// No description provided for @openSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get openSettings;
+
+  /// No description provided for @noActivityPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet'**
+  String get noActivityPreview;
+
+  /// No description provided for @activeNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring'**
+  String get activeNow;
+
+  /// No description provided for @offersWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} requests'**
+  String offersWaiting(int count);
+
+  /// No description provided for @tabHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get tabHome;
+
+  /// No description provided for @tabDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get tabDevices;
+
+  /// No description provided for @tabSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get tabSettings;
+
+  /// No description provided for @devicesSegmentDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get devicesSegmentDevices;
+
+  /// No description provided for @devicesSegmentMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Media'**
+  String get devicesSegmentMedia;
+
+  /// No description provided for @homeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get homeTitle;
+
+  /// No description provided for @homeLead.
+  ///
+  /// In en, this message translates to:
+  /// **'This machine, live work and what you received.'**
+  String get homeLead;
+
+  /// No description provided for @homeStatusOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} online'**
+  String homeStatusOnline(int count);
+
+  /// No description provided for @homeStatusReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to receive'**
+  String get homeStatusReady;
+
+  /// No description provided for @homeReceiveFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving to'**
+  String get homeReceiveFolder;
+
+  /// No description provided for @homeSendAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get homeSendAction;
+
+  /// No description provided for @homePairAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair device'**
+  String get homePairAction;
+
+  /// No description provided for @homeOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open folder'**
+  String get homeOpenFolder;
+
+  /// No description provided for @homeActiveSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Happening now'**
+  String get homeActiveSection;
+
+  /// No description provided for @homeDevicesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get homeDevicesSection;
+
+  /// No description provided for @homeSeeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'See all'**
+  String get homeSeeAll;
+
+  /// No description provided for @homeNoPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'No device yet. Pair one, or open SparkDrop on another machine.'**
+  String get homeNoPeers;
+
+  /// No description provided for @homeRecentMediaSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently received'**
+  String get homeRecentMediaSection;
+
+  /// No description provided for @homeRecentMediaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Every saved file is checked against disk'**
+  String get homeRecentMediaHint;
+
+  /// No description provided for @homeDevicePickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to'**
+  String get homeDevicePickerTitle;
+
+  /// No description provided for @mediaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Received media'**
+  String get mediaTitle;
+
+  /// No description provided for @mediaSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to disk, checked live'**
+  String get mediaSubtitle;
+
+  /// No description provided for @mediaEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing received yet'**
+  String get mediaEmptyTitle;
+
+  /// No description provided for @mediaEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted transfers appear here with the folder they were saved to.'**
+  String get mediaEmptyBody;
+
+  /// No description provided for @mediaIssuesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Some saved files are gone or changed'**
+  String get mediaIssuesTitle;
+
+  /// No description provided for @mediaIssuesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{missing} deleted · {changed} changed'**
+  String mediaIssuesBody(int missing, int changed);
+
+  /// No description provided for @mediaSavedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to'**
+  String get mediaSavedTo;
+
+  /// No description provided for @mediaOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get mediaOpen;
+
+  /// No description provided for @mediaReveal.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in folder'**
+  String get mediaReveal;
+
+  /// No description provided for @mediaRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get mediaRemove;
+
+  /// No description provided for @mediaRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this entry?'**
+  String get mediaRemoveTitle;
+
+  /// No description provided for @mediaRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the history entry is removed. The file stays on disk.'**
+  String get mediaRemoveBody;
+
+  /// No description provided for @mediaRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from the list'**
+  String get mediaRemoved;
+
+  /// No description provided for @mediaStatusOk.
+  ///
+  /// In en, this message translates to:
+  /// **'On disk'**
+  String get mediaStatusOk;
+
+  /// No description provided for @mediaStatusMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get mediaStatusMissing;
+
+  /// No description provided for @mediaStatusModified.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed'**
+  String get mediaStatusModified;
+
+  /// No description provided for @mediaStatusUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unverified'**
+  String get mediaStatusUnknown;
+
+  /// No description provided for @mediaReceivedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Received {when}'**
+  String mediaReceivedAt(String when);
+
+  /// No description provided for @mediaAllItemsOk.
+  ///
+  /// In en, this message translates to:
+  /// **'All files match what was received'**
+  String get mediaAllItemsOk;
+
+  /// No description provided for @mediaItemMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted from disk'**
+  String get mediaItemMissing;
+
+  /// No description provided for @mediaItemModified.
+  ///
+  /// In en, this message translates to:
+  /// **'Size or date changed'**
+  String get mediaItemModified;
+
+  /// No description provided for @mediaItemUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Received before file checks existed'**
+  String get mediaItemUnknown;
+
+  /// No description provided for @trustedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted devices'**
+  String get trustedTitle;
 }
 
 class _AppLocalizationsDelegate

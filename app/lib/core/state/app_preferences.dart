@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
+import 'package:sparkdrop/core/platform/receive_folders.dart';
 import 'package:sparkdrop/core/theme/motion_scope.dart';
 
 /// Small, dependency-free preference store for shell-level choices.
@@ -37,7 +38,7 @@ class AppPreferences {
   /// Android receive destination label (`Download/SparkDrop` by default).
   /// Rust writes to app-private staging; this is where completed receives are
   /// published so file managers can see them.
-  String receiveFolderLabel = 'Download/SparkDrop';
+  String receiveFolderLabel = kAndroidReceiveFolderLabel;
 
   bool _loaded = false;
   bool get loaded => _loaded;
@@ -96,7 +97,7 @@ class AppPreferences {
         );
         receiveFolderLabel =
             await PlatformIntegration.readPreference('receive_folder_name') ??
-            'Download/SparkDrop';
+            kAndroidReceiveFolderLabel;
       } catch (_) {}
       try {
         var state = await PlatformIntegration.onboardingState();
@@ -150,7 +151,9 @@ class AppPreferences {
   }
 
   Future<void> saveReceiveFolderLabel(String value) async {
-    receiveFolderLabel = value.trim().isEmpty ? 'Download/SparkDrop' : value;
+    receiveFolderLabel = value.trim().isEmpty
+        ? kAndroidReceiveFolderLabel
+        : value;
     if (Platform.isAndroid) {
       await PlatformIntegration.writePreference(
         'receive_folder_name',

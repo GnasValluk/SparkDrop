@@ -6,6 +6,7 @@ import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/theme/motion_scope.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/features/connection/presentation/connection_center_screen.dart';
+import 'package:sparkdrop/features/devices/presentation/devices_media_screen.dart';
 import 'package:sparkdrop/features/devices/presentation/devices_screen.dart';
 import 'package:sparkdrop/features/diagnostics/presentation/diagnostics_screen.dart';
 import 'package:sparkdrop/features/history/presentation/history_screen.dart';
@@ -14,7 +15,9 @@ import 'package:sparkdrop/features/onboarding/presentation/welcome_screen.dart';
 import 'package:sparkdrop/features/send/presentation/send_screen.dart';
 import 'package:sparkdrop/features/settings/presentation/settings_screen.dart';
 import 'package:sparkdrop/features/shell/app_shell.dart';
+import 'package:sparkdrop/features/shell/sub_page_scaffold.dart';
 import 'package:sparkdrop/features/transfers/presentation/transfers_screen.dart';
+import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'sparkdrop-root',
@@ -28,8 +31,13 @@ final appRouter = GoRouter(
       path: '/welcome',
       name: 'welcome',
       pageBuilder: (context, state) =>
-          _fadePage(state: state, child: const WelcomeScreen()),
+          _pushedPage(state: state, child: const WelcomeScreen()),
     ),
+    // The three primary tabs share one stateful shell. Switching a tab swaps a
+    // frame of an [IndexedStack] instead of pushing a route, so the branch keeps
+    // its scroll offset, selected device and open thread, and the switch lands
+    // in one frame. A page transition here would have to cross-fade two full
+    // pages, which is what made the switch look washed out and stutter.
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) =>
           AppShell(navigationShell: navigationShell),
@@ -38,26 +46,9 @@ final appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/',
-              name: 'nearby',
-              builder: (context, state) => const HomeScreen(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/transfers',
-              name: 'transfers',
-              builder: (context, state) => const TransfersScreen(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/history',
-              name: 'history',
-              builder: (context, state) => const HistoryScreen(),
+              name: 'home',
+              pageBuilder: (context, state) =>
+                  _tabPage(state: state, child: const HomeScreen()),
             ),
           ],
         ),
@@ -65,8 +56,9 @@ final appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/devices',
-              name: 'devices',
-              builder: (context, state) => const DevicesScreen(),
+              name: 'conversations',
+              pageBuilder: (context, state) =>
+                  _tabPage(state: state, child: const DevicesMediaScreen()),
             ),
           ],
         ),
@@ -75,25 +67,56 @@ final appRouter = GoRouter(
             GoRoute(
               path: '/settings',
               name: 'settings',
-              builder: (context, state) => const SettingsScreen(),
+              pageBuilder: (context, state) =>
+                  _tabPage(state: state, child: const SettingsScreen()),
             ),
           ],
         ),
       ],
     ),
+    // Secondary surfaces remain reachable from Settings, chats and deep links
+    // without becoming primary tabs of their own.
+    GoRoute(
+      path: '/transfers',
+      name: 'transfers',
+      pageBuilder: (context, state) => _pushedPage(
+        state: state,
+        child: SubPageScaffold(
+          title: AppLocalizations.of(context).transfersTitle,
+          child: const TransfersScreen(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/history',
+      name: 'history',
+      pageBuilder: (context, state) => _pushedPage(
+        state: state,
+        child: SubPageScaffold(
+          title: AppLocalizations.of(context).historyTitle,
+          child: const HistoryScreen(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/trusted',
+      name: 'trusted',
+      pageBuilder: (context, state) => _pushedPage(
+        state: state,
+        child: SubPageScaffold(
+          title: AppLocalizations.of(context).trustedTitle,
+          child: const DevicesScreen(),
+        ),
+      ),
+    ),
     GoRoute(
       path: '/send',
       name: 'send',
-      pageBuilder: (context, state) => _fadePage(
+      pageBuilder: (context, state) => _pushedPage(
         state: state,
         child: SendScreen(
           key: ValueKey(state.uri.toString()),
-          deviceIds: [
-            for (final id in (state.uri.queryParameters['device'] ?? '').split(
-              ',',
-            ))
-              if (id.trim().isNotEmpty) id.trim(),
-          ],
+          deviceIds: _deviceIds(state.uri.queryParameters['device']),
           initialPaths: _paths(state.uri.queryParameters['paths']),
         ),
       ),
@@ -102,16 +125,23 @@ final appRouter = GoRouter(
       path: '/connection',
       name: 'connection',
       pageBuilder: (context, state) =>
-          _fadePage(state: state, child: const ConnectionCenterScreen()),
+          _pushedPage(state: state, child: const ConnectionCenterScreen()),
     ),
     GoRoute(
       path: '/diagnostics',
       name: 'diagnostics',
       pageBuilder: (context, state) =>
-          _fadePage(state: state, child: const DiagnosticsScreen()),
+          _pushedPage(state: state, child: const DiagnosticsScreen()),
     ),
   ],
 );
+
+List<String> _deviceIds(String? raw) {
+  return [
+    for (final id in (raw ?? '').split(','))
+      if (id.trim().isNotEmpty) id.trim(),
+  ];
+}
 
 List<String> _paths(String? raw) {
   if (raw == null || raw.isEmpty) return const [];
@@ -129,39 +159,40 @@ List<String> _paths(String? raw) {
   return const [];
 }
 
-CustomTransitionPage<void> _fadePage({
+/// A primary tab. The shell already swaps branches, so the page itself must not
+/// run a route transition: the second fade is what made the switch flash and
+/// drop frames. The branch keeps its own subtree alive, which gives every tab
+/// its own scroll position without any animation work.
+Page<void> _tabPage({required GoRouterState state, required Widget child}) {
+  return NoTransitionPage<void>(
+    key: state.pageKey,
+    child: RepaintBoundary(child: child),
+  );
+}
+
+/// A surface pushed on top of the tabs. One fade and a 1.4 % rise on a single
+/// curve: short enough to feel immediate, and cheap enough to stay at frame
+/// rate on a weak GPU.
+CustomTransitionPage<void> _pushedPage({
   required GoRouterState state,
   required Widget child,
 }) {
-  final motion = AppPreferences.instance.motion;
-  final systemStill = WidgetsBinding
-      .instance
-      .platformDispatcher
-      .accessibilityFeatures
-      .disableAnimations;
-  final duration = systemStill
-      ? Duration.zero
-      : switch (motion) {
-          MotionPreference.full => SparkMotion.page,
-          MotionPreference.reduced => SparkMotion.fast,
-          MotionPreference.off => Duration.zero,
-        };
+  final duration = _pageDuration();
   return CustomTransitionPage<void>(
     key: state.pageKey,
     transitionDuration: duration,
     reverseTransitionDuration: duration,
-    child: child,
+    child: RepaintBoundary(child: child),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: SparkMotion.emphasized,
-        reverseCurve: SparkMotion.accelerate,
-      );
+      // `drive` composes the curve without allocating a [CurvedAnimation] on
+      // every tick. A CurvedAnimation built in this builder adds a status
+      // listener to the route animation each frame and never removes it.
+      final curved = animation.drive(CurveTween(curve: SparkMotion.standard));
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, 0.02),
+            begin: const Offset(0, 0.014),
             end: Offset.zero,
           ).animate(curved),
           child: child,
@@ -169,4 +200,18 @@ CustomTransitionPage<void> _fadePage({
       );
     },
   );
+}
+
+Duration _pageDuration() {
+  final systemStill = WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+  if (systemStill) return Duration.zero;
+  return switch (AppPreferences.instance.motion) {
+    MotionPreference.full => SparkMotion.page,
+    MotionPreference.reduced => SparkMotion.fast,
+    MotionPreference.off => Duration.zero,
+  };
 }

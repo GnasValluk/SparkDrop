@@ -257,10 +257,10 @@ abstract final class SparkSpacing {
   static const xxxl = 32.0;
   static const huge = 40.0;
   static const giant = 48.0;
-  static const maxContent = 1120.0;
+  static const maxContent = 1180.0;
   static const maxForm = 760.0;
-  static const rail = 248.0;
-  static const railCompact = 72.0;
+  static const rail = 232.0;
+  static const railCompact = 76.0;
 
   /// Responsive page gutter: 16 / 24 / 32.
   static double gutter(double width) {
@@ -268,14 +268,68 @@ abstract final class SparkSpacing {
     if (width < 1000) return xxl;
     return xxxl;
   }
+
+  /// Inner padding for a card. Tightens on phones so more than one column
+  /// still fits a readable amount of content.
+  static double cardPadding(double width) {
+    if (width < 380) return md;
+    if (width < 640) return lg;
+    return xl;
+  }
+}
+
+/// Component dimensions shared by cards, lists and the conversation surface.
+abstract final class SparkSizes {
+  static const controlHeight = 46.0;
+  static const avatarSm = 32.0;
+  static const avatarMd = 38.0;
+  static const avatarLg = 42.0;
+  static const iconTileSm = 34.0;
+  static const iconTileMd = 36.0;
+  static const iconTileLg = 40.0;
+  static const composerButton = 34.0;
+  static const iconXs = 11.0;
+  static const iconSm = 14.0;
+  static const iconMd = 18.0;
+  static const iconLg = 21.0;
+  static const dot = 10.0;
+  static const dotLg = 11.0;
+  static const progress = 14.0;
+  static const progressSm = 11.0;
+  static const badgeMin = 18.0;
+  static const peerCardWidth = 168.0;
+  static const peerStripHeight = 88.0;
+  static const sidebarWidth = 304.0;
+  static const threadMax = 860.0;
+  static const bubbleMax = 460.0;
+  static const offerMax = 560.0;
+  static const sheetMax = 520.0;
+  static const dialogMax = 440.0;
+}
+
+/// Width classes shared by the shell, pages and individual cards.
+///
+/// Cards read the width of *their own* box through a `LayoutBuilder`, so a
+/// three-column desktop grid and a one-column phone stack can use the same
+/// widget without guessing the window size.
+abstract final class SparkBreakpoints {
+  /// Below this, cards drop secondary rows and side actions collapse.
+  static const compact = 420.0;
+
+  /// Side rail appears at this window width.
+  static const rail = 880.0;
+
+  /// Rail gains its labels at this width.
+  static const railExpanded = 1120.0;
 }
 
 abstract final class SparkRadii {
-  static const xs = 4.0;
-  static const sm = 8.0;
-  static const md = 10.0;
-  static const lg = 14.0;
-  static const xl = 18.0;
+  static const xs = 6.0;
+  static const sm = 10.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 22.0;
+  static const xxl = 28.0;
   static const pill = 999.0;
 }
 
@@ -284,7 +338,11 @@ abstract final class SparkMotion {
   static const fast = Duration(milliseconds: 140);
   static const base = Duration(milliseconds: 200);
   static const slow = Duration(milliseconds: 280);
-  static const page = Duration(milliseconds: 320);
+
+  /// A surface pushed on top of the tabs: one fade plus a 1.4 % rise. Tabs
+  /// themselves are not animated (their branches swap in an [IndexedStack]),
+  /// so this only covers pushes such as History, Trusted devices and Send.
+  static const page = Duration(milliseconds: 240);
   static const hero = Duration(milliseconds: 560);
   static const celebrate = Duration(milliseconds: 800);
   static const logoStart = Duration(milliseconds: 1100);

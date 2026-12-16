@@ -8,6 +8,7 @@ import 'package:sparkdrop/core/bridge/node_service.dart';
 import 'package:sparkdrop/core/desktop/app_installer.dart';
 import 'package:sparkdrop/core/desktop/app_maintenance.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
+import 'package:sparkdrop/core/platform/receive_folders.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/motion_scope.dart';
@@ -204,7 +205,7 @@ class SettingsScreen extends ConsumerWidget {
                       child: _ValueText(
                         Platform.isAndroid
                             ? receiveFolder
-                            : status?.receiveDir ?? '~/Downloads/SparkDrop',
+                            : status?.receiveDir ?? kDesktopReceiveFolderLabel,
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -313,6 +314,7 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               _SettingRow(
                 title: l10n.trustedDevices,
+                subtitle: l10n.devicesRowHint,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -331,7 +333,27 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                onTap: () => context.go('/devices'),
+                onTap: () => context.push('/trusted'),
+              ),
+              _SettingRow(
+                title: l10n.historyTitle,
+                subtitle: l10n.historyRowHint,
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: palette.textTertiary,
+                ),
+                onTap: () => context.push('/history'),
+              ),
+              _SettingRow(
+                title: l10n.connectionCenter,
+                subtitle: l10n.connectionRowHint,
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: palette.textTertiary,
+                ),
+                onTap: () => context.push('/connection'),
               ),
               _SettingRow(
                 title: l10n.diagnostics,

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Current schema version. Bump on every migration.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// SQL executed when creating a fresh database.
 pub const SCHEMA_SQL: &str = r#"
@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS transfers (
     source_paths  TEXT,
     started_at    INTEGER NOT NULL,
     finished_at   INTEGER,
-    error_code    TEXT
+    error_code    TEXT,
+    items         TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_transfers_started_at
@@ -226,6 +227,9 @@ impl TrustStore {
                 connection
                     .execute_batch("ALTER TABLE trusted_devices ADD COLUMN addresses TEXT;")?;
             }
+            if !has_column(&connection, "transfers", "items")? {
+                connection.execute_batch("ALTER TABLE transfers ADD COLUMN items TEXT;")?;
+            }
             connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         // WAL keeps readers non-blocking while a transfer updates history.
@@ -394,8 +398,8 @@ impl TrustStore {
             "INSERT INTO transfers (
                  session_id, peer_id, direction, state, total_bytes, bytes_done,
                  file_count, files_done, save_path, source_paths, started_at, finished_at,
-                 error_code
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                 error_code, items
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT(session_id) DO UPDATE SET
                  state = excluded.state,
                  total_bytes = excluded.total_bytes,
@@ -405,7 +409,8 @@ impl TrustStore {
                  save_path = excluded.save_path,
                  source_paths = COALESCE(excluded.source_paths, transfers.source_paths),
                  finished_at = excluded.finished_at,
-                 error_code = excluded.error_code",
+                 error_code = excluded.error_code,
+                 items = COALESCE(excluded.items, transfers.items)",
             params![
                 record.session_id,
                 record.peer_id.as_slice(),
@@ -420,6 +425,7 @@ impl TrustStore {
                 record.started_at,
                 record.finished_at,
                 record.error_code,
+                record.items,
             ],
         )?;
         Ok(())
@@ -461,7 +467,7 @@ impl TrustStore {
         let mut statement = self.connection.prepare(
             "SELECT session_id, peer_id, direction, state, total_bytes, bytes_done,
                     file_count, files_done, save_path, source_paths, started_at, finished_at,
-                    error_code
+                    error_code, items
              FROM transfers ORDER BY started_at DESC LIMIT ?1",
         )?;
         let rows = statement.query_map(params![i64::from(limit)], row_to_transfer)?;
@@ -477,7 +483,7 @@ impl TrustStore {
         let mut statement = self.connection.prepare(
             "SELECT session_id, peer_id, direction, state, total_bytes, bytes_done,
                     file_count, files_done, save_path, source_paths, started_at, finished_at,
-                    error_code
+                    error_code, items
              FROM transfers WHERE state NOT IN ('completed', 'failed', 'cancelled')
              ORDER BY started_at DESC LIMIT ?1",
         )?;
@@ -487,6 +493,33 @@ impl TrustStore {
             records.push(row?);
         }
         Ok(records)
+    }
+
+    /// Delete one transfer row by session id.
+    ///
+    /// The Media tab removes a received entry from its own list without
+    /// touching the file on disk.
+    pub fn remove_transfer(&self, session_id: &str) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "DELETE FROM transfers WHERE session_id = ?1",
+            params![session_id],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Delete transfer history rows, optionally only for one peer.
+    ///
+    /// Ending an ephemeral conversation calls this so the thread cannot be
+    /// restored from the store on the next launch.
+    pub fn clear_transfers(&self, peer_id: Option<[u8; 16]>) -> Result<usize, StoreError> {
+        let changed = match peer_id {
+            Some(id) => self.connection.execute(
+                "DELETE FROM transfers WHERE peer_id = ?1",
+                params![id.as_slice()],
+            )?,
+            None => self.connection.execute("DELETE FROM transfers", [])?,
+        };
+        Ok(changed)
     }
 }
 
@@ -507,6 +540,7 @@ fn row_to_transfer(row: &rusqlite::Row<'_>) -> rusqlite::Result<TransferRecord> 
         started_at: row.get(10)?,
         finished_at: row.get(11)?,
         error_code: row.get(12)?,
+        items: row.get(13)?,
     })
 }
 
@@ -555,6 +589,10 @@ pub struct TransferRecord {
     pub started_at: i64,
     pub finished_at: Option<i64>,
     pub error_code: Option<String>,
+    /// JSON array of top-level items a receive wrote, with the size and mtime
+    /// captured at completion so the UI can later report a deleted or changed
+    /// file. `None` for sends and for legacy rows.
+    pub items: Option<String>,
 }
 
 impl TransferRecord {
@@ -580,6 +618,7 @@ impl TransferRecord {
             started_at,
             finished_at: None,
             error_code: None,
+            items: None,
         }
     }
 }
@@ -672,6 +711,10 @@ mod tests {
         assert!(
             SCHEMA_SQL.contains("addresses"),
             "trusted devices need the multi-address column"
+        );
+        assert!(
+            SCHEMA_SQL.contains("items"),
+            "history needs the received-item metadata column"
         );
     }
 
@@ -842,6 +885,44 @@ mod tests {
         assert_eq!(listed[0].state, "completed");
         assert_eq!(listed[0].bytes_done, 1_000);
         assert!(store.list_unfinished(10).expect("unfinished").is_empty());
+    }
+
+    #[test]
+    fn received_items_roundtrip_and_can_be_removed() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut record = TransferRecord::new("s-2", [9; 16], TransferDirection::Receive, 10);
+        record.state = "completed".into();
+        record.items = Some(r#"[{"name":"photo.jpg","path":"/tmp/photo.jpg"}]"#.into());
+        store.record_transfer(&record).expect("insert");
+
+        let listed = store.list_transfers(10).expect("list");
+        assert_eq!(
+            listed[0].items.as_deref(),
+            Some(r#"[{"name":"photo.jpg","path":"/tmp/photo.jpg"}]"#)
+        );
+
+        assert!(store.remove_transfer("s-2").expect("remove"));
+        assert!(!store.remove_transfer("s-2").expect("remove again"));
+        assert!(store.list_transfers(10).expect("list empty").is_empty());
+    }
+
+    #[test]
+    fn clear_transfers_removes_one_peer_or_all() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut first = TransferRecord::new("s-1", [7; 16], TransferDirection::Send, 10);
+        first.state = "completed".into();
+        store.record_transfer(&first).expect("insert first");
+        let mut second = TransferRecord::new("s-2", [8; 16], TransferDirection::Receive, 11);
+        second.state = "completed".into();
+        store.record_transfer(&second).expect("insert second");
+
+        assert_eq!(store.clear_transfers(Some([7; 16])).expect("clear peer"), 1);
+        let listed = store.list_transfers(10).expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].session_id, "s-2");
+
+        assert_eq!(store.clear_transfers(None).expect("clear all"), 1);
+        assert!(store.list_transfers(10).expect("list empty").is_empty());
     }
 
     #[test]

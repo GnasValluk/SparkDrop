@@ -4,6 +4,80 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- **Ba tab: Trang chủ · Thiết bị/Đa phương tiện · Cài đặt.** Cửa sổ rộng dùng
+  `NavigationRail` 3 mục, cửa sổ hẹp dùng bottom `NavigationBar`; bỏ nút Cài
+  đặt riêng trên top bar và các màn phụ vẫn mở được từ Cài đặt.
+- **Trang chủ dạng bảng điều khiển:** trạng thái máy, thư mục nhận, việc đang
+  chạy (yêu cầu nhận, phiên truyền), lưới thiết bị gần đây và 4 tệp nhận gần
+  nhất; không lặp lại toàn bộ màn hội thoại.
+- **Tab Đa phương tiện có kiểm chứng tệp:** mỗi phiên nhận hoàn tất lưu tên,
+  đường dẫn, kích thước và mtime từng mục cấp cao nhất vào SQLite (schema v4,
+  cột `items`); lệnh node `media_list` trả trạng thái **Còn nguyên / Đã xoá /
+  Đã thay đổi / Chưa xác minh** như lịch sử tải xuống của trình duyệt. Có banner
+  tổng hợp, đường dẫn đã lưu, mở tệp/thư mục và xoá bản ghi (`history_remove`,
+  không xoá tệp).
+- **Gửi file như nhắn tin:** composer đính kèm tệp/thư mục/đường dẫn/dán; lịch
+  sử phiên hiển thị dạng bong bóng nhận/gửi/lỗi (`ChatReceiptCard`).
+- **Yêu cầu nhận inline:** thẻ `IncomingOfferCard` hiện ngay trong hội thoại
+  của thiết bị gửi với nút Nhận/Từ chối; chỉ tự nhận từ thiết bị tin cậy có bật
+  auto-accept. Desktop không còn tự bật hộp thoại yêu cầu nhận.
+- **Kết thúc phiên tạm thời:** xác nhận trước khi kết thúc; hủy giao dịch đang
+  chạy, từ chối yêu cầu đang chờ và xóa lịch sử của thiết bị đó khỏi SQLite
+  qua lệnh node `history_clear` (và `TrustStore::clear_transfers`).
+- **Mặc định nhận vào thư mục công khai:** desktop dùng `Downloads/SparkDrop`
+  (fallback nhãn thống nhất `kDesktopReceiveFolderLabel`); Android công bố từ
+  vùng đệm riêng sang `Download/SparkDrop` hoặc thư mục SAF đã chọn.
+
+### Changed
+
+- **Chuyển tab tức thời, giữ nguyên trạng thái từng tab:** ba tab giờ là ba
+  branch của `StatefulShellRoute.indexedStack`. Chọn tab chỉ đổi index của
+  `IndexedStack` trong một frame — không đẩy route, không cross-fade hai trang
+  đầy đủ (thứ làm màn hình tối đi ở giữa và rớt frame trên GPU yếu), và không
+  phát lại animation vào màn. Rời tab rồi quay lại vẫn giữ vị trí cuộn, thiết bị
+  đang chọn và segment Đa phương tiện; tab chỉ được dựng ở lần mở đầu tiên.
+- **Chuyển màn phụ mượt hơn:** `SparkMotion.page` từ 320 ms còn 240 ms, một
+  fade + nhích lên 1,4 % trên một curve; bỏ lớp opacity phủ toàn trang bên dưới.
+  Transition không còn tạo `CurvedAnimation` mỗi tick (mỗi lần tạo lại gắn thêm
+  một status listener vào route animation mà không gỡ), và mỗi trang nằm trong
+  `RepaintBoundary` riêng.
+- **Bớt rebuild khi node không đổi:** `poll` (2 lần/giây) so sánh payload thô với
+  lần trước và bỏ qua cập nhật state khi không có gì thay đổi, thay vì đánh thức
+  mọi màn hình đang theo dõi node hai lần mỗi giây.
+- **Điều hướng:** danh sách thiết bị tin cậy chuyển sang `/trusted` (mở từ Cài
+  đặt); `/devices` là tab hội thoại + đa phương tiện. Thiết bị đang chọn dùng
+  chung `selectedPeerProvider` giữa Trang chủ và tab Thiết bị.
+- **Màn phụ có thanh quay lại:** `/trusted`, `/history` và `/transfers` được bọc
+  trong `SubPageScaffold` (`Scaffold` + thanh 56 px có nút quay lại) thay vì dựa
+  vào `Scaffold` của shell; cũng sửa lỗi thiếu `Material` cho `InkWell` sau khi
+  các màn này rời khỏi shell. Thông báo ghép đôi mở `/trusted`.
+- **Cài đặt có tiêu đề trang** thay vì bắt đầu bằng nhóm cài đặt đầu tiên.
+- **Card tự responsive:** `DeviceCard`, `TransferCard`, `IncomingOfferCard`,
+  `ChatReceiptCard`, `ConversationPeerTile`, `MediaView` đo bề rộng chính card
+  bằng `LayoutBuilder` + token `SparkCardSize`/`SparkSizes`/`SparkBreakpoints`;
+  theme dùng nút pill và token bán kính/khoảng cách mới.
+- **Notice mở đúng ngữ cảnh:** thông báo yêu cầu nhận, tiến độ và hoàn tất điều
+  hướng về `/` thay vì `/transfers`.
+- **Tài liệu thiết kế:** cập nhật `docs/ui-ux-plan.md` theo mô hình ba tab, media
+  kiểm chứng trên đĩa, phiên tạm thời và card responsive.
+- **Ảnh chụp màn hình:** bộ ảnh desktop/mobile được dựng lại theo luồng mới —
+  Trang chủ, Thiết bị/hội thoại, Đa phương tiện, Cài đặt và Gửi — và README dẫn
+  thẳng các ảnh đó.
+
+### Fixed
+
+- **Thanh segment của tab Thiết bị tràn trên điện thoại:** `Row` không co giãn
+  nên nhãn **Đa phương tiện** bị cắt ở mép phải và `RenderFlex` tràn 46 px ở
+  390 px. Hai segment giờ nằm trong `Flexible`, nhãn một dòng có ellipsis; đã
+  quét 320/360/390/414 px cho toàn bộ route, không còn overflow.
+- **Tab đổi được giữ nguyên state:** trước đây chuyển tab đẩy route mới nên
+  mỗi lần quay lại tab cũ, danh sách hội thoại dựng lại từ đầu và mất vị trí
+  cuộn. Với branch `IndexedStack`, mỗi tab chỉ dựng một lần.
+
 ## [0.3.1] - 2026-12-10
 
 ### Added

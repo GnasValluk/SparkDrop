@@ -32,8 +32,8 @@ class DevicesScreen extends ConsumerWidget {
 
     return PageScroll(
       header: PageHeader(
-        title: l10n.devicesTitle,
-        subtitle: l10n.devicesSubtitle,
+        title: l10n.trustedTitle,
+        subtitle: l10n.devicesRowHint,
         trailing: Wrap(
           spacing: SparkSpacing.sm,
           runSpacing: SparkSpacing.sm,

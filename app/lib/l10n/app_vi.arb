@@ -581,5 +581,123 @@
   "profileHint": "Tự động thích nghi; Wi-Fi yếu dùng ít luồng; LAN nhanh dùng 8 luồng.",
   "autoSelectRoutes": "Tự chọn đường",
   "autoSelectRoutesHint": "Chọn đường nhanh và ổn định nhất; có thể ghi đè theo từng thiết bị",
-  "diagnosticsSparkline": "60 giây gần nhất"
+  "diagnosticsSparkline": "60 giây gần nhất",
+  "conversationNote": "Tin nhắn tự xoá khi bạn kết thúc phiên · TLS 1.3",
+  "conversations": "Hội thoại",
+  "endSession": "Kết thúc phiên",
+  "endSessionTitle": "Kết thúc phiên này?",
+  "endSessionBody": "Các phiên đang truyền sẽ bị huỷ, lời mời nhận bị từ chối và hội thoại này được xoá khỏi thiết bị.",
+  "endSessionAction": "Kết thúc & xoá",
+  "sessionCleared": "Đã kết thúc và xoá phiên",
+  "noConversationTitle": "Chưa có thiết bị nào gần đây",
+  "noConversationBody": "Ghép đôi thiết bị hoặc bật SparkDrop trên máy khác cùng mạng.",
+  "noMessagesTitle": "Bắt đầu hội thoại",
+  "noMessagesBody": "Gửi tệp như nhắn tin. Máy kia chỉ nhận khi đồng ý, hoặc tự động nhận nếu là thiết bị tin cậy.",
+  "composerHint": "Gửi tệp cho {name}",
+  "@composerHint": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "composerOffline": "{name} đang ngoại tuyến",
+  "@composerOffline": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "chooseFilesAction": "Tệp",
+  "chooseFolderAction": "Thư mục",
+  "enterPathAction": "Đường dẫn",
+  "pastePathAction": "Dán đường dẫn",
+  "incomingRequest": "Muốn gửi tệp",
+  "waitingConsent": "Đang chờ bạn đồng ý",
+  "receivingAuto": "Tự động nhận · thiết bị tin cậy",
+  "trustedAutoHint": "Thiết bị tin cậy có bật tự động nhận sẽ nhận mà không cần hỏi.",
+  "sessionActive": "Đang hoạt động",
+  "messageSentTitle": "Đã gửi",
+  "messageReceivedTitle": "Đã nhận",
+  "messageFailedTitle": "Thất bại",
+  "filesCount": "{count} tệp",
+  "@filesCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "sendTo": "Gửi cho {name}",
+  "@sendTo": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "historyRowHint": "Các phiên gần đây được lưu trên node",
+  "devicesRowHint": "Ghép đôi, xoá hoặc xem thiết bị đã biết",
+  "connectionRowHint": "Kết nối nội bộ, Wi-Fi Direct và ghép thủ công",
+  "openSettings": "Mở cài đặt",
+  "noActivityPreview": "Chưa có tin nhắn",
+  "activeNow": "Đang truyền",
+  "offersWaiting": "{count} lời mời",
+  "@offersWaiting": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "tabHome": "Trang chủ",
+  "tabDevices": "Thiết bị",
+  "tabSettings": "Cài đặt",
+  "devicesSegmentDevices": "Thiết bị",
+  "devicesSegmentMedia": "Đa phương tiện",
+  "homeTitle": "Trang chủ",
+  "homeLead": "Máy này, việc đang chạy và những gì bạn đã nhận.",
+  "homeStatusOnline": "{count} trực tuyến",
+  "@homeStatusOnline": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "homeStatusReady": "Sẵn sàng nhận tệp",
+  "homeReceiveFolder": "Đang lưu vào",
+  "homeSendAction": "Gửi tệp",
+  "homePairAction": "Ghép đôi",
+  "homeOpenFolder": "Mở thư mục",
+  "homeActiveSection": "Đang diễn ra",
+  "homeDevicesSection": "Thiết bị",
+  "homeSeeAll": "Xem tất cả",
+  "homeNoPeers": "Chưa có thiết bị. Ghép đôi hoặc mở SparkDrop trên máy khác.",
+  "homeRecentMediaSection": "Nhận gần đây",
+  "homeRecentMediaHint": "Mỗi tệp đã lưu được kiểm tra lại trên đĩa",
+  "homeDevicePickerTitle": "Gửi tới",
+  "mediaTitle": "Đa phương tiện đã nhận",
+  "mediaSubtitle": "Đã lưu vào đĩa, kiểm tra trực tiếp",
+  "mediaEmptyTitle": "Chưa nhận được gì",
+  "mediaEmptyBody": "Các phiên bạn nhận sẽ hiện ở đây kèm thư mục đã lưu.",
+  "mediaIssuesTitle": "Một số tệp đã bị xoá hoặc thay đổi",
+  "mediaIssuesBody": "{missing} tệp bị xoá · {changed} tệp thay đổi",
+  "@mediaIssuesBody": {
+    "placeholders": {
+      "missing": { "type": "int" },
+      "changed": { "type": "int" }
+    }
+  },
+  "mediaSavedTo": "Đã lưu vào",
+  "mediaOpen": "Mở",
+  "mediaReveal": "Mở thư mục",
+  "mediaRemove": "Xoá",
+  "mediaRemoveTitle": "Xoá mục này?",
+  "mediaRemoveBody": "Chỉ xoá bản ghi lịch sử. Tệp vẫn còn trên máy.",
+  "mediaRemoved": "Đã xoá khỏi danh sách",
+  "mediaStatusOk": "Còn nguyên",
+  "mediaStatusMissing": "Đã xoá",
+  "mediaStatusModified": "Đã thay đổi",
+  "mediaStatusUnknown": "Chưa xác minh",
+  "mediaReceivedAt": "Nhận {when}",
+  "@mediaReceivedAt": {
+    "placeholders": {
+      "when": { "type": "String" }
+    }
+  },
+  "mediaAllItemsOk": "Mọi tệp vẫn khớp với lúc nhận",
+  "mediaItemMissing": "Đã bị xoá khỏi đĩa",
+  "mediaItemModified": "Kích thước hoặc ngày đã đổi",
+  "mediaItemUnknown": "Nhận trước khi có kiểm tra tệp",
+  "trustedTitle": "Thiết bị tin cậy"
 }

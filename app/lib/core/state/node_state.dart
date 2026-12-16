@@ -200,11 +200,19 @@ class NodeController extends Notifier<NodeState> {
     try {
       final snapshot = await NodeService.instance.poll();
       _maybeNotify(snapshot);
-      state = state.copyWith(
-        snapshot: snapshot,
-        loading: false,
-        clearError: true,
-      );
+      // The node answers twice a second. Re-publishing an identical payload
+      // rebuilds every screen that watches the node and steals frames from
+      // whatever animation is running, so keep the previous state object when
+      // there is nothing new to draw.
+      final unchanged =
+          snapshot == state.snapshot && !state.loading && state.error == null;
+      if (!unchanged) {
+        state = state.copyWith(
+          snapshot: snapshot,
+          loading: false,
+          clearError: true,
+        );
+      }
       if (PlatformIntegration.isAndroid) _updateForeground(snapshot);
       _pollTick += 1;
       if (_pollTick % 4 == 0) unawaited(_refreshPlatformLinks());
@@ -327,7 +335,7 @@ class NodeController extends Notifier<NodeState> {
               '${offer.peerName} · ${offer.name} · ${offer.items} '
               '${vietnamese ? 'mục' : 'items'} · ${formatBytes(offer.bytes)}',
           settings: notificationSettings,
-          route: '/transfers',
+          route: '/',
         ),
       );
     }
@@ -353,7 +361,7 @@ class NodeController extends Notifier<NodeState> {
             title: title,
             body: '${transfer.peerName}$size',
             settings: notificationSettings,
-            route: '/transfers',
+            route: '/',
           ),
         );
       }
@@ -371,7 +379,7 @@ class NodeController extends Notifier<NodeState> {
             title: title,
             body: '${transfer.peerName} · ${formatBytes(transfer.bytesDone)}',
             settings: notificationSettings,
-            route: '/transfers',
+            route: '/',
           ),
         );
         _emitAlert(
@@ -393,7 +401,7 @@ class NodeController extends Notifier<NodeState> {
                 ? transfer.peerName
                 : '${transfer.peerName} · ${transfer.error}',
             settings: notificationSettings,
-            route: '/transfers',
+            route: '/',
           ),
         );
         _emitAlert(
@@ -423,7 +431,7 @@ class NodeController extends Notifier<NodeState> {
               ? 'Mở SparkDrop để so sánh mã với $peer'
               : 'Open SparkDrop to compare the code with $peer',
           settings: notificationSettings,
-          route: '/devices',
+          route: '/trusted',
         ),
       );
     }
@@ -438,7 +446,7 @@ class NodeController extends Notifier<NodeState> {
           title: vietnamese ? 'Ghép đôi thất bại' : 'Pairing failed',
           body: pairing.error ?? pairing.peerName ?? '',
           settings: notificationSettings,
-          route: '/devices',
+          route: '/trusted',
         ),
       );
     }
@@ -452,7 +460,7 @@ class NodeController extends Notifier<NodeState> {
           body:
               pairing?.peerName ?? (vietnamese ? 'Thiết bị mới' : 'New device'),
           settings: notificationSettings,
-          route: '/devices',
+          route: '/trusted',
         ),
       );
     }
@@ -534,6 +542,31 @@ class NodeController extends Notifier<NodeState> {
 
   Future<void> cancel(ActiveTransfer transfer) async {
     await NodeService.instance.sessionAction(transfer.sessionId, 'cancel');
+    await _poll();
+  }
+
+  /// End a temporary conversation: cancel its live transfers, reject its
+  /// pending offers and delete its persisted history rows.
+  Future<void> clearSession(String peerId) async {
+    final snapshot = state.snapshot;
+    for (final offer in snapshot.offers) {
+      if (offer.peerId != peerId) continue;
+      try {
+        await NodeService.instance.respondOffer(offer.sessionId, false);
+      } catch (_) {
+        // Already answered or timed out.
+      }
+    }
+    for (final transfer in snapshot.transfers) {
+      if (transfer.peerId != peerId) continue;
+      if (!transfer.active || transfer.complete) continue;
+      try {
+        await NodeService.instance.sessionAction(transfer.sessionId, 'cancel');
+      } catch (_) {
+        // Receive sessions are cancelled by the peer side; nothing to send.
+      }
+    }
+    await NodeService.instance.clearHistory(peer: peerId);
     await _poll();
   }
 
@@ -623,6 +656,11 @@ class NodeController extends Notifier<NodeState> {
   }
 
   Future<List<HistoryEntry>> history() => NodeService.instance.history();
+
+  Future<List<MediaEntry>> mediaList() => NodeService.instance.mediaList();
+
+  Future<bool> removeMedia(String session) =>
+      NodeService.instance.removeHistory(session);
 
   Future<List<TrustedDeviceInfo>> trustedDevices() =>
       NodeService.instance.trustedList();

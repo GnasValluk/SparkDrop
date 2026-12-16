@@ -1,7 +1,7 @@
 name: sparkdrop
 description: "SparkDrop — fast, private local-network file transfer."
 publish_to: "none"
-version: 0.3.1+12
+version: 0.4.0+13
 
 environment:
   sdk: ^3.11.5

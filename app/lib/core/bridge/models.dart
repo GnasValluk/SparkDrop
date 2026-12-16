@@ -299,7 +299,7 @@ class PeerDevice {
   final String name;
   final String platform;
 
-  /// Application version advertised by the peer (`0.3.1`), or empty when the
+  /// Application version advertised by the peer (`0.4.0`), or empty when the
   /// peer predates the version trailer.
   final String version;
   final String? address;
@@ -482,12 +482,14 @@ class IncomingOffer {
     required this.bytes,
     required this.items,
     required this.scanning,
+    this.peerId = '',
   });
 
   factory IncomingOffer.fromJson(Map<String, dynamic> json) {
     return IncomingOffer(
       sessionId: json['session_id'] as String? ?? '',
       name: json['name'] as String? ?? 'Incoming transfer',
+      peerId: json['peer_id'] as String? ?? '',
       peerName: json['peer_name'] as String? ?? '',
       bytes: (json['bytes'] as num?)?.toInt() ?? 0,
       items: (json['items'] as num?)?.toInt() ?? 0,
@@ -497,6 +499,7 @@ class IncomingOffer {
 
   final String sessionId;
   final String name;
+  final String peerId;
   final String peerName;
   final int bytes;
   final int items;
@@ -709,11 +712,16 @@ class NodeSnapshot {
     this.pairing,
     this.probe,
     this.bench,
+    this.signature,
   });
 
-  factory NodeSnapshot.fromJson(Map<String, dynamic> json) {
+  factory NodeSnapshot.fromJson(
+    Map<String, dynamic> json, {
+    String? signature,
+  }) {
     final status = json['status'];
     return NodeSnapshot(
+      signature: signature,
       running: json['running'] as bool? ?? false,
       status: status is Map<String, dynamic>
           ? NodeStatus.fromJson(status)
@@ -767,10 +775,29 @@ class NodeSnapshot {
   final ProbeInfo? probe;
   final BenchInfo? bench;
 
+  /// Raw reply this snapshot was parsed from, set by [NodeService.poll].
+  ///
+  /// Two snapshots parsed from the same payload are interchangeable for the UI,
+  /// so the polling controller compares this to skip publishing a state update
+  /// that cannot change a single pixel. Snapshots built any other way carry no
+  /// signature and compare by identity.
+  final String? signature;
+
   List<PeerDevice> get trustedPeers =>
       peers.where((peer) => peer.trusted).toList();
   List<PeerDevice> get recentPeers =>
       peers.where((peer) => !peer.trusted).toList();
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! NodeSnapshot) return false;
+    final mine = signature;
+    return mine != null && mine == other.signature;
+  }
+
+  @override
+  int get hashCode => signature?.hashCode ?? identityHashCode(this);
 }
 
 @immutable
@@ -870,6 +897,102 @@ class HistoryEntry {
   bool get incomplete => state != 'completed';
   bool get resumable =>
       sent && !active && sourcePaths.length == 1 && incomplete;
+}
+
+/// One top-level file or folder that a completed receive saved.
+@immutable
+class MediaItem {
+  const MediaItem({
+    required this.name,
+    required this.path,
+    required this.size,
+    required this.dir,
+    required this.status,
+    this.modifiedAt,
+  });
+
+  factory MediaItem.fromJson(Map<String, dynamic> json) {
+    return MediaItem(
+      name: json['name'] as String? ?? '',
+      path: json['path'] as String? ?? '',
+      size: (json['size'] as num?)?.toInt() ?? 0,
+      modifiedAt: (json['modified_at'] as num?)?.toInt(),
+      dir: json['dir'] as bool? ?? false,
+      status: json['status'] as String? ?? 'unknown',
+    );
+  }
+
+  final String name;
+  final String path;
+  final int size;
+  final int? modifiedAt;
+  final bool dir;
+
+  /// `ok`, `missing`, `modified` or `unknown`.
+  final String status;
+
+  bool get missing => status == 'missing';
+  bool get modified => status == 'modified';
+  bool get intact => status == 'ok';
+}
+
+/// A completed receive shown in the Media tab, with a live file check.
+@immutable
+class MediaEntry {
+  const MediaEntry({
+    required this.sessionId,
+    required this.peerId,
+    required this.peerName,
+    required this.startedAt,
+    required this.bytes,
+    required this.fileCount,
+    required this.items,
+    required this.status,
+    required this.missingCount,
+    required this.changedCount,
+    this.finishedAt,
+    this.savePath,
+  });
+
+  factory MediaEntry.fromJson(Map<String, dynamic> json) {
+    return MediaEntry(
+      sessionId: json['session_id'] as String? ?? '',
+      peerId: json['peer_id'] as String? ?? '',
+      peerName: json['peer_name'] as String? ?? 'Unknown',
+      startedAt: (json['started_at'] as num?)?.toInt() ?? 0,
+      finishedAt: (json['finished_at'] as num?)?.toInt(),
+      savePath: json['save_path'] as String?,
+      bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+      fileCount: (json['file_count'] as num?)?.toInt() ?? 0,
+      items: [
+        for (final item in (json['items'] as List<dynamic>? ?? const []))
+          if (item is Map<String, dynamic>) MediaItem.fromJson(item),
+      ],
+      status: json['status'] as String? ?? 'unknown',
+      missingCount: (json['missing_count'] as num?)?.toInt() ?? 0,
+      changedCount: (json['changed_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String sessionId;
+  final String peerId;
+  final String peerName;
+  final int startedAt;
+  final int? finishedAt;
+  final String? savePath;
+  final int bytes;
+  final int fileCount;
+  final List<MediaItem> items;
+
+  /// `ok`, `missing`, `modified` or `unknown`.
+  final String status;
+  final int missingCount;
+  final int changedCount;
+
+  DateTime get receivedAt =>
+      DateTime.fromMillisecondsSinceEpoch((finishedAt ?? startedAt) * 1000);
+
+  bool get hasIssues => missingCount > 0 || changedCount > 0;
 }
 
 @immutable
