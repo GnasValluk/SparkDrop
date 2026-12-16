@@ -26,6 +26,10 @@ Windows · Android · macOS · iOS · mutual TLS 1.3 · no account · no size li
   <a href="#community">Community</a>
 </p>
 
+<p align="center">
+  <a href="https://gnasvalluk.github.io/SparkDrop/"><strong>Landing page →</strong></a>
+</p>
+
 ---
 
 ## Download
@@ -175,6 +179,7 @@ SparkDrop/
 ├─ core/                 Cargo workspace
 │  └─ crates/            proto · net · engine · store · node · bridge · api · cli
 ├─ docs/                 protocol · architecture · android · windows · apple · brand · benchmarks
+├─ site/                 landing page (GitHub Pages)
 ├─ tools/                bench, fuzz
 ├─ scripts/              setup / check / run / package-windows
 │  └─ windows/           launcher source for the single-file .exe

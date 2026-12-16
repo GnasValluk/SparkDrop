@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Landing page (`site/`)**: trang giới thiệu tĩnh với hero, tính năng, ảnh
+  chụp Windows/Android có lightbox, sơ đồ bảo mật LAN, thẻ tải bản phát hành,
+  khối CLI và FAQ. Trang tự host Inter/JetBrains Mono, có giao diện sáng/tối,
+  menu mobile và tôn trọng `prefers-reduced-motion`.
+- **GitHub Pages**: workflow `.github/workflows/pages.yml` xuất bản `site/` lên
+  <https://gnasvalluk.github.io/SparkDrop/> mỗi khi `main` thay đổi trong `site/`.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
