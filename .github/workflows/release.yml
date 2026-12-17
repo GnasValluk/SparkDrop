@@ -45,6 +45,14 @@ jobs:
             echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           fi
           echo "Building SparkDrop $version for ${GITHUB_REF_NAME}"
+      - name: Validate release notes
+        run: |
+          tag="${{ steps.read.outputs.tag }}"
+          test -s "docs/releases/${tag}.md" || {
+            echo "Missing bilingual release notes: docs/releases/${tag}.md" >&2
+            exit 1
+          }
+          echo "Release notes: docs/releases/${tag}.md"
 
   windows:
     name: Windows .exe
@@ -198,6 +206,7 @@ jobs:
     needs: [prepare, windows, android, macos, ios-simulator]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           path: assets
@@ -209,6 +218,7 @@ jobs:
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           name: SparkDrop v${{ needs.prepare.outputs.version }}
+          body_path: docs/releases/${{ needs.prepare.outputs.tag }}.md
           files: assets/*
           fail_on_unmatched_files: true
           generate_release_notes: false

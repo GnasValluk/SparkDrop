@@ -4,6 +4,33 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-17
+
+### Changed
+
+- **Giao diện trò chuyện trên điện thoại gọn và rõ hơn:** màn hình hẹp hiển thị
+  danh sách hội thoại toàn chiều rộng với tiêu đề, nút làm mới và nút **Ghép
+  đôi**; chạm vào một thiết bị để mở hội thoại toàn màn hình kèm nút quay lại.
+  Mỗi dòng có trạng thái trực tuyến/ngoại tuyến, xem trước tin nhắn và huy hiệu
+  chưa đọc. Bố cục hai cột trên máy tính để bàn được giữ nguyên.
+- **Hộp thoại ghép đôi rõ ràng hơn:** luôn có hai chế độ chuyển qua lại bằng một
+  lần chạm — **Máy này hiện mã** (QR, mã 6 số, địa chỉ) và **Nhập mã máy kia**
+  (quét QR, dán liên kết, chọn thiết bị gần đây hoặc nhập địa chỉ + mã 6 số).
+  Bỏ trường nhập liên kết QR trùng lặp, dùng token màu/kích thước của giao diện,
+  bản địa hóa nhãn mã và thêm hướng dẫn ngắn cho từng bước.
+- **Phát hiện thiết bị trực tuyến/ngoại tuyến kịp thời:** announce multicast
+  định kỳ rút từ 30 s xuống 5 s; danh sách online chỉ gồm thiết bị được nghe
+  trong 12 s gần nhất (bảng vẫn giữ địa chỉ tới 30 s thay vì 90 s). Node giảm
+  thời gian chờ trước khi báo offline từ 25 s xuống 6 s, nên máy tắt/ngủ chuyển
+  ngoại tuyến trong vài giây; thiết bị đã ghép đôi vẫn giữ địa chỉ đã nhớ còn
+  thiết bị lạ hết hạn sẽ bị gỡ.
+
+### Fixed
+
+- **Mô tả phát hành không còn trống:** quy trình phát hành kiểm tra và đính kèm
+  ghi chú song ngữ Anh/Việt từ `docs/releases/<tag>.md`; bổ sung ghi chú cho
+  v0.5.1 và v0.5.0.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added
