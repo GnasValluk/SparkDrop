@@ -1,23 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/link_badge.dart';
-import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/features/devices/widgets/qr_scanner_page.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 enum PairMode { receive, send }
 
 /// Two-way pairing flow backed by the Rust node.
 ///
 /// `receive` shows this device's PIN and QR link; `send` accepts the other
-/// device's PIN or QR link. The SAS confirmation appears as soon as the node
-/// reports it, and the dialog closes once trust is stored.
+/// device's PIN or QR link. Both modes stay one tap apart so the user can
+/// switch direction at any point before the SAS confirmation. The SAS
+/// confirmation appears as soon as the node reports it, and the dialog closes
+/// once trust is stored.
 class PairDeviceDialog extends ConsumerStatefulWidget {
   const PairDeviceDialog({
     super.key,
@@ -58,11 +61,11 @@ class PairDeviceDialog extends ConsumerStatefulWidget {
 class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   final _address = TextEditingController();
   final _pin = TextEditingController();
-  final _qr = TextEditingController();
+  final _pinFocus = FocusNode();
   late PairMode _mode = widget.initialMode;
   String? _receiveKind;
-  bool _started = false;
   bool _busy = false;
+  bool _successScheduled = false;
   String? _localError;
 
   @override
@@ -72,8 +75,11 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
     if (widget.initialAddress != null) {
       _address.text = widget.initialAddress!;
     }
+    _busy = _mode == PairMode.receive;
     if (_mode == PairMode.receive) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _startReceive());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_startReceive(alreadyBusy: true)),
+      );
     }
   }
 
@@ -81,16 +87,17 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   void dispose() {
     _address.dispose();
     _pin.dispose();
-    _qr.dispose();
+    _pinFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _startReceive() async {
-    setState(() {
-      _busy = true;
-      _localError = null;
-      _started = true;
-    });
+  Future<void> _startReceive({bool alreadyBusy = false}) async {
+    if (mounted && !alreadyBusy) {
+      setState(() {
+        _busy = true;
+        _localError = null;
+      });
+    }
     try {
       await ref
           .read(nodeProvider.notifier)
@@ -104,38 +111,74 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
 
   /// Restart the receive ticket so the QR/address uses another interface.
   Future<void> _pickReceiveKind(String kind) async {
+    if (_busy) return;
     final next = kind == 'auto' ? null : kind;
     if (_receiveKind == next) return;
-    setState(() => _receiveKind = next);
-    await ref.read(nodeProvider.notifier).cancelPairing();
-    await _startReceive();
+    setState(() {
+      _receiveKind = next;
+      _busy = true;
+      _localError = null;
+    });
+    try {
+      await ref.read(nodeProvider.notifier).cancelPairing();
+    } catch (_) {
+      // Starting a fresh ticket below overwrites any stale pairing state.
+    }
+    if (!mounted) return;
+    await _startReceive(alreadyBusy: true);
   }
 
-  Future<void> _startSend() async {
+  Future<void> _switchMode(PairMode mode) async {
+    if (_busy) return;
+    final pairing = ref.read(nodeProvider).snapshot.pairing;
+    if (mode == _mode) {
+      if (mode == PairMode.send) return;
+      if (pairing != null && !pairing.failed && !pairing.succeeded) return;
+    }
+    setState(() {
+      _mode = mode;
+      _localError = null;
+      _busy = true;
+    });
+    try {
+      if (pairing != null) {
+        await ref.read(nodeProvider.notifier).cancelPairing();
+      }
+    } catch (_) {
+      // The next receive ticket replaces the pairing state anyway.
+    }
+    if (!mounted) return;
+    if (mode == PairMode.receive) {
+      await _startReceive(alreadyBusy: true);
+    } else {
+      setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _startSend({String? qr}) async {
     final l10n = AppLocalizations.of(context);
     final address = _address.text.trim();
     final pin = _pin.text.trim();
-    final qr = _qr.text.trim();
-    if (qr.isEmpty && address.isEmpty) {
+    final link = qr?.trim() ?? '';
+    if (link.isEmpty && address.isEmpty) {
       setState(() => _localError = l10n.pairNeedTarget);
       return;
     }
-    if (qr.isEmpty && !RegExp(r'^\d{6}$').hasMatch(pin)) {
+    if (link.isEmpty && !RegExp(r'^\d{6}$').hasMatch(pin)) {
       setState(() => _localError = l10n.pairPinInvalid);
       return;
     }
     setState(() {
       _busy = true;
       _localError = null;
-      _started = true;
     });
     try {
       await ref
           .read(nodeProvider.notifier)
           .startPairSend(
-            address: address.isEmpty ? null : address,
-            pin: pin.isEmpty ? null : pin,
-            qr: qr.isEmpty ? null : qr,
+            address: link.isEmpty && address.isNotEmpty ? address : null,
+            pin: link.isEmpty && pin.isNotEmpty ? pin : null,
+            qr: link.isEmpty ? null : link,
           );
     } catch (error) {
       if (mounted) setState(() => _localError = error.toString());
@@ -145,8 +188,21 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   }
 
   Future<void> _close({bool result = false}) async {
-    await ref.read(nodeProvider.notifier).cancelPairing();
+    try {
+      await ref.read(nodeProvider.notifier).cancelPairing();
+    } catch (_) {
+      // Closing the dialog must succeed even if the node is restarting.
+    }
     if (mounted) Navigator.of(context).pop(result);
+  }
+
+  Future<void> _finishSuccess() async {
+    try {
+      await ref.read(nodeProvider.notifier).cancelPairing();
+    } catch (_) {
+      // Trust is already stored; closing is still safe.
+    }
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   bool get _cameraScanSupported {
@@ -165,8 +221,7 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
     try {
       final value = await QrScannerPage.show(context);
       if (value == null || !mounted) return;
-      _qr.text = value;
-      await _startSend();
+      await _startSend(qr: value);
     } catch (error) {
       if (mounted) setState(() => _localError = '$error');
     }
@@ -185,13 +240,14 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
       );
       return;
     }
-    _qr.text = text;
-    await _startSend();
+    await _startSend(qr: text);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
     final pairing = ref.watch(
       nodeProvider.select((state) => state.snapshot.pairing),
     );
@@ -204,54 +260,76 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
       _,
       next,
     ) {
-      if (next == null || !next.succeeded || _busy) return;
+      if (next == null || !next.succeeded || _busy || _successScheduled) {
+        return;
+      }
+      _successScheduled = true;
       Future<void>.delayed(const Duration(milliseconds: 900), () {
-        if (!context.mounted) return;
-        final navigator = Navigator.of(context);
-        if (navigator.canPop()) navigator.pop(true);
+        if (mounted) unawaited(_finishSuccess());
       });
     });
+
+    final succeeded = pairing?.succeeded ?? false;
+    final needsSas = pairing?.needsSas ?? false;
+    final failed = pairing?.failed ?? false;
+    final active =
+        pairing != null && !failed && !succeeded && !needsSas && !_busy;
+    final showModes = !succeeded && !needsSas;
+    final errorText =
+        _localError ??
+        (failed && pairing?.error != null ? pairing!.error : null);
 
     return AlertDialog(
       title: Text(l10n.pairTitle),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 430),
+        constraints: const BoxConstraints(maxWidth: SparkSizes.dialogMax),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!_started && pairing == null) ...[
+              if (showModes) ...[
                 _ModeChoice(
                   mode: _mode,
-                  onChanged: (mode) => setState(() => _mode = mode),
+                  enabled: !_busy,
+                  onChanged: _switchMode,
                   receiveLabel: l10n.pairShowCode,
                   sendLabel: l10n.pairEnterCode,
                 ),
-                const SizedBox(height: SparkSpacing.lg),
+                const SizedBox(height: SparkSpacing.md),
               ],
-              if (pairing == null && !_started && _mode == PairMode.receive)
-                Text(
-                  l10n.pairReceiveHint,
-                  style: Theme.of(context).textTheme.bodySmall,
-                )
-              else if (pairing == null && !_started)
-                _sendForm(l10n, nearby)
-              else if (pairing == null)
+              if (succeeded)
+                _SuccessBody(label: l10n.pairSuccess(pairing?.peerName ?? ''))
+              else if (needsSas)
+                _sasBody(l10n, pairing!)
+              else if (_busy)
                 const Center(
                   child: Padding(
                     padding: EdgeInsets.all(SparkSpacing.xl),
                     child: CircularProgressIndicator(),
                   ),
                 )
+              else if (active)
+                _pairingBody(l10n, pairing)
+              else if (_mode == PairMode.receive)
+                _receiveIntro(l10n)
               else
-                _pairingBody(l10n, pairing),
-              if (_localError != null || pairing?.error != null) ...[
+                _sendForm(l10n, nearby),
+              if (errorText != null) ...[
                 const SizedBox(height: SparkSpacing.md),
-                Text(
-                  _localError ?? pairing!.error!,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: SparkPalette.of(context).danger,
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(SparkSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: palette.danger.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(SparkRadii.sm),
+                    border: Border.all(
+                      color: palette.danger.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Text(
+                    errorText,
+                    style: text.bodySmall?.copyWith(color: palette.danger),
                   ),
                 ),
               ],
@@ -261,19 +339,20 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _busy
-              ? null
-              : () => _close(result: pairing?.succeeded ?? false),
-          child: Text(
-            pairing?.succeeded ?? false ? l10n.commonClose : l10n.cancel,
-          ),
+          onPressed: _busy ? null : () => _close(result: succeeded),
+          child: Text(succeeded ? l10n.commonClose : l10n.cancel),
         ),
-        if (pairing == null && _mode == PairMode.send && !_started)
+        if (!succeeded && !needsSas && !_busy && _mode == PairMode.receive)
+          FilledButton(
+            onPressed: _startReceive,
+            child: Text(l10n.pairTryAgain),
+          ),
+        if (!succeeded && !needsSas && _mode == PairMode.send)
           FilledButton(
             onPressed: _busy ? null : _startSend,
-            child: Text(l10n.pairConfirm),
+            child: Text(l10n.pairAction),
           ),
-        if (pairing?.needsSas ?? false) ...[
+        if (needsSas) ...[
           TextButton(
             onPressed: () =>
                 ref.read(nodeProvider.notifier).confirmPairing(false),
@@ -289,42 +368,92 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
     );
   }
 
+  Widget _receiveIntro(AppLocalizations l10n) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.qr_code_2_rounded,
+          size: SparkSizes.iconLg,
+          color: SparkPalette.of(context).accentText,
+        ),
+        const SizedBox(width: SparkSpacing.sm),
+        Expanded(child: Text(l10n.pairReceiveSteps, style: text.bodySmall)),
+      ],
+    );
+  }
+
   Widget _sendForm(AppLocalizations l10n, List<PeerDevice> nearby) {
     final text = Theme.of(context).textTheme;
     final palette = SparkPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l10n.pairBody, style: text.bodySmall),
-        const SizedBox(height: SparkSpacing.lg),
+        Text(l10n.pairSendSteps, style: text.bodySmall),
+        const SizedBox(height: SparkSpacing.md),
+        if (_cameraScanSupported) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _scanQr,
+              icon: const Icon(
+                Icons.qr_code_scanner_rounded,
+                size: SparkSizes.iconMd,
+              ),
+              label: Text(l10n.pairScanQrAction),
+            ),
+          ),
+          const SizedBox(height: SparkSpacing.xs),
+          Center(
+            child: TextButton.icon(
+              onPressed: _busy ? null : _pasteLink,
+              icon: const Icon(
+                Icons.content_paste_rounded,
+                size: SparkSizes.iconSm,
+              ),
+              label: Text(l10n.pairPasteLink),
+            ),
+          ),
+        ] else ...[
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _pasteLink,
+              icon: const Icon(
+                Icons.content_paste_rounded,
+                size: SparkSizes.iconMd,
+              ),
+              label: Text(l10n.pairPasteLink),
+            ),
+          ),
+          const SizedBox(height: SparkSpacing.xs),
+          Text(l10n.pairQrHint, style: text.labelSmall),
+        ],
+        const SizedBox(height: SparkSpacing.md),
+        _OrDivider(label: l10n.pairOr),
+        const SizedBox(height: SparkSpacing.md),
         Row(
           children: [
-            if (_cameraScanSupported) ...[
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _scanQr,
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                  label: Text(l10n.pairScanQrAction),
-                ),
-              ),
-              const SizedBox(width: SparkSpacing.sm),
-            ],
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _busy ? null : _pasteLink,
-                icon: const Icon(Icons.content_paste_rounded, size: 18),
-                label: Text(l10n.pairPasteLink),
-              ),
+            Icon(
+              Icons.devices_other_rounded,
+              size: SparkSizes.iconSm,
+              color: palette.textSecondary,
+            ),
+            const SizedBox(width: SparkSpacing.xs),
+            Text(
+              l10n.pairNearbyDevices,
+              style: text.labelMedium?.copyWith(color: palette.textSecondary),
             ),
           ],
         ),
-        const SizedBox(height: SparkSpacing.lg),
-        if (nearby.isNotEmpty) ...[
+        const SizedBox(height: SparkSpacing.xs),
+        if (nearby.isEmpty)
           Text(
-            l10n.pairNearbyDevices,
-            style: text.labelMedium?.copyWith(color: palette.textSecondary),
-          ),
-          const SizedBox(height: SparkSpacing.xs),
+            l10n.pairNoNearby,
+            style: text.labelSmall?.copyWith(color: palette.textTertiary),
+          )
+        else ...[
           Text(
             l10n.pairNearbyHint,
             style: text.labelSmall?.copyWith(color: palette.textTertiary),
@@ -336,62 +465,93 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
             children: [
               for (final peer in nearby)
                 ActionChip(
-                  avatar: Icon(peer.icon, size: 16),
+                  avatar: Icon(peer.icon, size: SparkSizes.iconSm),
                   label: Text(peer.name),
                   onPressed: _busy
                       ? null
                       : () {
                           setState(() {
                             _address.text = peer.address ?? '';
-                            _qr.clear();
                             _localError = null;
                           });
+                          _pinFocus.requestFocus();
                         },
                 ),
             ],
           ),
-          const SizedBox(height: SparkSpacing.lg),
         ],
+        const SizedBox(height: SparkSpacing.lg),
+        Text(
+          l10n.pairManualEntry,
+          style: text.labelMedium?.copyWith(color: palette.textSecondary),
+        ),
+        const SizedBox(height: SparkSpacing.sm),
         TextField(
           controller: _address,
+          enabled: !_busy,
           onChanged: (_) {
-            if (_qr.text.isNotEmpty) _qr.clear();
+            if (_localError != null) setState(() => _localError = null);
           },
           decoration: InputDecoration(
             labelText: l10n.pairAddress,
             hintText: '192.168.1.24',
             helperText: l10n.pairAddressHint,
             helperMaxLines: 2,
-            prefixIcon: const Icon(Icons.lan_outlined, size: 18),
+            prefixIcon: const Icon(Icons.lan_outlined, size: SparkSizes.iconMd),
           ),
         ),
         const SizedBox(height: SparkSpacing.md),
         TextField(
           controller: _pin,
+          focusNode: _pinFocus,
+          enabled: !_busy,
           maxLength: 6,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           onChanged: (_) {
-            if (_qr.text.isNotEmpty) _qr.clear();
+            if (_localError != null) setState(() => _localError = null);
           },
-          style: SparkType.mono(size: 24, weight: 600),
-          decoration: const InputDecoration(
+          style: SparkType.mono(
+            size: SparkSizes.pairCodeInput,
+            weight: 600,
+            color: palette.textPrimary,
+          ),
+          decoration: InputDecoration(
             counterText: '',
             hintText: '••••••',
-            labelText: 'PIN',
+            labelText: l10n.pairCodeLabel,
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _sasBody(AppLocalizations l10n, PairingState pairing) {
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.pairSasTitle, style: text.titleMedium),
         const SizedBox(height: SparkSpacing.sm),
-        TextField(
-          controller: _qr,
-          decoration: InputDecoration(
-            labelText: l10n.pairScanQr,
-            hintText: 'sparkdrop://pair?...',
-            prefixIcon: const Icon(Icons.qr_code_2_rounded, size: 18),
+        Text(l10n.pairSasBody, style: text.bodySmall),
+        const SizedBox(height: SparkSpacing.lg),
+        Center(
+          child: Text(
+            pairing.sas ?? '—',
+            style: SparkType.mono(
+              size: SparkSizes.sasDisplay,
+              weight: 700,
+              color: palette.textPrimary,
+            ),
           ),
         ),
-        const SizedBox(height: SparkSpacing.xs),
-        Text(l10n.pairQrHint, style: text.labelSmall),
+        const SizedBox(height: SparkSpacing.md),
+        Text(
+          '${l10n.pairPeer}: ${pairing.peerName ?? pairing.address ?? ''}',
+          style: text.bodySmall?.copyWith(color: palette.textTertiary),
+        ),
       ],
     );
   }
@@ -399,96 +559,73 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
   Widget _pairingBody(AppLocalizations l10n, PairingState pairing) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    if (pairing.succeeded) {
-      return Row(
-        children: [
-          Icon(Icons.verified_user_rounded, color: palette.success),
-          const SizedBox(width: SparkSpacing.sm),
-          Expanded(
-            child: Text(
-              l10n.pairSuccess(pairing.peerName ?? ''),
-              style: text.bodyMedium,
-            ),
-          ),
-        ],
-      );
-    }
-    if (pairing.needsSas) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.pairSasTitle, style: text.titleMedium),
-          const SizedBox(height: SparkSpacing.sm),
-          Text(l10n.pairSasBody, style: text.bodySmall),
-          const SizedBox(height: SparkSpacing.lg),
-          Center(
-            child: Text(
-              pairing.sas ?? '—',
-              style: SparkType.mono(
-                size: 40,
-                weight: 700,
-                color: palette.textPrimary,
-              ),
-            ),
-          ),
-          const SizedBox(height: SparkSpacing.md),
-          Text(
-            '${l10n.pairPeer}: ${pairing.peerName ?? pairing.address ?? ''}',
-            style: text.bodySmall?.copyWith(color: palette.textTertiary),
-          ),
-        ],
-      );
-    }
-    if (pairing.failed) {
-      return Text(
-        pairing.error ?? l10n.pairFailed,
-        style: text.bodyMedium?.copyWith(color: palette.danger),
-      );
-    }
     if (pairing.mode == 'receive') {
       return Column(
         children: [
-          _ReceiveLinkChoice(
-            selected: _receiveKind,
-            enabled: !_busy,
-            onSelected: _pickReceiveKind,
-          ),
-          const SizedBox(height: SparkSpacing.md),
           if (pairing.qr != null)
-            SparkCard(
-              padding: const EdgeInsets.all(SparkSpacing.md),
-              liftOnHover: false,
-              // QrImageView uses a LayoutBuilder, which cannot answer the
-              // intrinsic-width query AlertDialog performs. Sizing it here
-              // keeps the dialog layoutable while the QR still fills 190 px.
+            Container(
+              padding: const EdgeInsets.all(SparkSpacing.sm),
+              decoration: BoxDecoration(
+                color: palette.qrSurface,
+                borderRadius: BorderRadius.circular(SparkRadii.lg),
+                border: Border.all(color: palette.border),
+              ),
               child: SizedBox.square(
-                dimension: 190,
+                dimension: SparkSizes.qrPreview,
                 child: QrImageView(
                   data: pairing.qr!,
-                  size: 190,
-                  backgroundColor: Colors.white,
+                  size: SparkSizes.qrPreview,
+                  backgroundColor: palette.qrSurface,
                   padding: EdgeInsets.zero,
+                  eyeStyle: QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: palette.qrInk,
+                  ),
+                  dataModuleStyle: QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: palette.qrInk,
+                  ),
                 ),
               ),
             ),
-          const SizedBox(height: SparkSpacing.lg),
+          const SizedBox(height: SparkSpacing.md),
+          Text(l10n.pairReceiveHint, style: text.bodySmall),
+          const SizedBox(height: SparkSpacing.md),
           Text(l10n.pairPinTitle, style: text.labelMedium),
           const SizedBox(height: SparkSpacing.xs),
           Text(
             pairing.pin ?? '••••••',
             style: SparkType.mono(
-              size: 38,
+              size: SparkSizes.pinDisplay,
               weight: 700,
               color: palette.textPrimary,
             ),
           ),
-          const SizedBox(height: SparkSpacing.sm),
-          Text(
-            pairing.address ?? '',
-            style: SparkType.mono(size: 11, color: palette.textTertiary),
+          const SizedBox(height: SparkSpacing.xs),
+          if (pairing.address != null)
+            Text(
+              pairing.address!,
+              style: SparkType.mono(color: palette.textTertiary),
+            ),
+          const SizedBox(height: SparkSpacing.md),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(
+                width: SparkSizes.progressSm,
+                height: SparkSizes.progressSm,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: SparkSpacing.xs),
+              Text(l10n.pairWaiting, style: text.bodySmall),
+            ],
           ),
           const SizedBox(height: SparkSpacing.md),
-          Text(l10n.pairWaiting, style: text.bodySmall),
+          _ReceiveLinkChoice(
+            selected: _receiveKind,
+            enabled: !_busy,
+            onSelected: _pickReceiveKind,
+          ),
         ],
       );
     }
@@ -502,9 +639,54 @@ class _PairDeviceDialogState extends ConsumerState<PairDeviceDialog> {
           const SizedBox(height: SparkSpacing.xs),
           Text(
             pairing.address!,
-            style: SparkType.mono(size: 11, color: palette.textTertiary),
+            style: SparkType.mono(color: palette.textTertiary),
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _SuccessBody extends StatelessWidget {
+  const _SuccessBody({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SparkPalette.of(context);
+    return Row(
+      children: [
+        Icon(Icons.verified_user_rounded, color: palette.success),
+        const SizedBox(width: SparkSpacing.sm),
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+      ],
+    );
+  }
+}
+
+class _OrDivider extends StatelessWidget {
+  const _OrDivider({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(child: Divider(color: palette.border)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: SparkSpacing.sm),
+          child: Text(
+            label,
+            style: text.labelSmall?.copyWith(color: palette.textTertiary),
+          ),
+        ),
+        Expanded(child: Divider(color: palette.border)),
       ],
     );
   }
@@ -548,7 +730,7 @@ class _ReceiveLinkChoice extends StatelessWidget {
             ),
             for (final kind in _kinds)
               ChoiceChip(
-                avatar: Icon(linkKindIcon(kind), size: 15),
+                avatar: Icon(linkKindIcon(kind), size: SparkSizes.iconSm),
                 label: Text(linkKindLabel(l10n, kind)),
                 selected: selected == kind,
                 onSelected: enabled ? (_) => onSelected(kind) : null,
@@ -563,12 +745,14 @@ class _ReceiveLinkChoice extends StatelessWidget {
 class _ModeChoice extends StatelessWidget {
   const _ModeChoice({
     required this.mode,
+    required this.enabled,
     required this.onChanged,
     required this.receiveLabel,
     required this.sendLabel,
   });
 
   final PairMode mode;
+  final bool enabled;
   final ValueChanged<PairMode> onChanged;
   final String receiveLabel;
   final String sendLabel;
@@ -576,48 +760,77 @@ class _ModeChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
-    return Row(
-      children: [
-        for (final (value, label) in [
-          (PairMode.receive, receiveLabel),
-          (PairMode.send, sendLabel),
-        ])
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(right: SparkSpacing.sm),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(SparkRadii.sm),
-                onTap: () => onChanged(value),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: SparkSpacing.md,
-                    vertical: SparkSpacing.md,
+    final text = Theme.of(context).textTheme;
+    Widget option(PairMode value, IconData icon, String label) {
+      final selected = value == mode;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(SparkRadii.md),
+              onTap: enabled ? () => onChanged(value) : null,
+              child: AnimatedContainer(
+                duration: SparkMotion.fast,
+                curve: SparkMotion.standard,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SparkSpacing.sm,
+                  vertical: SparkSpacing.md,
+                ),
+                decoration: BoxDecoration(
+                  color: selected ? palette.brandSoft : palette.surfaceSunken,
+                  borderRadius: BorderRadius.circular(SparkRadii.md),
+                  border: Border.all(
+                    color: selected
+                        ? palette.accent.withValues(alpha: 0.5)
+                        : palette.border,
                   ),
-                  decoration: BoxDecoration(
-                    color: value == mode
-                        ? palette.brandSoft
-                        : palette.surfaceSunken,
-                    borderRadius: BorderRadius.circular(SparkRadii.sm),
-                    border: Border.all(
-                      color: value == mode
-                          ? palette.accent.withValues(alpha: 0.4)
-                          : palette.border,
-                    ),
-                  ),
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: value == mode
-                          ? palette.brand
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: SparkSizes.iconMd,
+                      color: selected
+                          ? palette.accentText
                           : palette.textSecondary,
                     ),
-                  ),
+                    const SizedBox(height: SparkSpacing.xs),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelMedium?.copyWith(
+                        color: selected
+                            ? palette.accentText
+                            : palette.textSecondary,
+                        fontVariations: [
+                          FontVariation('wght', selected ? 600 : 500),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-      ],
+        ),
+      );
+    }
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          option(PairMode.receive, Icons.qr_code_2_rounded, receiveLabel),
+          const SizedBox(width: SparkSpacing.sm),
+          option(PairMode.send, Icons.keyboard_rounded, sendLabel),
+        ],
+      ),
     );
   }
 }

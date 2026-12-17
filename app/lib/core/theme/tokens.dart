@@ -76,6 +76,8 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     required this.warning,
     required this.danger,
     required this.shadow,
+    required this.qrSurface,
+    required this.qrInk,
     required this.isDark,
   });
 
@@ -110,6 +112,11 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
   final Color warning;
   final Color danger;
   final Color shadow;
+
+  /// QR codes need a light quiet zone and dark modules regardless of theme so
+  /// cameras can scan them on both light and dark surfaces.
+  final Color qrSurface;
+  final Color qrInk;
   final bool isDark;
 
   static SparkPalette of(BuildContext context) =>
@@ -137,6 +144,8 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     warning: SparkColors.warningLight,
     danger: SparkColors.dangerLight,
     shadow: Color(0x14000000),
+    qrSurface: Color(0xFFFFFFFF),
+    qrInk: Color(0xFF000000),
     isDark: false,
   );
 
@@ -162,6 +171,8 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     warning: SparkColors.warningDark,
     danger: SparkColors.dangerDark,
     shadow: Color(0x00000000),
+    qrSurface: Color(0xFFFFFFFF),
+    qrInk: Color(0xFF000000),
     isDark: true,
   );
 
@@ -188,6 +199,8 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
     Color? warning,
     Color? danger,
     Color? shadow,
+    Color? qrSurface,
+    Color? qrInk,
     bool? isDark,
   }) {
     return SparkPalette(
@@ -212,6 +225,8 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
       warning: warning ?? this.warning,
       danger: danger ?? this.danger,
       shadow: shadow ?? this.shadow,
+      qrSurface: qrSurface ?? this.qrSurface,
+      qrInk: qrInk ?? this.qrInk,
       isDark: isDark ?? this.isDark,
     );
   }
@@ -242,6 +257,8 @@ class SparkPalette extends ThemeExtension<SparkPalette> {
       warning: mix(warning, other.warning),
       danger: mix(danger, other.danger),
       shadow: mix(shadow, other.shadow),
+      qrSurface: mix(qrSurface, other.qrSurface),
+      qrInk: mix(qrInk, other.qrInk),
       isDark: t < 0.5 ? isDark : other.isDark,
     );
   }
@@ -297,8 +314,10 @@ abstract final class SparkSizes {
   static const progress = 14.0;
   static const progressSm = 11.0;
   static const badgeMin = 18.0;
-  static const peerCardWidth = 168.0;
-  static const peerStripHeight = 88.0;
+  static const qrPreview = 196.0;
+  static const pairCodeInput = 26.0;
+  static const pinDisplay = 36.0;
+  static const sasDisplay = 40.0;
   static const sidebarWidth = 304.0;
   static const threadMax = 860.0;
   static const bubbleMax = 460.0;

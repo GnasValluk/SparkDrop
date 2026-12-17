@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/tokens.dart';
 
-/// One peer row/card in the conversation list.
+/// One peer row in the conversation list.
 class ConversationPeerTile extends StatelessWidget {
   const ConversationPeerTile({
     super.key,
@@ -13,10 +13,10 @@ class ConversationPeerTile extends StatelessWidget {
     required this.selected,
     required this.preview,
     required this.onTap,
+    this.statusLabel,
     this.pendingOffers = 0,
     this.unread = 0,
     this.active = false,
-    this.compact = false,
   });
 
   final String name;
@@ -25,13 +25,11 @@ class ConversationPeerTile extends StatelessWidget {
   final bool trusted;
   final bool selected;
   final String preview;
+  final String? statusLabel;
   final VoidCallback onTap;
   final int pendingOffers;
   final int unread;
   final bool active;
-
-  /// Horizontal strip card used on narrow layouts instead of a sidebar row.
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -53,8 +51,8 @@ class ConversationPeerTile extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Container(
-          width: compact ? SparkSizes.avatarSm : SparkSizes.avatarMd,
-          height: compact ? SparkSizes.avatarSm : SparkSizes.avatarMd,
+          width: SparkSizes.avatarMd,
+          height: SparkSizes.avatarMd,
           decoration: BoxDecoration(
             color: palette.surfaceSunken,
             borderRadius: BorderRadius.circular(SparkRadii.md),
@@ -104,100 +102,26 @@ class ConversationPeerTile extends StatelessWidget {
           )
         : null;
 
-    if (compact) {
-      return SizedBox(
-        width: SparkSizes.peerCardWidth,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(SparkRadii.lg),
-            child: AnimatedContainer(
-              duration: SparkMotion.fast,
-              padding: const EdgeInsets.all(SparkSpacing.md),
-              decoration: BoxDecoration(
-                color: selected ? palette.brandSoft : palette.surface,
-                borderRadius: BorderRadius.circular(SparkRadii.lg),
-                border: Border.all(
-                  color: selected ? palette.primary : palette.border,
-                ),
-              ),
-              child: Row(
-                children: [
-                  avatar,
-                  const SizedBox(width: SparkSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                name,
-                                style: text.labelLarge?.copyWith(
-                                  color: palette.textPrimary,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (trusted) ...[
-                              const SizedBox(width: 3),
-                              Icon(
-                                Icons.verified_user_rounded,
-                                size: SparkSizes.iconSm,
-                                color: palette.success,
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                preview,
-                                style: text.labelSmall?.copyWith(
-                                  color: palette.textTertiary,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (indicator != null) ...[
-                              const SizedBox(width: 4),
-                              indicator,
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    final previewStyle = text.bodySmall?.copyWith(color: palette.textTertiary);
+    final statusStyle = text.labelSmall?.copyWith(
+      color: online ? palette.success : palette.textTertiary,
+      fontVariations: const [FontVariation('wght', 600)],
+    );
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(SparkRadii.md),
+        borderRadius: BorderRadius.circular(SparkRadii.lg),
         child: AnimatedContainer(
           duration: SparkMotion.fast,
+          curve: SparkMotion.standard,
           padding: const EdgeInsets.all(SparkSpacing.md),
           decoration: BoxDecoration(
-            color: selected
-                ? palette.brandSoft
-                : palette.surfaceSunken.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(SparkRadii.md),
+            color: selected ? palette.brandSoft : palette.surface,
+            borderRadius: BorderRadius.circular(SparkRadii.lg),
             border: Border.all(
-              color: selected ? palette.borderStrong : Colors.transparent,
+              color: selected ? palette.borderStrong : palette.border,
             ),
           ),
           child: Row(
@@ -220,7 +144,7 @@ class ConversationPeerTile extends StatelessWidget {
                           ),
                         ),
                         if (trusted) ...[
-                          const SizedBox(width: 4),
+                          const SizedBox(width: SparkSpacing.xs),
                           Icon(
                             Icons.verified_user_rounded,
                             size: SparkSizes.iconSm,
@@ -230,10 +154,16 @@ class ConversationPeerTile extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      preview,
-                      style: text.bodySmall?.copyWith(
-                        color: palette.textTertiary,
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (statusLabel != null)
+                            TextSpan(
+                              text: '$statusLabel · ',
+                              style: statusStyle,
+                            ),
+                          TextSpan(text: preview, style: previewStyle),
+                        ],
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

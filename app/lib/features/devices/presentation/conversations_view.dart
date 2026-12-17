@@ -692,18 +692,6 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
         return a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
 
-    var selectedId = ref.watch(selectedPeerProvider);
-    if (selectedId == null || !peersById.containsKey(selectedId)) {
-      selectedId = peers.isEmpty ? null : peers.first.id;
-    }
-    final selected = selectedId == null ? null : peersById[selectedId];
-    if (selected != null && (snapshot.chatUnread[selected.id] ?? 0) > 0) {
-      final peerId = selected.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_markPeerRead(peerId));
-      });
-    }
-
     if (peers.isEmpty) {
       return EmptyState(
         icon: Icons.forum_outlined,
@@ -717,60 +705,75 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
       );
     }
 
+    final storedSelectedId = ref.watch(selectedPeerProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
         final gutter = SparkSpacing.gutter(constraints.maxWidth);
         final wide = constraints.maxWidth >= SparkBreakpoints.rail;
+        // On phones the list and the thread are separate screens: no peer is
+        // selected until the user taps a conversation (or arrives from Home).
+        final selectedId =
+            storedSelectedId != null && peersById.containsKey(storedSelectedId)
+            ? storedSelectedId
+            : (wide ? peers.first.id : null);
+        final selected = selectedId == null ? null : peersById[selectedId];
+        if (selected != null && (snapshot.chatUnread[selected.id] ?? 0) > 0) {
+          final peerId = selected.id;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_markPeerRead(peerId));
+          });
+        }
 
-        final thread = selected == null
-            ? const SizedBox.shrink()
-            : _ThreadPane(
-                key: ValueKey(selected.id),
-                peer: selected,
-                status: snapshot.status,
-                offers: _offersFor(selected, snapshot.offers),
-                activeTransfers: _activeFor(selected, snapshot.transfers),
-                history: _historyByPeer[selected.id] ?? const [],
-                messages: _messagesByPeer[selected.id] ?? const [],
-                nodeError: node.error,
-                online: selected.online,
-                ending: _endingPeerId == selected.id,
-                onRespondOffer: _respondOffer,
-                onPause: _pauseTransfer,
-                onCancel: _cancelTransfer,
-                onCompose: () => _showComposeActions(selected),
-                onSendText: (text) => _sendText(selected, text),
-                onShowMessageActions: (message) =>
-                    _showMessageActions(selected, message),
-                onRetryMessage: (message) => _retryMessage(selected, message),
-                onEndSession: () => _confirmEndSession(selected),
-                onPair: () => _pairPeer(selected),
-                onProbe: () => PeerProbeSheet.show(context, selected),
-                onRetry: _refresh,
-              );
+        Widget thread({required bool withBack}) {
+          if (selected == null) return const SizedBox.shrink();
+          return _ThreadPane(
+            key: ValueKey(selected.id),
+            peer: selected,
+            status: snapshot.status,
+            offers: _offersFor(selected, snapshot.offers),
+            activeTransfers: _activeFor(selected, snapshot.transfers),
+            history: _historyByPeer[selected.id] ?? const [],
+            messages: _messagesByPeer[selected.id] ?? const [],
+            nodeError: node.error,
+            online: selected.online,
+            ending: _endingPeerId == selected.id,
+            onBack: withBack
+                ? () => ref.read(selectedPeerProvider.notifier).select(null)
+                : null,
+            onRespondOffer: _respondOffer,
+            onPause: _pauseTransfer,
+            onCancel: _cancelTransfer,
+            onCompose: () => _showComposeActions(selected),
+            onSendText: (text) => _sendText(selected, text),
+            onShowMessageActions: (message) =>
+                _showMessageActions(selected, message),
+            onRetryMessage: (message) => _retryMessage(selected, message),
+            onEndSession: () => _confirmEndSession(selected),
+            onPair: () => _pairPeer(selected),
+            onProbe: () => PeerProbeSheet.show(context, selected),
+            onRetry: _refresh,
+          );
+        }
+
+        final list = _ConversationList(
+          peers: peers,
+          selectedId: wide ? selectedId : null,
+          gutter: gutter,
+          dense: !wide,
+          messagePreviewFor: (peer) =>
+              _previewFor(context, peer, snapshot.offers, snapshot.transfers),
+          pendingFor: (peer) => _offersFor(peer, snapshot.offers).length,
+          unreadFor: (peer) => snapshot.chatUnread[peer.id] ?? 0,
+          activeFor: (peer) => _activeFor(peer, snapshot.transfers).isNotEmpty,
+          onSelect: _selectPeer,
+          onPair: () => PairDeviceDialog.show(context),
+          onRefresh: _refresh,
+        );
 
         if (!wide) {
-          return Column(
-            children: [
-              _PeerStrip(
-                peers: peers,
-                selectedId: selectedId,
-                gutter: gutter,
-                messagePreviewFor: (peer) => _previewFor(
-                  context,
-                  peer,
-                  snapshot.offers,
-                  snapshot.transfers,
-                ),
-                pendingFor: (peer) => _offersFor(peer, snapshot.offers).length,
-                unreadFor: (peer) => snapshot.chatUnread[peer.id] ?? 0,
-                activeFor: (peer) =>
-                    _activeFor(peer, snapshot.transfers).isNotEmpty,
-                onSelect: _selectPeer,
-              ),
-              Divider(height: 1, color: palette.border),
-              Expanded(child: thread),
-            ],
+          return ColoredBox(
+            color: palette.canvas,
+            child: selected == null ? list : thread(withBack: true),
           );
         }
 
@@ -778,86 +781,10 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
           children: [
             SizedBox(
               width: SparkSizes.sidebarWidth,
-              child: ColoredBox(
-                color: palette.surface,
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        SparkSpacing.lg,
-                        SparkSpacing.md,
-                        SparkSpacing.sm,
-                        SparkSpacing.sm,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.conversations,
-                              style: Theme.of(context).textTheme.titleSmall,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: l10n.refresh,
-                            onPressed: _refresh,
-                            icon: const Icon(
-                              Icons.refresh_rounded,
-                              size: SparkSizes.iconMd,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(
-                          SparkSpacing.sm,
-                          0,
-                          SparkSpacing.sm,
-                          SparkSpacing.lg,
-                        ),
-                        itemCount: peers.length,
-                        itemBuilder: (context, index) {
-                          final peer = peers[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: SparkSpacing.xs,
-                            ),
-                            child: ConversationPeerTile(
-                              name: peer.name,
-                              icon: peer.icon,
-                              online: peer.online,
-                              trusted: peer.trusted,
-                              selected: peer.id == selectedId,
-                              preview: _previewFor(
-                                context,
-                                peer,
-                                snapshot.offers,
-                                snapshot.transfers,
-                              ),
-                              pendingOffers: _offersFor(
-                                peer,
-                                snapshot.offers,
-                              ).length,
-                              unread: snapshot.chatUnread[peer.id] ?? 0,
-                              active: _activeFor(
-                                peer,
-                                snapshot.transfers,
-                              ).isNotEmpty,
-                              onTap: () => _selectPeer(peer.id),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: ColoredBox(color: palette.surface, child: list),
             ),
             VerticalDivider(width: 1, color: palette.border),
-            Expanded(child: thread),
+            Expanded(child: thread(withBack: false)),
           ],
         );
       },
@@ -865,57 +792,111 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
   }
 }
 
-class _PeerStrip extends StatelessWidget {
-  const _PeerStrip({
+class _ConversationList extends StatelessWidget {
+  const _ConversationList({
     required this.peers,
     required this.selectedId,
     required this.gutter,
+    required this.dense,
     required this.messagePreviewFor,
     required this.pendingFor,
     required this.unreadFor,
     required this.activeFor,
     required this.onSelect,
+    required this.onPair,
+    required this.onRefresh,
   });
 
   final List<PeerDevice> peers;
   final String? selectedId;
   final double gutter;
+
+  /// True on phones where the list fills the screen instead of a sidebar.
+  final bool dense;
   final String Function(PeerDevice peer) messagePreviewFor;
   final int Function(PeerDevice peer) pendingFor;
   final int Function(PeerDevice peer) unreadFor;
   final bool Function(PeerDevice peer) activeFor;
   final ValueChanged<String> onSelect;
+  final VoidCallback onPair;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: SparkSizes.peerStripHeight,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(
-          horizontal: gutter,
-          vertical: SparkSpacing.sm,
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            dense ? gutter : SparkSpacing.md,
+            SparkSpacing.sm,
+            SparkSpacing.sm,
+            SparkSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.conversations,
+                  style: text.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                tooltip: l10n.refresh,
+                onPressed: onRefresh,
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  size: SparkSizes.iconMd,
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: onPair,
+                icon: const Icon(
+                  Icons.person_add_alt_1_rounded,
+                  size: SparkSizes.iconMd,
+                ),
+                label: Text(l10n.pairAction),
+              ),
+            ],
+          ),
         ),
-        itemCount: peers.length,
-        separatorBuilder: (context, index) =>
-            const SizedBox(width: SparkSpacing.sm),
-        itemBuilder: (context, index) {
-          final peer = peers[index];
-          return ConversationPeerTile(
-            name: peer.name,
-            icon: peer.icon,
-            online: peer.online,
-            trusted: peer.trusted,
-            selected: peer.id == selectedId,
-            preview: messagePreviewFor(peer),
-            pendingOffers: pendingFor(peer),
-            unread: unreadFor(peer),
-            active: activeFor(peer),
-            compact: true,
-            onTap: () => onSelect(peer.id),
-          );
-        },
-      ),
+        if (dense) Divider(height: 1, color: palette.border),
+        Expanded(
+          child: ListView.builder(
+            padding: EdgeInsets.fromLTRB(
+              dense ? gutter : SparkSpacing.sm,
+              dense ? SparkSpacing.sm : 0,
+              dense ? gutter : SparkSpacing.sm,
+              SparkSpacing.lg,
+            ),
+            itemCount: peers.length,
+            itemBuilder: (context, index) {
+              final peer = peers[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: SparkSpacing.sm),
+                child: ConversationPeerTile(
+                  name: peer.name,
+                  icon: peer.icon,
+                  online: peer.online,
+                  trusted: peer.trusted,
+                  selected: peer.id == selectedId,
+                  statusLabel: peer.online ? l10n.online : l10n.offline,
+                  preview: messagePreviewFor(peer),
+                  pendingOffers: pendingFor(peer),
+                  unread: unreadFor(peer),
+                  active: activeFor(peer),
+                  onTap: () => onSelect(peer.id),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -932,6 +913,7 @@ class _ThreadPane extends StatelessWidget {
     required this.nodeError,
     required this.online,
     required this.ending,
+    this.onBack,
     required this.onRespondOffer,
     required this.onPause,
     required this.onCancel,
@@ -954,6 +936,7 @@ class _ThreadPane extends StatelessWidget {
   final String? nodeError;
   final bool online;
   final bool ending;
+  final VoidCallback? onBack;
   final Future<void> Function(IncomingOffer offer, bool accept) onRespondOffer;
   final Future<void> Function(ActiveTransfer transfer) onPause;
   final Future<void> Function(ActiveTransfer transfer) onCancel;
@@ -1053,6 +1036,7 @@ class _ThreadPane extends StatelessWidget {
           autoTrusted: autoTrusted,
           ending: ending,
           online: online,
+          onBack: onBack,
           onProbe: onProbe,
           onEndSession: onEndSession,
         ),
@@ -1142,6 +1126,7 @@ class _ThreadHeader extends StatelessWidget {
     required this.autoTrusted,
     required this.ending,
     required this.online,
+    required this.onBack,
     required this.onProbe,
     required this.onEndSession,
   });
@@ -1151,6 +1136,7 @@ class _ThreadHeader extends StatelessWidget {
   final bool autoTrusted;
   final bool ending;
   final bool online;
+  final VoidCallback? onBack;
   final VoidCallback onProbe;
   final VoidCallback onEndSession;
 
@@ -1198,8 +1184,8 @@ class _ThreadHeader extends StatelessWidget {
 
         return Container(
           padding: EdgeInsets.symmetric(
-            horizontal: SparkSpacing.lg,
-            vertical: compact ? SparkSpacing.sm : SparkSpacing.md,
+            horizontal: compact ? SparkSpacing.md : SparkSpacing.lg,
+            vertical: compact ? SparkSpacing.xs : SparkSpacing.md,
           ),
           decoration: BoxDecoration(
             color: palette.canvas,
@@ -1207,8 +1193,19 @@ class _ThreadHeader extends StatelessWidget {
           ),
           child: Row(
             children: [
+              if (onBack != null) ...[
+                IconButton(
+                  tooltip: l10n.commonBack,
+                  onPressed: onBack,
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    size: SparkSizes.iconMd,
+                  ),
+                ),
+                const SizedBox(width: SparkSpacing.xs),
+              ],
               avatar,
-              const SizedBox(width: SparkSpacing.md),
+              SizedBox(width: compact ? SparkSpacing.sm : SparkSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

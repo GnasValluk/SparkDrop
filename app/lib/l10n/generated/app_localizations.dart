@@ -1247,13 +1247,13 @@ abstract class AppLocalizations {
   /// No description provided for @pairShowCode.
   ///
   /// In en, this message translates to:
-  /// **'Show my code'**
+  /// **'Show code on this device'**
   String get pairShowCode;
 
   /// No description provided for @pairEnterCode.
   ///
   /// In en, this message translates to:
-  /// **'Enter their code'**
+  /// **'Enter code from other device'**
   String get pairEnterCode;
 
   /// No description provided for @pairReceiveHint.
@@ -1261,6 +1261,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show this code on the other device, then confirm the same digits.'**
   String get pairReceiveHint;
+
+  /// No description provided for @pairReceiveSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'On the other device choose \"Enter code from other device\", then type this code or scan the QR. Scan this screen\'s QR for a one-tap pair.'**
+  String get pairReceiveSteps;
+
+  /// No description provided for @pairSendSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the QR shown on the other device, or pick a nearby device and type the 6-digit code it displays.'**
+  String get pairSendSteps;
+
+  /// No description provided for @pairOr.
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get pairOr;
+
+  /// No description provided for @pairAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair'**
+  String get pairAction;
+
+  /// No description provided for @pairTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get pairTryAgain;
+
+  /// No description provided for @pairCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get pairCodeLabel;
+
+  /// No description provided for @pairManualEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Or enter an address manually'**
+  String get pairManualEntry;
+
+  /// No description provided for @pairNoNearby.
+  ///
+  /// In en, this message translates to:
+  /// **'No nearby device found. Scan the QR code or enter its address below.'**
+  String get pairNoNearby;
 
   /// No description provided for @pairQrHint.
   ///
@@ -1325,7 +1373,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairPinInvalid.
   ///
   /// In en, this message translates to:
-  /// **'The PIN must have six digits.'**
+  /// **'The code must have six digits.'**
   String get pairPinInvalid;
 
   /// No description provided for @pairCameraUnavailable.

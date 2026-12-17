@@ -632,14 +632,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readyToSend => 'Ready to send';
 
   @override
-  String get pairShowCode => 'Show my code';
+  String get pairShowCode => 'Show code on this device';
 
   @override
-  String get pairEnterCode => 'Enter their code';
+  String get pairEnterCode => 'Enter code from other device';
 
   @override
   String get pairReceiveHint =>
       'Show this code on the other device, then confirm the same digits.';
+
+  @override
+  String get pairReceiveSteps =>
+      'On the other device choose \"Enter code from other device\", then type this code or scan the QR. Scan this screen\'s QR for a one-tap pair.';
+
+  @override
+  String get pairSendSteps =>
+      'Scan the QR shown on the other device, or pick a nearby device and type the 6-digit code it displays.';
+
+  @override
+  String get pairOr => 'or';
+
+  @override
+  String get pairAction => 'Pair';
+
+  @override
+  String get pairTryAgain => 'Try again';
+
+  @override
+  String get pairCodeLabel => '6-digit code';
+
+  @override
+  String get pairManualEntry => 'Or enter an address manually';
+
+  @override
+  String get pairNoNearby =>
+      'No nearby device found. Scan the QR code or enter its address below.';
 
   @override
   String get pairQrHint => 'Or paste a sparkdrop:// pair link.';
@@ -676,7 +703,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter an address or scan the other device\'s QR code.';
 
   @override
-  String get pairPinInvalid => 'The PIN must have six digits.';
+  String get pairPinInvalid => 'The code must have six digits.';
 
   @override
   String get pairCameraUnavailable =>

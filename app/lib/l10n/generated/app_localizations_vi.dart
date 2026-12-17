@@ -628,7 +628,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get readyToSend => 'Sẵn sàng gửi';
 
   @override
-  String get pairShowCode => 'Hiện mã của tôi';
+  String get pairShowCode => 'Máy này hiện mã';
 
   @override
   String get pairEnterCode => 'Nhập mã máy kia';
@@ -636,6 +636,33 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get pairReceiveHint =>
       'Hiện mã này trên máy kia, rồi xác nhận đúng sáu chữ số.';
+
+  @override
+  String get pairReceiveSteps =>
+      'Trên máy kia chọn \"Nhập mã máy kia\", rồi nhập mã này hoặc quét QR. Quét QR trên màn hình này để ghép chỉ với một lần chạm.';
+
+  @override
+  String get pairSendSteps =>
+      'Quét mã QR trên máy kia, hoặc chọn thiết bị gần đây và nhập mã 6 số đang hiện trên máy đó.';
+
+  @override
+  String get pairOr => 'hoặc';
+
+  @override
+  String get pairAction => 'Ghép đôi';
+
+  @override
+  String get pairTryAgain => 'Thử lại';
+
+  @override
+  String get pairCodeLabel => 'Mã 6 số';
+
+  @override
+  String get pairManualEntry => 'Hoặc nhập địa chỉ thủ công';
+
+  @override
+  String get pairNoNearby =>
+      'Không thấy thiết bị gần đây. Hãy quét mã QR hoặc nhập địa chỉ bên dưới.';
 
   @override
   String get pairQrHint => 'Hoặc dán liên kết sparkdrop://.';
@@ -672,7 +699,7 @@ class AppLocalizationsVi extends AppLocalizations {
       'Nhập địa chỉ hoặc quét mã QR trên thiết bị kia.';
 
   @override
-  String get pairPinInvalid => 'Mã PIN phải có sáu chữ số.';
+  String get pairPinInvalid => 'Mã phải có 6 chữ số.';
 
   @override
   String get pairCameraUnavailable =>

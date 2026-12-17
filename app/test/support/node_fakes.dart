@@ -33,6 +33,9 @@ class FakeNodeController extends NodeController {
   final List<String> removedMedia = <String>[];
   final List<String> markedReadPeers = <String>[];
   final List<String> removedMessages = <String>[];
+  final List<String?> pairReceives = <String?>[];
+  final List<({String? address, String? pin, String? qr})> pairSends = [];
+  int pairCancels = 0;
   final List<({String peer, List<String> paths})> sentTransfers = [];
   final List<
     ({
@@ -157,6 +160,29 @@ class FakeNodeController extends NodeController {
   @override
   Future<void> clearSession(String peerId) async {
     clearedPeers.add(peerId);
+  }
+
+  @override
+  Future<void> startPairReceive({String? kind}) async {
+    pairReceives.add(kind);
+  }
+
+  @override
+  Future<void> startPairSend({
+    String? address,
+    String? pin,
+    String? qr,
+    String? fingerprint,
+  }) async {
+    pairSends.add((address: address, pin: pin, qr: qr));
+  }
+
+  @override
+  Future<void> confirmPairing(bool accepted) async {}
+
+  @override
+  Future<void> cancelPairing() async {
+    pairCancels++;
   }
 
   @override

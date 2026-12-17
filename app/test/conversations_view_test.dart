@@ -74,25 +74,42 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('phone layout uses a compact peer strip without overflow', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 760);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'phone layout shows a full-width list then a thread with back navigation',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = FakeNodeController(snapshot: testSnapshot());
-    await tester.pumpWidget(_wrap(controller));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+      final controller = FakeNodeController(snapshot: testSnapshot());
+      await tester.pumpWidget(_wrap(controller));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('DESKTOP-7UN9CGG'), findsWidgets);
-    expect(find.text('Nhận'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(find.text('DESKTOP-7UN9CGG'), findsOneWidget);
+      expect(find.text('Nhận'), findsNothing);
+      expect(find.text('Ghép đôi'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      await tester.tap(find.text('DESKTOP-7UN9CGG'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Nhận'), findsOneWidget);
+      expect(find.byTooltip('Quay lại'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Nhận'), findsNothing);
+      expect(find.text('DESKTOP-7UN9CGG'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('history receipts render in the conversation thread', (
     tester,
