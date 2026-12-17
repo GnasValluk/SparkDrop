@@ -42,10 +42,20 @@ pub const ANNOUNCE_INTERVAL_EARLY: Duration = Duration::from_secs(2);
 pub const ANNOUNCE_EARLY_WINDOW: Duration = Duration::from_secs(10);
 
 /// Steady-state announce interval once the peer has been visible for a while.
-pub const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(30);
+///
+/// Short enough that a device that wakes or rejoins the network shows up in a
+/// few seconds, while the packet is tiny and cheap on a LAN.
+pub const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(5);
 
 /// A peer that has not been seen for this long is dropped from the table.
-pub const PEER_TTL: Duration = Duration::from_secs(90);
+pub const PEER_TTL: Duration = Duration::from_secs(30);
+
+/// How recently a peer must have announced to still be shown as online.
+///
+/// Covers two missed announces (`2 * ANNOUNCE_INTERVAL`) plus a little slack,
+/// so one lost UDP packet does not make a device flicker offline while a dead
+/// device is noticed quickly.
+pub const PRESENCE_TTL: Duration = Duration::from_secs(12);
 
 /// Multicast packet magic, wire version and size limits.
 const MAGIC: &[u8; 4] = b"MGD1";
@@ -404,7 +414,27 @@ impl DiscoveryTable {
     /// All live peers, sorted by name and then device id for stable output.
     #[must_use]
     pub fn list(&self) -> Vec<DiscoveredPeer> {
-        let mut peers: Vec<_> = self.peers.values().cloned().collect();
+        self.sorted(self.peers.values().cloned())
+    }
+
+    /// Peers seen within `max_age` of `now`, sorted by name and device id.
+    ///
+    /// The table keeps records for [`PEER_TTL`] so brief gaps do not lose
+    /// addresses, but presence consumers should use this window so a device
+    /// that stopped announcing is reported offline promptly instead of staying
+    /// "online" until the full table TTL expires.
+    #[must_use]
+    pub fn list_fresh(&self, now: Instant, max_age: Duration) -> Vec<DiscoveredPeer> {
+        self.sorted(
+            self.peers
+                .values()
+                .filter(|peer| now.saturating_duration_since(peer.last_seen) <= max_age)
+                .cloned(),
+        )
+    }
+
+    fn sorted(&self, peers: impl Iterator<Item = DiscoveredPeer>) -> Vec<DiscoveredPeer> {
+        let mut peers: Vec<_> = peers.collect();
         peers.sort_by(|left, right| {
             left.name
                 .to_lowercase()
@@ -897,10 +927,10 @@ impl DiscoverySession {
         self.table.list()
     }
 
-    /// The peers currently in the table.
+    /// Peers currently considered online (heard within [`PRESENCE_TTL`]).
     #[must_use]
     pub fn peers(&self) -> Vec<DiscoveredPeer> {
-        self.table.list()
+        self.table.list_fresh(Instant::now(), PRESENCE_TTL)
     }
 
     async fn send_announce(&self) {
@@ -1221,6 +1251,31 @@ mod tests {
         assert!(peer.sources.contains(DiscoverySource::MULTICAST));
         assert!(peer.sources.contains(DiscoverySource::UNICAST));
         assert_eq!(peer.addresses.len(), 2);
+    }
+
+    #[test]
+    fn fresh_list_hides_peers_that_stopped_announcing_before_the_table_ttl() {
+        let now = Instant::now();
+        let announcement = announcement();
+        let mut table = DiscoveryTable::new();
+        table.observe(DiscoveredPeer::from_announcement(
+            &announcement,
+            IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30)),
+            now,
+        ));
+        assert_eq!(
+            table
+                .list_fresh(now + Duration::from_secs(5), PRESENCE_TTL)
+                .len(),
+            1
+        );
+        assert!(
+            table
+                .list_fresh(now + PRESENCE_TTL + Duration::from_secs(1), PRESENCE_TTL)
+                .is_empty()
+        );
+        // Still retained in the table for address history until PEER_TTL.
+        assert_eq!(table.len(), 1);
     }
 
     #[test]

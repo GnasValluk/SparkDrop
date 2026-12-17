@@ -27,8 +27,8 @@ use thiserror::Error;
 pub use discovery::{
     ANNOUNCE_INTERVAL, ANNOUNCE_INTERVAL_EARLY, Announcement, DISCOVERY_GROUP, DISCOVERY_PORT,
     DiscoveredPeer, DiscoveryError, DiscoverySession, DiscoverySource, DiscoveryTable,
-    MAX_PACKET_LEN, MdnsAdvertiser, MdnsBrowser, MulticastDiscovery, PEER_TTL, local_addresses,
-    local_ipv4_interfaces,
+    MAX_PACKET_LEN, MdnsAdvertiser, MdnsBrowser, MulticastDiscovery, PEER_TTL, PRESENCE_TTL,
+    local_addresses, local_ipv4_interfaces,
 };
 pub use journal::{SessionId, hex_session, parse_session, random_session};
 pub use link::{

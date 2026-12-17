@@ -102,7 +102,7 @@ UI chọn 1..3 đích (desktop) / 1..2 (mobile)
 ```
 discovery::DiscoverySession
   ├─ UDP multicast 239.255.42.42:47201 ─┐
-  ├─ mDNS _sparkdrop._tcp.local. ─────────┤→ bảng hợp nhất theo device_id (TTL 90 s)
+  ├─ mDNS _sparkdrop._tcp.local. ─────────┤→ bảng hợp nhất theo device_id (online 12 s, TTL 30 s)
   └─ nhập tay host:port ─────────────────┘
         → CLI/UI chọn peer
           → pair_listen / pair_connect (mutual TLS riêng)
@@ -118,9 +118,14 @@ discovery::DiscoverySession
 - Gửi một lần: peer đang online nhưng chưa ghép đôi vẫn dùng được; TLS ghim vào
   fingerprint discovery và bên nhận quyết định qua hộp thoại OFFER. Chỉ thiết bị
   đã ghép đôi mới có thể bật `auto_accept`.
-- Ghép đôi trên mobile có nút quét QR (`mobile_scanner`); desktop dán liên kết
-  `sparkdrop://pair?...` hoặc chọn thiết bị gần để điền địa chỉ.
-- Announce phát trên mọi interface IPv4; bản ghi trùng `device_id` chỉ hiện một lần.
+- Hộp thoại ghép đôi luôn cho đổi giữa **Máy này hiện mã** (QR + mã 6 số) và
+  **Nhập mã máy kia** (quét QR, chọn thiết bị gần đây hoặc nhập địa chỉ + mã),
+  nên không cần biết trước máy nào quét máy nào. Mobile quét QR bằng
+  `mobile_scanner`; desktop dán liên kết `sparkdrop://pair?...`.
+- Announce phát trên mọi interface IPv4 (2 s trong 10 s đầu, sau đó mỗi 5 s);
+  bản ghi trùng `device_id` chỉ hiện một lần. Node chỉ đánh dấu online các peer
+  được nghe trong 12 s gần nhất và giữ thêm tối đa 6 s grace trước khi chuyển
+  offline, nên tắt/ngủ máy được phát hiện trong vài giây thay vì hơn một phút.
 - Bảng discovery giữ mọi địa chỉ nguồn của một `device_id`; `PeerView.addresses[]`
   dedup theo `host:port` rồi ghép với `LocalLink` cùng subnet thành
   `RouteCandidate` (USB, hotspot, Wi-Fi Direct, Wi-Fi/Ethernet). Đường có ưu tiên

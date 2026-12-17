@@ -52,9 +52,10 @@ v6 thêm tin nhắn chat trên kết nối control sau `HELLO_ACK` (`CHAT`/`CHAT
 frame `0x0F`, capability `CAP_CHAT = 0x0040`) và lưu lịch sử chat vào SQLite cục
 bộ. `PROTOCOL_VERSION = 6`; peer v5 bị từ chối trước `OFFER`. Máy nhận dùng
 chung một listener mutual TLS cho nhiều phiên chuyển tệp và chat đồng thời, định
-tuyến các kết nối data theo `session_token`. Thiết bị đã ghép đôi vẫn hiện diện
-(online) trong tối đa 25 s khi discovery thiếu tạm thời, rồi chuyển sang offline
-kèm địa chỉ đã nhớ thay vì biến mất.
+tuyến các kết nối data theo `session_token`. Thiết bị chỉ được coi là online khi
+còn announce trong 12 s gần nhất, cộng tối đa 6 s grace khi mất gói discovery
+tạm thời; sau đó thiết bị đã ghép đôi chuyển sang offline kèm địa chỉ đã nhớ
+thay vì biến mất.
 
 ## 1. Tổng quan
 
@@ -224,7 +225,7 @@ Hai cơ chế chạy song song và hợp nhất theo `device_id`:
 | Cơ chế | Chi tiết |
 |---|---|
 | mDNS | Dịch vụ `_sparkdrop._tcp.local.`; TXT `id` (32 hex), `name`, `type` (windows/macos/android/ios/unknown), `ver` (u16), `app` (phiên bản ứng dụng, tuỳ chọn), `port` (u16), `fp` (64 hex) |
-| UDP multicast | Nhóm `239.255.42.42`, cổng `47201`; gói nhị phân cùng nội dung; announce mỗi 2 s trong 10 s đầu, sau đó mỗi 30 s; hết hạn sau 90 s |
+| UDP multicast | Nhóm `239.255.42.42`, cổng `47201`; gói nhị phân cùng nội dung; announce mỗi 2 s trong 10 s đầu, sau đó mỗi 5 s; còn online nếu được nghe trong 12 s gần nhất; xóa khỏi bảng sau 30 s |
 
 Gói multicast:
 
@@ -253,9 +254,11 @@ u8[]   app_version_utf8
   đầu fingerprint đều bị bỏ qua.
 - Announce phát trên mọi giao diện IPv4 đang hoạt động; bản ghi trùng
   `device_id` chỉ hiện một lần, hợp nhất địa chỉ và nguồn.
-- Bản ghi hết hạn bị xóa khỏi bảng sau 90 s. Discovery không cấp quyền tin cậy:
-  fingerprint lấy từ đây chỉ dùng để pin TLS, quyết định cuối cùng vẫn là SAS
-  và trust store.
+- Bản ghi không được nghe thấy trong 12 s bị ẩn khỏi danh sách online ngay (để
+  thiết bị tắt/ngủ hiện offline kịp thời), nhưng vẫn nằm trong bảng tới 30 s để
+  giữ địa chỉ qua khoảng trống ngắn; sau 30 s bị xóa khỏi bảng. Discovery không
+  cấp quyền tin cậy: fingerprint lấy từ đây chỉ dùng để pin TLS, quyết định cuối
+  cùng vẫn là SAS và trust store.
 
 ## 4. Offer và manifest
 

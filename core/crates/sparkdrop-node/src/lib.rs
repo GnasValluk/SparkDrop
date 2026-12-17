@@ -356,8 +356,11 @@ const MULTI_PATH_STREAMS: usize = 2;
 /// Chat text and attachment limits validated on both sides.
 const MAX_CHAT_TEXT_BYTES: usize = 16 * 1024;
 const MAX_CHAT_ATTACHMENTS: usize = 16;
-/// How long a peer that vanished from discovery stays visible/online.
-const DISCOVERY_GRACE_SECS: i64 = 25;
+/// How long a peer that vanished from the fresh discovery set stays online.
+///
+/// Discovery already filters peers to a short presence window (~12 s), so this
+/// only bridges one dropped announce before an offline row is shown.
+const DISCOVERY_GRACE_SECS: i64 = 6;
 /// Smallest chat/layout limits shared with the node tests.
 const CHAT_HISTORY_LIMIT: u32 = 500;
 
@@ -2616,9 +2619,10 @@ fn spawn_discovery(shared: Arc<Shared>, identity: Identity) {
 /// changes, probe completion). Existing rows are preserved so devices do not
 /// blink offline until the next 1 s discovery tick. A real snapshot that
 /// briefly omits a peer also keeps its row online for `DISCOVERY_GRACE_SECS`
-/// before marking a paired device offline or dropping an unpaired guest. Brief
-/// multicast/mDNS gaps on phones and hotspots are common while a transfer is
-/// still running and must not make the peer disappear mid-session.
+/// before marking a paired device offline or dropping an unpaired guest.
+/// `session.peers()` only returns peers heard within `PRESENCE_TTL`, so rows
+/// stop being refreshed as soon as announcements stop and go offline within a
+/// few seconds instead of waiting for the full discovery table TTL.
 fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredPeer]>) {
     let previous_peers: Vec<PeerView> = shared
         .live
