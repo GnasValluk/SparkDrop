@@ -1,9 +1,10 @@
-# SparkDrop Protocol — v5 (draft)
+# SparkDrop Protocol — v6 (draft)
 
 > Trạng thái: **draft**, phần control, đa kết nối dữ liệu, manifest theo trang,
-> batch, resume bền vững, discovery và ghép đôi PIN/QR đã chạy ở M5. Mã nguồn
-> thực thi: `core/crates/sparkdrop-proto` và `core/crates/sparkdrop-net`. Mọi thay
-> đổi phá tương thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability flag.
+> batch, resume bền vững, discovery, ghép đôi PIN/QR và tin nhắn chat đã chạy.
+> Mã nguồn thực thi: `core/crates/sparkdrop-proto` và `core/crates/sparkdrop-net`.
+> Mọi thay đổi phá tương thích phải tăng `PROTOCOL_VERSION` hoặc thêm capability
+> flag.
 
 ## 0. Trạng thái triển khai
 
@@ -25,6 +26,8 @@
 | Heartbeat: chủ động gửi PING định kỳ | ⏳ M6 |
 | mDNS/UDP discovery, QR/PIN pairing | ✅ M5 |
 | Kho tin cậy SQLite, cảnh báo đổi fingerprint | ✅ M5 |
+| Chat trên kênh control (`0x0F`, `CAP_CHAT`), lưu cục bộ | ✅ v6 |
+| Nhiều phiên nhận song song, giữ thiết bị qua khoảng trống discovery ngắn | ✅ v6 |
 
 M2 tách N kết nối dữ liệu khỏi kết nối control. Mỗi kết nối dữ liệu phải gửi
 đúng `session_token` trong `DATA_HELLO`, và phải dùng cùng chứng chỉ với kết
@@ -44,6 +47,14 @@ append-only ở bên nhận. Sau khi mất kết nối, bên gửi hỏi `RESUME
 M5 thêm discovery (mDNS + UDP multicast), handshake `PAIR_*` trên một kết nối
 mutual TLS riêng, mã SAS 6 chữ số và kho tin cậy SQLite. `PROTOCOL_VERSION = 5`;
 peer v4 bị từ chối trước `OFFER`.
+
+v6 thêm tin nhắn chat trên kết nối control sau `HELLO_ACK` (`CHAT`/`CHAT_ACK`,
+frame `0x0F`, capability `CAP_CHAT = 0x0040`) và lưu lịch sử chat vào SQLite cục
+bộ. `PROTOCOL_VERSION = 6`; peer v5 bị từ chối trước `OFFER`. Máy nhận dùng
+chung một listener mutual TLS cho nhiều phiên chuyển tệp và chat đồng thời, định
+tuyến các kết nối data theo `session_token`. Thiết bị đã ghép đôi vẫn hiện diện
+(online) trong tối đa 25 s khi discovery thiếu tạm thời, rồi chuyển sang offline
+kèm địa chỉ đã nhớ thay vì biến mất.
 
 ## 1. Tổng quan
 
@@ -117,6 +128,7 @@ Parser **không cấp phát** dựa trên `payload_len` trước khi kiểm tra 
 | `0x0C` | `PING` / `PONG` / `PROBE` / `PROBE_ACK` | control | `u64 nonce`; `PROBE` thêm `u64 bytes` + payload thô |
 | `0x0D` | `SESSION_DONE` / `SESSION_RESULT` | control | Tổng kết |
 | `0x0E` | `PAIR_REQUEST` / `PAIR_RESPONSE` / `PAIR_CONFIRM` | control | PIN/token, SAS, xác nhận |
+| `0x0F` | `CHAT` / `CHAT_ACK` | control | `ChatMessage` / `message_id` (v6, `CAP_CHAT`) |
 
 #### Đo thông lượng thô (`PROBE`)
 
@@ -150,8 +162,8 @@ CANCEL { reason: "probe complete" }
 ### 3.2 HELLO
 
 ```text
-u16  protocol_version = 5
-u16  min_supported_version = 5
+u16  protocol_version = 6
+u16  min_supported_version = 6
 u32  capabilities          // bitmask
 u8   platform              // 0 windows, 1 macos, 2 android, 3 ios, 4 unknown
 u16  name_len
@@ -160,12 +172,13 @@ u8[32] cert_fingerprint
 u8[16] device_id
 ```
 
-Capabilities v5: `0x0001` batch, `0x0002` zstd, `0x0004` resume,
-`0x0008` adaptive threads, `0x0010` QR pairing, `0x0020` pairing handshake.
-Bản M5 quảng bá `batch | adaptive threads | resume | QR | pairing`; `zstd` chưa bật.
+Capabilities v6: `0x0001` batch, `0x0002` zstd, `0x0004` resume,
+`0x0008` adaptive threads, `0x0010` QR pairing, `0x0020` pairing handshake,
+`0x0040` chat trên kênh control. Bản v6 quảng bá
+`batch | adaptive threads | resume | QR | pairing | chat`; `zstd` chưa bật.
 
-Bản M5 gửi `min_supported_version = 5`: peer cũ hơn bị từ chối trước `OFFER`
-vì capability và handshake ghép đôi đổi.
+Bản v6 gửi `min_supported_version = 6`: peer cũ hơn bị từ chối trước `OFFER`
+vì capability, handshake ghép đôi và khung chat đổi.
 
 `HELLO_ACK` cùng cấu trúc, mang danh tính của bên nhận.
 
@@ -435,6 +448,14 @@ Idle → Offered → Accepted → Transferring ⇄ Paused → Verifying → Comp
 - Bên gửi gửi `PAUSE`/`RESUME`; hai bên dừng/tiếp tục lấy việc từ hàng đợi.
   `CANCEL` là terminal: bên nhận flush journal và echo `CANCEL` lại trước khi
   đóng; bên gửi không bao giờ tự kết nối lại một phiên đã hủy.
+- Bên nhận cũng có thể gửi `CANCEL` (hủy từ UI máy nhận). Bên gửi nhận
+  `CANCEL` dừng ngay với `CANCELLED`, không thử kết nối lại. Nếu phiên đang đứt
+  và bên nhận đang chờ kết nối lại, lệnh hủy được xử lý trong vòng 100 ms thay
+  vì giữ journal tới hết cửa sổ chờ.
+- Nhiều tệp trong cùng một lệnh gửi chạy thành các phiên wire song song (tối đa
+  4 đường cùng lúc, mỗi đường dùng `session_id` riêng) nhưng gộp thành một dòng
+  tiến độ duy nhất ở UI; phần trăm/byte hoàn tất và số tệp được cộng từ các
+  đường.
 - `SESSION_DONE` (sender) → `SESSION_RESULT` (receiver) gồm số file, byte,
   số file/byte bị bỏ qua, session digest và thời gian.
 - Lỗi phía nhận mà bên gửi không thể tự sửa (đĩa, path, hash) được gửi bằng
@@ -459,6 +480,41 @@ Idle → Offered → Accepted → Transferring ⇄ Paused → Verifying → Comp
 | 8 | `IO_ERROR` | Kiểm tra ổ đĩa |
 | 9 | `CANCELLED` | Người dùng hủy |
 | 10 | `TIMEOUT` | Kiểm tra mạng |
+
+### 7.1 Tin nhắn chat (`0x0F`, v6)
+
+Chat dùng lại kết nối control mutual TLS: sau `HELLO`/`HELLO_ACK`, hai bên có
+thể gửi `CHAT` bất cứ lúc nào trên kết nối control. Đây là kênh hai chiều: máy
+nhận cũng mở kết nối control tới máy kia để gửi tin, nên cả hai thiết bị cùng
+lưu một lịch sử hội thoại cục bộ.
+
+```text
+Sender                                        Receiver
+  │── TLS connect (control) ─────────────────▶ │
+  │── HELLO ──────────────────────────────────▶ │
+  │◀─ HELLO_ACK ────────────────────────────── │
+  │── CHAT { message_id, sent_at, text, attachments } ─▶ │
+  │                                                │  kiểm tra thiết bị tin cậy + giới hạn
+  │◀─ CHAT_ACK { message_id } ─────────────────── │
+  │◀─ ERROR { code: REJECTED, message } ───────── │  nếu từ chối
+```
+
+- `ChatMessage`: `message_id: [u8; 16]` (bên gửi tự sinh), `sent_at: i64` (Unix
+  ms), `text: String`, `attachments: Vec<ChatAttachment>`. Mỗi
+  `ChatAttachment` gồm `name`, `size`, `kind` (`image`/`video`/`audio`/`file`)
+  và `transfer_id` (id phiên chuyển tệp đã gửi kèm, có thể rỗng).
+- Giới hạn và kiểm tra ở cả hai phía: text tối đa 16 KiB UTF-8, không chứa NUL;
+  không cho phép text rỗng nếu không có tệp đính kèm; tối đa 16 tệp đính kèm;
+  `name` sau khi trim dài 1–255 byte, không ký tự điều khiển; `kind` lạ chuẩn
+  hóa thành `file`; `transfer_id` tối đa 64 byte, không ký tự điều khiển.
+- Chỉ thiết bị đã tin cậy (có trong trust store, đúng fingerprint) mới gửi được
+  chat; thiết bị lạ nhận `ERROR { code: REJECTED }`. Bên gửi thử lại tối đa 2
+  lần cách nhau 400 ms với lỗi kết nối tạm thời; lỗi từ chối/không tin cậy không
+  thử lại.
+- `ChatAck` chỉ xác nhận bên nhận đã lưu vào SQLite (ghi trùng `message_id` bị
+  bỏ qua). Trạng thái `read` là trạng thái cục bộ của máy nhận, không có frame
+  báo đã đọc trên đường truyền v6. Bản thân byte tệp đính kèm vẫn đi qua phiên
+  chuyển tệp thường (`OFFER`...`SESSION_RESULT`), không nhét vào frame chat.
 
 ## 8. Bảo mật
 

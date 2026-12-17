@@ -22,6 +22,13 @@ class AppLocalizationsVi extends AppLocalizations {
       'Báo khi cần xác nhận mã ghép đôi với thiết bị khác';
 
   @override
+  String get notifyChat => 'Tin nhắn mới';
+
+  @override
+  String get notifyChatHint =>
+      'Báo khi thiết bị đã ghép đôi gửi tin nhắn hoặc tệp';
+
+  @override
   String get appName => 'SparkDrop';
 
   @override
@@ -1304,8 +1311,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get diagnosticsSparkline => '60 giây gần nhất';
 
   @override
-  String get conversationNote =>
-      'Tin nhắn tự xoá khi bạn kết thúc phiên · TLS 1.3';
+  String get conversationNote => 'Tin nhắn được lưu trên máy này · TLS 1.3';
 
   @override
   String get conversations => 'Hội thoại';
@@ -1318,7 +1324,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get endSessionBody =>
-      'Các phiên đang truyền sẽ bị huỷ, lời mời nhận bị từ chối và hội thoại này được xoá khỏi thiết bị.';
+      'Các phiên đang truyền sẽ bị huỷ, lời mời nhận bị từ chối và lịch sử trò chuyện trên máy này sẽ bị xoá.';
 
   @override
   String get endSessionAction => 'Kết thúc & xoá';
@@ -1338,16 +1344,73 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get noMessagesBody =>
-      'Gửi tệp như nhắn tin. Máy kia chỉ nhận khi đồng ý, hoặc tự động nhận nếu là thiết bị tin cậy.';
+      'Nhắn tin hoặc gửi tệp như ứng dụng chat. Thiết bị kia chỉ nhận tệp khi đồng ý, hoặc tự động nếu là thiết bị tin cậy.';
 
   @override
   String composerHint(String name) {
-    return 'Gửi tệp cho $name';
+    return 'Nhắn tin cho $name…';
   }
 
   @override
   String composerOffline(String name) {
     return '$name đang ngoại tuyến';
+  }
+
+  @override
+  String get pairToChatTitle => 'Ghép đôi để trò chuyện';
+
+  @override
+  String pairToChatBody(String name) {
+    return 'Chỉ thiết bị tin cậy mới gửi được tin nhắn và tệp. Ghép đôi với $name bằng mã PIN hoặc QR.';
+  }
+
+  @override
+  String get pairNow => 'Ghép đôi ngay';
+
+  @override
+  String get unpairedLabel => 'Chưa ghép đôi';
+
+  @override
+  String get sendAction => 'Gửi';
+
+  @override
+  String get messageSending => 'Đang gửi…';
+
+  @override
+  String get messageDelivered => 'Đã gửi';
+
+  @override
+  String get messageFailedSend => 'Gửi lỗi';
+
+  @override
+  String get retryAction => 'Thử lại';
+
+  @override
+  String get deleteMessage => 'Xoá tin nhắn';
+
+  @override
+  String get youLabel => 'Bạn';
+
+  @override
+  String previewOutgoing(String text) {
+    return 'Bạn: $text';
+  }
+
+  @override
+  String get attachmentKindImage => 'Ảnh';
+
+  @override
+  String get attachmentKindVideo => 'Video';
+
+  @override
+  String get attachmentKindAudio => 'Âm thanh';
+
+  @override
+  String get attachmentKindFile => 'Tệp';
+
+  @override
+  String unreadMessages(int count) {
+    return '$count tin nhắn chưa đọc';
   }
 
   @override
@@ -1422,7 +1485,7 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
-  String get tabHome => 'Trang chủ';
+  String get tabHome => 'SparkDrop';
 
   @override
   String get tabDevices => 'Thiết bị';
@@ -1437,7 +1500,27 @@ class AppLocalizationsVi extends AppLocalizations {
   String get devicesSegmentMedia => 'Đa phương tiện';
 
   @override
-  String get homeTitle => 'Trang chủ';
+  String get homeTitle => 'SparkDrop';
+
+  @override
+  String homeGreetingMorning(String name) {
+    return 'Chào buổi sáng, $name';
+  }
+
+  @override
+  String homeGreetingNoon(String name) {
+    return 'Chào buổi trưa, $name';
+  }
+
+  @override
+  String homeGreetingAfternoon(String name) {
+    return 'Chào buổi chiều, $name';
+  }
+
+  @override
+  String homeGreetingEvening(String name) {
+    return 'Chào buổi tối, $name';
+  }
 
   @override
   String get homeLead => 'Máy này, việc đang chạy và những gì bạn đã nhận.';

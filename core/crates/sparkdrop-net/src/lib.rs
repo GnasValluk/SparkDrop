@@ -46,10 +46,12 @@ pub use probe::{
     probe_route, probe_routes, probe_throughput, probe_throughput_via,
 };
 pub use session::{
-    CONNECT_BURST, CONNECT_INTERVAL, ConfirmFn, ConnectionLimiter, DEFAULT_MAX_BYTES,
-    DEFAULT_MAX_ITEMS, FLAG_LAST, FileCallback, FileEvent, FileStatus, MAX_STREAMS_DESKTOP,
+    AcceptSessionFn, AcceptedSession, CONNECT_BURST, CONNECT_INTERVAL, ChatCallback, ConfirmFn,
+    ConnectionLimiter, DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, FLAG_LAST, FileCallback, FileEvent,
+    FileStatus, InboundOptions, InboundOutcome, InboundOutcomeFn, MAX_STREAMS_DESKTOP,
     MAX_STREAMS_MOBILE, Progress, ReceiveOptions, ReceiveReport, SendOptions, SendReport,
-    SessionCommand, parse_peer, receive_once, send_file, send_path,
+    SessionCommand, SessionCommandReceiver, parse_peer, receive_once, send_chat, send_file,
+    send_path, serve_incoming,
 };
 pub use tls::{Identity, SERVER_NAME, fingerprint, hex_fingerprint, parse_fingerprint};
 

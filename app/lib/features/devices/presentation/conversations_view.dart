@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,12 +23,11 @@ import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 enum _ComposeAction { files, folder, path, paste }
 
 /// The conversation surface of the Devices tab: a list of machines and a
-/// chat-like thread per device.
+/// chat-like thread per device backed by locally persisted messages.
 ///
-/// Sending files works like messaging. A receiver only gets files after
-/// accepting the request, unless it is a trusted device with auto-accept on.
-/// Ending a conversation cancels its live transfers, rejects its requests and
-/// clears its temporary history from the store.
+/// Chat and file sending require a paired (trusted) device. Unpaired devices
+/// stay visible with an inline pairing prompt. Text and file sends are stored
+/// as local messages like a messaging app; several sends can run concurrently.
 class ConversationsView extends ConsumerStatefulWidget {
   const ConversationsView({super.key});
 
@@ -37,26 +37,33 @@ class ConversationsView extends ConsumerStatefulWidget {
 
 class _ConversationsViewState extends ConsumerState<ConversationsView> {
   String? _endingPeerId;
-  String? _sendingPeerId;
   final Map<String, List<HistoryEntry>> _historyByPeer = {};
+  final Map<String, List<ChatMessageInfo>> _messagesByPeer = {};
+  final Set<String> _markingRead = <String>{};
   bool _historyLoading = false;
   int _historyGeneration = 0;
   Timer? _historyTimer;
+  Timer? _messageTimer;
+  int _messagesGeneration = 0;
   StreamSubscription<NodeAlert>? _alerts;
 
   @override
   void initState() {
     super.initState();
-    _alerts = ref
-        .read(nodeProvider.notifier)
-        .alerts
-        .listen((_) => _scheduleHistoryRefresh());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadHistory());
+    _alerts = ref.read(nodeProvider.notifier).alerts.listen((alert) {
+      _scheduleHistoryRefresh();
+      if (alert.chat) _scheduleMessagesRefresh();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadHistory());
+      unawaited(_loadMessages());
+    });
   }
 
   @override
   void dispose() {
     _historyTimer?.cancel();
+    _messageTimer?.cancel();
     _alerts?.cancel();
     super.dispose();
   }
@@ -65,6 +72,13 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
     _historyTimer?.cancel();
     _historyTimer = Timer(Duration(milliseconds: delayMs), () {
       if (mounted) unawaited(_loadHistory());
+    });
+  }
+
+  void _scheduleMessagesRefresh({int delayMs = 80}) {
+    _messageTimer?.cancel();
+    _messageTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (mounted) unawaited(_loadMessages());
     });
   }
 
@@ -94,9 +108,55 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
     }
   }
 
+  Future<void> _loadMessages() async {
+    final generation = ++_messagesGeneration;
+    try {
+      final result = await ref.read(nodeProvider.notifier).chatList(limit: 500);
+      if (!mounted || generation != _messagesGeneration) return;
+      final grouped = <String, List<ChatMessageInfo>>{};
+      for (final message in result.messages) {
+        grouped.putIfAbsent(message.peerId, () => []).add(message);
+      }
+      for (final list in grouped.values) {
+        list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      }
+      setState(() {
+        _messagesByPeer
+          ..clear()
+          ..addAll(grouped);
+      });
+    } catch (_) {
+      // Keep existing messages; the next revision or alert retries.
+    }
+  }
+
+  Future<void> _markPeerRead(String peerId) async {
+    if (!_markingRead.add(peerId)) return;
+    try {
+      final changed = await ref
+          .read(nodeProvider.notifier)
+          .chatMarkRead(peerId);
+      if (changed > 0) _scheduleMessagesRefresh(delayMs: 50);
+    } catch (_) {
+      // Best effort; the badge stays until a later poll retries.
+    } finally {
+      _markingRead.remove(peerId);
+    }
+  }
+
   void _selectPeer(String peerId) {
     if (ref.read(selectedPeerProvider) == peerId) return;
     ref.read(selectedPeerProvider.notifier).select(peerId);
+    final unread = ref.read(nodeProvider).snapshot.chatUnread[peerId] ?? 0;
+    if (unread > 0) unawaited(_markPeerRead(peerId));
+  }
+
+  Future<void> _pairPeer(PeerDevice peer) async {
+    await PairDeviceDialog.show(
+      context,
+      initialMode: PairMode.send,
+      initialAddress: peer.address,
+    );
   }
 
   Future<void> _confirmEndSession(PeerDevice peer) async {
@@ -135,8 +195,12 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
     try {
       await ref.read(nodeProvider.notifier).clearSession(peer.id);
       if (!mounted) return;
-      setState(() => _historyByPeer.remove(peer.id));
+      setState(() {
+        _historyByPeer.remove(peer.id);
+        _messagesByPeer.remove(peer.id);
+      });
       _scheduleHistoryRefresh(delayMs: 50);
+      _scheduleMessagesRefresh(delayMs: 50);
       unawaited(ref.read(mediaFeedProvider.notifier).load());
       showSparkNotice(
         context,
@@ -283,12 +347,74 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
     await _sendPaths(peer, paths);
   }
 
-  Future<void> _sendPaths(PeerDevice peer, List<String> paths) async {
-    if (_sendingPeerId != null) return;
-    setState(() => _sendingPeerId = peer.id);
+  String _attachmentKind(String name) {
+    final dot = name.lastIndexOf('.');
+    final extension = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
+    const imageExtensions = {
+      'png',
+      'jpg',
+      'jpeg',
+      'gif',
+      'webp',
+      'bmp',
+      'heic',
+      'svg',
+    };
+    const videoExtensions = {'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'};
+    const audioExtensions = {'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'};
+    if (imageExtensions.contains(extension)) return 'image';
+    if (videoExtensions.contains(extension)) return 'video';
+    if (audioExtensions.contains(extension)) return 'audio';
+    return 'file';
+  }
+
+  Future<Map<String, dynamic>> _attachmentForPath(String path) async {
+    final normalized = path.replaceAll('\\', '/');
+    final parts = normalized
+        .split('/')
+        .where((part) => part.isNotEmpty)
+        .toList();
+    final name = parts.isEmpty ? 'file' : parts.last;
+    var size = 0;
     try {
-      await ref.read(nodeProvider.notifier).send(peer: peer.id, paths: paths);
+      final stat = await File(path).stat();
+      if (stat.type != FileSystemEntityType.notFound) size = stat.size;
+    } catch (_) {
+      // Sizes are for display; the Rust node still validates the real path.
+    }
+    return {
+      'name': name,
+      'size': size,
+      'kind': _attachmentKind(name),
+      'transfer_id': '',
+    };
+  }
+
+  Future<void> _sendPaths(PeerDevice peer, List<String> paths) async {
+    if (!peer.trusted) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: AppLocalizations.of(context).pairToChatTitle,
+          kind: SparkNoticeKind.warning,
+        );
+      }
+      return;
+    }
+    try {
+      final attachments = <Map<String, dynamic>>[];
+      for (final path in paths) {
+        attachments.add(await _attachmentForPath(path));
+      }
+      final notifier = ref.read(nodeProvider.notifier);
+      await notifier.send(peer: peer.id, paths: paths);
+      try {
+        await notifier.chatSend(peer: peer.id, attachments: attachments);
+      } catch (_) {
+        // The transfer is already running; transfer history still records it.
+      }
       _scheduleHistoryRefresh(delayMs: 150);
+      _scheduleMessagesRefresh(delayMs: 50);
     } catch (error) {
       if (mounted) {
         showSparkNotice(
@@ -297,8 +423,132 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
           kind: SparkNoticeKind.error,
         );
       }
-    } finally {
-      if (mounted) setState(() => _sendingPeerId = null);
+    }
+  }
+
+  Future<bool> _sendText(PeerDevice peer, String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || !peer.trusted) return false;
+    try {
+      await ref
+          .read(nodeProvider.notifier)
+          .chatSend(peer: peer.id, text: trimmed);
+      _scheduleMessagesRefresh(delayMs: 50);
+      return true;
+    } catch (error) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: '$error',
+          kind: SparkNoticeKind.error,
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _retryMessage(PeerDevice peer, ChatMessageInfo message) async {
+    try {
+      await ref
+          .read(nodeProvider.notifier)
+          .chatSend(
+            peer: peer.id,
+            text: message.text,
+            attachments: [
+              for (final attachment in message.attachments)
+                {
+                  'name': attachment.name,
+                  'size': attachment.size,
+                  'kind': attachment.kind,
+                  'transfer_id': attachment.transferId,
+                },
+            ],
+            messageId: message.messageId,
+          );
+      _scheduleMessagesRefresh(delayMs: 50);
+    } catch (error) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: '$error',
+          kind: SparkNoticeKind.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteMessage(ChatMessageInfo message) async {
+    try {
+      await ref.read(nodeProvider.notifier).chatRemove(message.messageId);
+      _scheduleMessagesRefresh(delayMs: 50);
+    } catch (error) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: '$error',
+          kind: SparkNoticeKind.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _showMessageActions(
+    PeerDevice peer,
+    ChatMessageInfo message,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final palette = SparkPalette.of(sheetContext);
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: SparkSizes.sheetMax),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                SparkSpacing.sm,
+                0,
+                SparkSpacing.sm,
+                SparkSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (message.outgoing && message.failed)
+                    ListTile(
+                      leading: Icon(
+                        Icons.refresh_rounded,
+                        color: palette.accentText,
+                      ),
+                      title: Text(l10n.retryAction),
+                      onTap: () => Navigator.of(sheetContext).pop('retry'),
+                    ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.delete_outline_rounded,
+                      color: palette.danger,
+                    ),
+                    title: Text(
+                      l10n.deleteMessage,
+                      style: TextStyle(color: palette.danger),
+                    ),
+                    onTap: () => Navigator.of(sheetContext).pop('delete'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    if (action == 'retry') {
+      await _retryMessage(peer, message);
+    } else if (action == 'delete') {
+      await _deleteMessage(message);
     }
   }
 
@@ -348,7 +598,7 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
 
   Future<void> _refresh() async {
     await ref.read(nodeProvider.notifier).refresh();
-    await _loadHistory();
+    await Future.wait([_loadHistory(), _loadMessages()]);
   }
 
   List<IncomingOffer> _offersFor(PeerDevice peer, List<IncomingOffer> offers) {
@@ -377,6 +627,18 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
     List<ActiveTransfer> transfers,
   ) {
     final l10n = AppLocalizations.of(context);
+    final messages = _messagesByPeer[peer.id];
+    if (messages != null && messages.isNotEmpty) {
+      final latest = messages.last;
+      final body = latest.text.isNotEmpty
+          ? latest.text
+          : latest.attachments.isNotEmpty
+          ? latest.attachments.first.name
+          : '';
+      if (body.isNotEmpty) {
+        return latest.outgoing ? l10n.previewOutgoing(body) : body;
+      }
+    }
     final pending = _offersFor(peer, offers).length;
     if (pending > 0) return l10n.offersWaiting(pending);
     if (_activeFor(peer, transfers).isNotEmpty) return l10n.activeNow;
@@ -400,6 +662,13 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
     final palette = SparkPalette.of(context);
     final node = ref.watch(nodeProvider);
     final snapshot = node.snapshot;
+
+    ref.listen<int>(
+      nodeProvider.select((state) => state.snapshot.chatRevision),
+      (previous, next) {
+        if (previous != next) _scheduleMessagesRefresh(delayMs: 60);
+      },
+    );
 
     final peersById = <String, PeerDevice>{
       for (final peer in snapshot.peers) peer.id: peer,
@@ -428,6 +697,12 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
       selectedId = peers.isEmpty ? null : peers.first.id;
     }
     final selected = selectedId == null ? null : peersById[selectedId];
+    if (selected != null && (snapshot.chatUnread[selected.id] ?? 0) > 0) {
+      final peerId = selected.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_markPeerRead(peerId));
+      });
+    }
 
     if (peers.isEmpty) {
       return EmptyState(
@@ -456,15 +731,20 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
                 offers: _offersFor(selected, snapshot.offers),
                 activeTransfers: _activeFor(selected, snapshot.transfers),
                 history: _historyByPeer[selected.id] ?? const [],
+                messages: _messagesByPeer[selected.id] ?? const [],
                 nodeError: node.error,
                 online: selected.online,
-                sending: _sendingPeerId == selected.id,
                 ending: _endingPeerId == selected.id,
                 onRespondOffer: _respondOffer,
                 onPause: _pauseTransfer,
                 onCancel: _cancelTransfer,
                 onCompose: () => _showComposeActions(selected),
+                onSendText: (text) => _sendText(selected, text),
+                onShowMessageActions: (message) =>
+                    _showMessageActions(selected, message),
+                onRetryMessage: (message) => _retryMessage(selected, message),
                 onEndSession: () => _confirmEndSession(selected),
+                onPair: () => _pairPeer(selected),
                 onProbe: () => PeerProbeSheet.show(context, selected),
                 onRetry: _refresh,
               );
@@ -476,13 +756,14 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
                 peers: peers,
                 selectedId: selectedId,
                 gutter: gutter,
-                previewFor: (peer) => _previewFor(
+                messagePreviewFor: (peer) => _previewFor(
                   context,
                   peer,
                   snapshot.offers,
                   snapshot.transfers,
                 ),
                 pendingFor: (peer) => _offersFor(peer, snapshot.offers).length,
+                unreadFor: (peer) => snapshot.chatUnread[peer.id] ?? 0,
                 activeFor: (peer) =>
                     _activeFor(peer, snapshot.transfers).isNotEmpty,
                 onSelect: _selectPeer,
@@ -560,6 +841,7 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
                                 peer,
                                 snapshot.offers,
                               ).length,
+                              unread: snapshot.chatUnread[peer.id] ?? 0,
                               active: _activeFor(
                                 peer,
                                 snapshot.transfers,
@@ -588,8 +870,9 @@ class _PeerStrip extends StatelessWidget {
     required this.peers,
     required this.selectedId,
     required this.gutter,
-    required this.previewFor,
+    required this.messagePreviewFor,
     required this.pendingFor,
+    required this.unreadFor,
     required this.activeFor,
     required this.onSelect,
   });
@@ -597,8 +880,9 @@ class _PeerStrip extends StatelessWidget {
   final List<PeerDevice> peers;
   final String? selectedId;
   final double gutter;
-  final String Function(PeerDevice peer) previewFor;
+  final String Function(PeerDevice peer) messagePreviewFor;
   final int Function(PeerDevice peer) pendingFor;
+  final int Function(PeerDevice peer) unreadFor;
   final bool Function(PeerDevice peer) activeFor;
   final ValueChanged<String> onSelect;
 
@@ -623,8 +907,9 @@ class _PeerStrip extends StatelessWidget {
             online: peer.online,
             trusted: peer.trusted,
             selected: peer.id == selectedId,
-            preview: previewFor(peer),
+            preview: messagePreviewFor(peer),
             pendingOffers: pendingFor(peer),
+            unread: unreadFor(peer),
             active: activeFor(peer),
             compact: true,
             onTap: () => onSelect(peer.id),
@@ -643,15 +928,19 @@ class _ThreadPane extends StatelessWidget {
     required this.offers,
     required this.activeTransfers,
     required this.history,
+    required this.messages,
     required this.nodeError,
     required this.online,
-    required this.sending,
     required this.ending,
     required this.onRespondOffer,
     required this.onPause,
     required this.onCancel,
     required this.onCompose,
+    required this.onSendText,
+    required this.onShowMessageActions,
+    required this.onRetryMessage,
     required this.onEndSession,
+    required this.onPair,
     required this.onProbe,
     required this.onRetry,
   });
@@ -661,15 +950,19 @@ class _ThreadPane extends StatelessWidget {
   final List<IncomingOffer> offers;
   final List<ActiveTransfer> activeTransfers;
   final List<HistoryEntry> history;
+  final List<ChatMessageInfo> messages;
   final String? nodeError;
   final bool online;
-  final bool sending;
   final bool ending;
   final Future<void> Function(IncomingOffer offer, bool accept) onRespondOffer;
   final Future<void> Function(ActiveTransfer transfer) onPause;
   final Future<void> Function(ActiveTransfer transfer) onCancel;
   final VoidCallback onCompose;
+  final Future<bool> Function(String text) onSendText;
+  final ValueChanged<ChatMessageInfo> onShowMessageActions;
+  final ValueChanged<ChatMessageInfo> onRetryMessage;
   final VoidCallback onEndSession;
+  final VoidCallback onPair;
   final VoidCallback onProbe;
   final Future<void> Function() onRetry;
 
@@ -678,6 +971,23 @@ class _ThreadPane extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
+
+    final timeline = <({int order, Widget child})>[];
+    for (final message in messages) {
+      final order = message.sentAt > 0
+          ? message.sentAt
+          : message.receivedAt * 1000;
+      timeline.add((
+        order: order,
+        child: _MessageBubble(
+          message: message,
+          onLongPress: () => onShowMessageActions(message),
+          onRetry: message.outgoing && message.failed
+              ? () => onRetryMessage(message)
+              : null,
+        ),
+      ));
+    }
 
     final receipts = <ChatReceipt>[];
     final entries = [...history]
@@ -688,25 +998,29 @@ class _ThreadPane extends StatelessWidget {
           entry.state != 'cancelled') {
         continue;
       }
-      receipts.add(
-        ChatReceipt(
-          sessionId: entry.sessionId,
-          peerId: entry.peerId,
-          peerName: entry.peerName,
-          direction: entry.direction,
-          failed: entry.state != 'completed',
-          bytes: entry.totalBytes > 0 ? entry.totalBytes : entry.bytesDone,
-          files: entry.fileCount,
-          at: DateTime.fromMillisecondsSinceEpoch(
-            (entry.finishedAt ?? entry.startedAt) * 1000,
-          ),
-          error: entry.error,
+      final receipt = ChatReceipt(
+        sessionId: entry.sessionId,
+        peerId: entry.peerId,
+        peerName: entry.peerName,
+        direction: entry.direction,
+        failed: entry.state != 'completed',
+        bytes: entry.totalBytes > 0 ? entry.totalBytes : entry.bytesDone,
+        files: entry.fileCount,
+        at: DateTime.fromMillisecondsSinceEpoch(
+          (entry.finishedAt ?? entry.startedAt) * 1000,
         ),
+        error: entry.error,
       );
+      receipts.add(receipt);
+      timeline.add((
+        order: receipt.at.millisecondsSinceEpoch,
+        child: ChatReceiptCard(receipt: receipt),
+      ));
     }
+    timeline.sort((a, b) => a.order.compareTo(b.order));
 
-    final items = <Widget>[
-      for (final receipt in receipts) ChatReceiptCard(receipt: receipt),
+    final chronological = <Widget>[
+      for (final item in timeline) item.child,
       for (final transfer in activeTransfers)
         TransferCard(
           transfer: transfer,
@@ -757,7 +1071,7 @@ class _ThreadPane extends StatelessWidget {
             ),
           ),
         Expanded(
-          child: items.isEmpty
+          child: chronological.isEmpty
               ? EmptyState(
                   icon: Icons.chat_bubble_outline_rounded,
                   title: l10n.noMessagesTitle,
@@ -772,7 +1086,7 @@ class _ThreadPane extends StatelessWidget {
                     SparkSpacing.md,
                   ),
                   children: [
-                    for (final item in items.reversed)
+                    for (final item in chronological.reversed)
                       Padding(
                         padding: const EdgeInsets.only(bottom: SparkSpacing.sm),
                         child: item,
@@ -806,13 +1120,16 @@ class _ThreadPane extends StatelessWidget {
             ],
           ),
         ),
-        _Composer(
-          peer: peer,
-          online: online,
-          sending: sending,
-          enabled: !ending,
-          onCompose: onCompose,
-        ),
+        if (!peer.trusted)
+          _PairGate(peer: peer, enabled: !ending, onPair: onPair)
+        else
+          _Composer(
+            peer: peer,
+            online: online,
+            enabled: !ending,
+            onAttach: onCompose,
+            onSendText: onSendText,
+          ),
       ],
     );
   }
@@ -913,10 +1230,67 @@ class _ThreadHeader extends StatelessWidget {
                             message: autoTrusted
                                 ? l10n.receivingAuto
                                 : l10n.trustedAutoHint,
-                            child: Icon(
-                              Icons.verified_user_rounded,
-                              size: SparkSizes.iconSm,
-                              color: palette.success,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: SparkSpacing.xs,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.success.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(
+                                  SparkRadii.pill,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.verified_user_rounded,
+                                    size: SparkSizes.iconXs,
+                                    color: palette.success,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    l10n.trusted,
+                                    style: text.labelSmall?.copyWith(
+                                      color: palette.success,
+                                    ),
+                                    maxLines: 1,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(width: SparkSpacing.xs),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: SparkSpacing.xs,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.warning.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(
+                                SparkRadii.pill,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.link_off_rounded,
+                                  size: SparkSizes.iconXs,
+                                  color: palette.warning,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  l10n.unpairedLabel,
+                                  style: text.labelSmall?.copyWith(
+                                    color: palette.warning,
+                                  ),
+                                  maxLines: 1,
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -981,29 +1355,218 @@ class _ThreadHeader extends StatelessWidget {
   }
 }
 
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.peer,
-    required this.online,
-    required this.sending,
-    required this.enabled,
-    required this.onCompose,
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({
+    required this.message,
+    required this.onLongPress,
+    this.onRetry,
   });
 
-  final PeerDevice peer;
-  final bool online;
-  final bool sending;
-  final bool enabled;
-  final VoidCallback onCompose;
+  final ChatMessageInfo message;
+  final VoidCallback onLongPress;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
-    final canSend = online && enabled && !sending;
+    final text = Theme.of(context).textTheme;
+    final outgoing = message.outgoing;
+    final time = TimeOfDay.fromDateTime(message.timestamp).format(context);
 
+    final status = message.failed
+        ? l10n.messageFailedSend
+        : message.sending
+        ? l10n.messageSending
+        : l10n.messageDelivered;
+
+    return Align(
+      alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: SparkSizes.bubbleMax),
+        child: Material(
+          color: outgoing ? palette.accentSoft : palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(SparkRadii.lg),
+              topRight: const Radius.circular(SparkRadii.lg),
+              bottomLeft: Radius.circular(
+                outgoing ? SparkRadii.lg : SparkRadii.xs,
+              ),
+              bottomRight: Radius.circular(
+                outgoing ? SparkRadii.xs : SparkRadii.lg,
+              ),
+            ),
+            side: BorderSide(color: palette.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onLongPress: onLongPress,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                SparkSpacing.md,
+                SparkSpacing.sm,
+                SparkSpacing.md,
+                SparkSpacing.xs,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (message.text.isNotEmpty)
+                    Text(
+                      message.text,
+                      style: text.bodyMedium?.copyWith(
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  for (var i = 0; i < message.attachments.length; i++)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: message.text.isNotEmpty || i > 0
+                            ? SparkSpacing.xs
+                            : 0,
+                      ),
+                      child: _ChatAttachmentCard(
+                        attachment: message.attachments[i],
+                      ),
+                    ),
+                  const SizedBox(height: SparkSpacing.xs),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        time,
+                        style: text.labelSmall?.copyWith(
+                          color: palette.textTertiary,
+                        ),
+                      ),
+                      if (outgoing) ...[
+                        const SizedBox(width: SparkSpacing.xs),
+                        if (message.failed && onRetry != null)
+                          Tooltip(
+                            message: l10n.retryAction,
+                            child: InkWell(
+                              onTap: onRetry,
+                              borderRadius: BorderRadius.circular(
+                                SparkRadii.sm,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: Icon(
+                                  Icons.refresh_rounded,
+                                  size: SparkSizes.iconSm,
+                                  color: palette.danger,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          Icon(
+                            message.sending
+                                ? Icons.schedule_rounded
+                                : Icons.done_all_rounded,
+                            size: SparkSizes.iconSm,
+                            color: palette.textTertiary,
+                          ),
+                        const SizedBox(width: 2),
+                        Text(
+                          status,
+                          style: text.labelSmall?.copyWith(
+                            color: message.failed
+                                ? palette.danger
+                                : palette.textTertiary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatAttachmentCard extends StatelessWidget {
+  const _ChatAttachmentCard({required this.attachment});
+
+  final ChatAttachmentInfo attachment;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final kindIcon = switch (attachment.kind) {
+      'image' => Icons.image_outlined,
+      'video' => Icons.movie_outlined,
+      'audio' => Icons.audiotrack_rounded,
+      _ => Icons.insert_drive_file_outlined,
+    };
+    final kindLabel = switch (attachment.kind) {
+      'image' => l10n.attachmentKindImage,
+      'video' => l10n.attachmentKindVideo,
+      'audio' => l10n.attachmentKindAudio,
+      _ => l10n.attachmentKindFile,
+    };
+    return Container(
+      padding: const EdgeInsets.all(SparkSpacing.sm),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(SparkRadii.sm),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(kindIcon, size: SparkSizes.iconMd, color: palette.accentText),
+          const SizedBox(width: SparkSpacing.sm),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  attachment.name,
+                  style: text.bodySmall?.copyWith(color: palette.textPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '$kindLabel · ${formatBytes(attachment.size)}',
+                  style: text.labelSmall?.copyWith(color: palette.textTertiary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PairGate extends StatelessWidget {
+  const _PairGate({
+    required this.peer,
+    required this.enabled,
+    required this.onPair,
+  });
+
+  final PeerDevice peer;
+  final bool enabled;
+  final VoidCallback onPair;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final text = Theme.of(context).textTheme;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: const EdgeInsets.fromLTRB(
         SparkSpacing.lg,
         SparkSpacing.xs,
         SparkSpacing.lg,
@@ -1012,81 +1575,202 @@ class _Composer extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: SparkSizes.threadMax),
-          child: Material(
-            color: online ? palette.surface : palette.surfaceSunken,
-            borderRadius: BorderRadius.circular(SparkRadii.pill),
-            child: InkWell(
-              onTap: canSend ? onCompose : null,
-              borderRadius: BorderRadius.circular(SparkRadii.pill),
-              child: Container(
-                constraints: const BoxConstraints(
-                  minHeight: SparkSizes.controlHeight,
+          child: Container(
+            padding: const EdgeInsets.all(SparkSpacing.md),
+            decoration: BoxDecoration(
+              color: palette.surfaceSunken,
+              borderRadius: BorderRadius.circular(SparkRadii.md),
+              border: Border.all(color: palette.border),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.link_rounded,
+                  size: SparkSizes.iconMd,
+                  color: palette.textTertiary,
                 ),
-                padding: const EdgeInsets.fromLTRB(
-                  SparkSpacing.lg,
-                  SparkSpacing.xs,
-                  SparkSpacing.xs,
-                  SparkSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(SparkRadii.pill),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      online
-                          ? Icons.attach_file_rounded
-                          : Icons.wifi_off_rounded,
-                      size: SparkSizes.iconMd,
-                      color: online
-                          ? palette.textSecondary
-                          : palette.textTertiary,
-                    ),
-                    const SizedBox(width: SparkSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        online
-                            ? l10n.composerHint(peer.name)
-                            : l10n.composerOffline(peer.name),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                const SizedBox(width: SparkSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.pairToChatTitle, style: text.titleSmall),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.pairToChatBody(peer.name),
+                        style: text.bodySmall?.copyWith(
                           color: palette.textTertiary,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    const SizedBox(width: SparkSpacing.sm),
-                    Container(
-                      width: SparkSizes.composerButton,
-                      height: SparkSizes.composerButton,
-                      decoration: BoxDecoration(
-                        color: canSend
-                            ? palette.primary
-                            : palette.surfaceSunken,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: sending
-                          ? SizedBox(
-                              width: SparkSizes.progress,
-                              height: SparkSizes.progress,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: palette.onPrimary,
-                              ),
-                            )
-                          : Icon(
-                              Icons.arrow_upward_rounded,
-                              size: SparkSizes.iconMd,
-                              color: canSend
-                                  ? palette.onPrimary
-                                  : palette.textTertiary,
-                            ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: SparkSpacing.sm),
+                FilledButton(
+                  onPressed: enabled ? onPair : null,
+                  child: Text(l10n.pairNow),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Composer extends StatefulWidget {
+  const _Composer({
+    required this.peer,
+    required this.online,
+    required this.enabled,
+    required this.onAttach,
+    required this.onSendText,
+  });
+
+  final PeerDevice peer;
+  final bool online;
+  final bool enabled;
+  final VoidCallback onAttach;
+  final Future<bool> Function(String text) onSendText;
+
+  @override
+  State<_Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends State<_Composer> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _canType => widget.online && widget.enabled;
+  bool get _hasText => _controller.text.trim().isNotEmpty;
+
+  Future<void> _submit() async {
+    if (!_canType || !_hasText) return;
+    final text = _controller.text;
+    _controller.clear();
+    final sent = await widget.onSendText(text);
+    if (!sent && mounted && _controller.text.isEmpty) {
+      _controller.text = text;
+      _controller.selection = TextSelection.collapsed(offset: text.length);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = SparkPalette.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final canSend = _canType && _hasText;
+    final hint = widget.online
+        ? l10n.composerHint(widget.peer.name)
+        : l10n.composerOffline(widget.peer.name);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        SparkSpacing.lg,
+        SparkSpacing.xs,
+        SparkSpacing.lg,
+        SparkSpacing.lg,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: SparkSizes.threadMax),
+          child: Container(
+            decoration: BoxDecoration(
+              color: _canType ? palette.surface : palette.surfaceSunken,
+              borderRadius: BorderRadius.circular(SparkRadii.xl),
+              border: Border.all(color: palette.border),
+            ),
+            padding: const EdgeInsets.fromLTRB(
+              SparkSpacing.xs,
+              SparkSpacing.xs,
+              SparkSpacing.xs,
+              SparkSpacing.xs,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: l10n.chooseFilesAction,
+                  onPressed: _canType ? widget.onAttach : null,
+                  icon: Icon(
+                    _canType
+                        ? Icons.attach_file_rounded
+                        : Icons.wifi_off_rounded,
+                    size: SparkSizes.iconMd,
+                    color: _canType
+                        ? palette.textSecondary
+                        : palette.textTertiary,
+                  ),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    enabled: _canType,
+                    minLines: 1,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: palette.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: SparkSpacing.md,
+                      ),
+                      hintText: hint,
+                      hintStyle: textTheme.bodyMedium?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: SparkSpacing.xs),
+                Tooltip(
+                  message: l10n.sendAction,
+                  child: Material(
+                    color: canSend ? palette.primary : palette.surfaceSunken,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: canSend ? _submit : null,
+                      child: SizedBox(
+                        width: SparkSizes.composerButton,
+                        height: SparkSizes.composerButton,
+                        child: Icon(
+                          Icons.arrow_upward_rounded,
+                          size: SparkSizes.iconMd,
+                          color: canSend
+                              ? palette.onPrimary
+                              : palette.textTertiary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

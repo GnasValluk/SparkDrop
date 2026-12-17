@@ -14,6 +14,7 @@ class ConversationPeerTile extends StatelessWidget {
     required this.preview,
     required this.onTap,
     this.pendingOffers = 0,
+    this.unread = 0,
     this.active = false,
     this.compact = false,
   });
@@ -26,6 +27,7 @@ class ConversationPeerTile extends StatelessWidget {
   final String preview;
   final VoidCallback onTap;
   final int pendingOffers;
+  final int unread;
   final bool active;
 
   /// Horizontal strip card used on narrow layouts instead of a sidebar row.
@@ -35,11 +37,16 @@ class ConversationPeerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final badgeColor = pendingOffers > 0 ? palette.primary : palette.warning;
-    final badgeOnColor = pendingOffers > 0
+    final totalPending = pendingOffers + unread;
+    final badgeColor = unread > 0
+        ? palette.primary
+        : pendingOffers > 0
+        ? palette.warning
+        : palette.textTertiary;
+    final badgeOnColor = unread > 0
         ? palette.onPrimary
-        : palette.isDark
-        ? palette.canvas
+        : pendingOffers > 0
+        ? (palette.isDark ? palette.canvas : palette.surface)
         : palette.surface;
 
     final avatar = Stack(
@@ -75,7 +82,7 @@ class ConversationPeerTile extends StatelessWidget {
       ],
     );
 
-    final indicator = pendingOffers > 0 || active
+    final indicator = totalPending > 0 || active
         ? Container(
             constraints: const BoxConstraints(
               minWidth: SparkSizes.badgeMin,
@@ -88,7 +95,7 @@ class ConversationPeerTile extends StatelessWidget {
             ),
             alignment: Alignment.center,
             child: Text(
-              pendingOffers > 0 ? '$pendingOffers' : '•',
+              totalPending > 0 ? '$totalPending' : '•',
               style: text.labelSmall?.copyWith(
                 color: badgeOnColor,
                 fontVariations: const [FontVariation('wght', 600)],

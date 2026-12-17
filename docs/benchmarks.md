@@ -157,6 +157,7 @@ LAN thật. Vì vậy các ô KPI LAN ở trên vẫn để trống thay vì suy
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
 | 2026-12-04 | 0.2.0 | Soak harness sau thay đổi route set/failover/`SpeedMeter` | Loopback release, 16 MiB × 4 luồng, 20,1 s: 268 vòng, 4,50 GB, 223,7 MB/s; RSS 13,2 → 17,3 MiB (+6,5 MiB); digest khớp |
+| 2026-12-17 | v6 | `START_STREAMS=4`, gộp ACK lô 2 mỗi 50 ms, nhận nhiều phiên song song qua một listener, gửi nhiều tệp nhiều đường | Soak release loopback, 16 MiB × 4 luồng, 12,01 s: 218 vòng, 3.657.433.088 byte, 304,5 MB/s; RSS đỉnh 14,3 MiB (+5,2 MiB); digest từng vòng khớp. Chưa đo LAN/Android 7 + hotspot 2,4 GHz trên phần cứng thật |
 | 2026-12-03 | M9 | B3 + pool ghi batch cố định 8 luồng; node giữ 256 file gần nhất | 100k × 4 KB một thư mục: 940 file/s (trần tạo file thô 1.210 file/s); 20k chia 8 thư mục: 1.556 file/s; digest + SHA-256 khớp |
 | 2026-12-03 | M9 | Fuzz/proptest parser, soak harness, timeout handshake, rà soát bảo mật | proptest 10 property × 512 case pass; phát hiện và sửa panic UTF-8 trong `parse_fingerprint`; soak 20 s tăng RSS 5,4 MiB, digest khớp |
 | 2026-12-01 | M4 | Journal resume + pause/cancel + reconnect | Loopback 6 MiB cắt 3 lần: 3 reconnect, 0 byte gửi lại, digest + nội dung khớp; 256 MiB kill + `--resume`: gửi lại 92,3 MB, SHA-256 khớp |
@@ -192,4 +193,6 @@ digest) vào bảng khi có thiết bị.
 | `cargo test --workspace -- --test-threads=1` | pass toàn bộ (gồm scoring, route book, SpeedMeter, pairing QR cũ/mới, store migration) |
 | `flutter analyze` / `flutter test` | pass; widget test cho waiting/slow/route chip, nhãn đề xuất, Connection Center empty state và parse model |
 | `cargo check --workspace --all-targets` | pass |
-| Protocol | v5, không đổi wire |
+| Protocol | v6 (`CAP_CHAT`, frame `0x0F`), chat lưu SQLite schema v5, nhiều phiên nhận song song |
+| `cargo test --workspace -- --test-threads=1` (v6) | pass: store chat CRUD/dedupe/unread/cleanup, node chat validation/trust/dedupe + multi-path send + discovery grace, `inbound.rs` chat roundtrip/reject và receiver cancel, `loopback.rs` 19 test |
+| Flutter v6 (2026-12-17) | `dart format`, `flutter analyze`, `flutter test` (65 test), `flutter build windows --debug`, `flutter build apk --debug` đều pass |

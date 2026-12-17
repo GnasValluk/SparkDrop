@@ -124,6 +124,47 @@ class DevicesScreen extends ConsumerWidget {
   }
 }
 
+class _TrustTag extends StatelessWidget {
+  const _TrustTag({
+    required this.label,
+    required this.icon,
+    required this.color,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SparkSpacing.sm,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(SparkRadii.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: SparkSizes.iconXs, color: color),
+          const SizedBox(width: SparkSpacing.xs),
+          Text(
+            label,
+            style: text.labelSmall?.copyWith(
+              color: color,
+              fontVariations: const [FontVariation('wght', 600)],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _DeviceRow extends ConsumerWidget {
   const _DeviceRow({required this.device, required this.l10n});
 
@@ -226,6 +267,48 @@ class _DeviceRow extends ConsumerWidget {
                 ],
               ),
             ],
+            const SizedBox(height: SparkSpacing.xs),
+            Wrap(
+              spacing: SparkSpacing.xs,
+              runSpacing: SparkSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (device.trusted)
+                  _TrustTag(
+                    label: l10n.trusted,
+                    icon: Icons.verified_user_rounded,
+                    color: palette.success,
+                  )
+                else ...[
+                  _TrustTag(
+                    label: l10n.unpairedLabel,
+                    icon: Icons.link_off_rounded,
+                    color: palette.warning,
+                  ),
+                  TextButton.icon(
+                    onPressed: () => PairDeviceDialog.show(
+                      context,
+                      initialMode: PairMode.send,
+                      initialAddress: device.address,
+                    ),
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SparkSpacing.sm,
+                        vertical: SparkSpacing.xs,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(
+                      Icons.link_rounded,
+                      size: SparkSizes.iconSm,
+                    ),
+                    label: Text(l10n.pairNow),
+                  ),
+                ],
+              ],
+            ),
           ],
         );
 
@@ -262,16 +345,6 @@ class _DeviceRow extends ConsumerWidget {
               tooltip: l10n.measureLink,
               onPressed: () => PeerProbeSheet.show(context, device),
               icon: const Icon(Icons.speed_rounded, size: 18),
-            ),
-          if (!device.trusted && device.online && device.address != null)
-            IconButton(
-              tooltip: l10n.pairDevice,
-              onPressed: () => PairDeviceDialog.show(
-                context,
-                initialMode: PairMode.send,
-                initialAddress: device.address,
-              ),
-              icon: const Icon(Icons.link_rounded, size: 18),
             ),
           ?menu,
         ];
@@ -329,13 +402,6 @@ class _DeviceRow extends ConsumerWidget {
                       color: palette.textTertiary,
                     ),
                   ),
-                ),
-              ],
-              if (!device.trusted) ...[
-                const SizedBox(width: SparkSpacing.sm),
-                Text(
-                  device.source,
-                  style: SparkType.mono(size: 10, color: palette.textTertiary),
                 ),
               ],
               if (actions.isNotEmpty) ...[

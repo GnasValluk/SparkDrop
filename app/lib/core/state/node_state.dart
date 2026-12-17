@@ -22,19 +22,28 @@ class NodeAlert {
     required this.direction,
     required this.bytes,
     this.error,
+    this.text = '',
+    this.peerId = '',
   });
 
-  /// `completed` or `failed`.
+  /// `completed`, `failed` or `chat`.
   final String kind;
   final String sessionId;
   final String peerName;
+
+  /// Peer id for chat alerts, empty for transfer alerts.
+  final String peerId;
 
   /// `send` or `receive`.
   final String direction;
   final int bytes;
   final String? error;
 
+  /// Message preview for `chat` alerts.
+  final String text;
+
   bool get failed => kind == 'failed';
+  bool get chat => kind == 'chat';
 }
 
 class NodeState {
@@ -108,6 +117,10 @@ class NodeController extends Notifier<NodeState> {
   String? _pairingState;
   DateTime? _lastForegroundAt;
   String? _lastForegroundText;
+  int _lastChatRevision = -1;
+  bool _chatSeenPrimed = false;
+  bool _chatNotifyRunning = false;
+  final Set<String> _seenChatIds = <String>{};
 
   /// Link kinds that a live transfer switched to after a failover.
   Stream<String> get routeSwitches => _routeSwitches.stream;
@@ -280,6 +293,10 @@ class NodeController extends Notifier<NodeState> {
     }
     _pairingWasSuccessful = snapshot.pairing?.succeeded ?? false;
     _pairingState = snapshot.pairing?.state;
+    _lastChatRevision = snapshot.chatRevision;
+    // Remember messages already stored at launch so they only show unread
+    // badges and never raise a notification burst.
+    unawaited(_primeChatSeen());
     _transferRouteKinds
       ..clear()
       ..addEntries(
@@ -321,9 +338,20 @@ class NodeController extends Notifier<NodeState> {
       started: settings.notifyStarted,
       results: settings.notifyResults,
       pairing: settings.notifyPairing,
+      chat: settings.notifyChat,
       onlyWhenBackground: settings.notifyOnlyBackground,
     );
     final vietnamese = ref.read(localeProvider).languageCode == 'vi';
+    if (snapshot.chatRevision != _lastChatRevision) {
+      _lastChatRevision = snapshot.chatRevision;
+      unawaited(
+        _notifyChatChanges(
+          snapshot,
+          notificationSettings,
+          vietnamese: vietnamese,
+        ),
+      );
+    }
 
     for (final offer in snapshot.offers) {
       unawaited(
@@ -469,6 +497,83 @@ class NodeController extends Notifier<NodeState> {
     _track(snapshot);
   }
 
+  Future<void> _primeChatSeen() async {
+    try {
+      final list = await NodeService.instance.chatList(limit: 500);
+      _seenChatIds.addAll(
+        list.messages
+            .where((message) => !message.outgoing)
+            .map((message) => message.messageId),
+      );
+      _chatSeenPrimed = true;
+    } catch (_) {
+      // The poll loop retries the chat revision notification next time.
+    }
+  }
+
+  /// Notify and alert once for every newly arrived incoming message.
+  Future<void> _notifyChatChanges(
+    NodeSnapshot snapshot,
+    NotificationSettings notificationSettings, {
+    required bool vietnamese,
+  }) async {
+    if (_chatNotifyRunning || _disposed) return;
+    _chatNotifyRunning = true;
+    try {
+      if (!_chatSeenPrimed) {
+        await _primeChatSeen();
+        return;
+      }
+      final list = await NodeService.instance.chatList(limit: 100);
+      final names = <String, String>{
+        for (final peer in snapshot.peers) peer.id: peer.name,
+      };
+      for (final message in list.messages) {
+        if (message.outgoing) continue;
+        if (!_seenChatIds.add(message.messageId)) continue;
+        final preview = message.text.isNotEmpty
+            ? message.text
+            : message.attachments.isNotEmpty
+            ? message.attachments.first.name
+            : '';
+        final peerName =
+            names[message.peerId] ??
+            (vietnamese ? 'Thiết bị đã ghép đôi' : 'Paired device');
+        unawaited(
+          NotificationService.instance.notify(
+            kind: NotificationKind.chat,
+            key: 'chat:${message.messageId}',
+            title: peerName,
+            body: preview,
+            settings: notificationSettings,
+            route: '/devices',
+          ),
+        );
+        _emitAlert(
+          NodeAlert(
+            kind: 'chat',
+            sessionId: message.messageId,
+            peerName: peerName,
+            peerId: message.peerId,
+            direction: 'receive',
+            bytes: 0,
+            text: preview,
+          ),
+        );
+      }
+      if (_seenChatIds.length > 2000) {
+        final keep = _seenChatIds.skip(_seenChatIds.length - 1000).toSet();
+        _seenChatIds
+          ..clear()
+          ..addAll(keep);
+      }
+    } catch (_) {
+      // Chat alerting is best-effort; the persisted unread badge still works.
+    } finally {
+      _chatNotifyRunning = false;
+    }
+  }
+
   /// Publish a completed receive into the folder the user chose.
   ///
   /// Rust always receives into app-private external storage. Without this copy
@@ -566,8 +671,46 @@ class NodeController extends Notifier<NodeState> {
         // Receive sessions are cancelled by the peer side; nothing to send.
       }
     }
+    await NodeService.instance.chatClear(peer: peerId);
     await NodeService.instance.clearHistory(peer: peerId);
     await _poll();
+  }
+
+  Future<ChatListResult> chatList({String? peer, int? limit}) =>
+      NodeService.instance.chatList(peer: peer, limit: limit);
+
+  Future<ChatMessageInfo> chatSend({
+    required String peer,
+    String text = '',
+    List<Map<String, dynamic>> attachments = const [],
+    String? messageId,
+  }) async {
+    final message = await NodeService.instance.chatSend(
+      peer: peer,
+      text: text,
+      attachments: attachments,
+      messageId: messageId,
+    );
+    await _poll();
+    return message;
+  }
+
+  Future<int> chatMarkRead(String peer) async {
+    final changed = await NodeService.instance.chatMarkRead(peer);
+    if (changed > 0) await _poll();
+    return changed;
+  }
+
+  Future<int> chatClear({String? peer}) async {
+    final cleared = await NodeService.instance.chatClear(peer: peer);
+    if (cleared > 0) await _poll();
+    return cleared;
+  }
+
+  Future<bool> chatRemove(String messageId) async {
+    final removed = await NodeService.instance.chatRemove(messageId);
+    if (removed) await _poll();
+    return removed;
   }
 
   Future<void> respondOffer(IncomingOffer offer, bool accept) async {

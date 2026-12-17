@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Current schema version. Bump on every migration.
-pub const SCHEMA_VERSION: u32 = 4;
+pub const SCHEMA_VERSION: u32 = 5;
 
 /// SQL executed when creating a fresh database.
 pub const SCHEMA_SQL: &str = r#"
@@ -58,6 +58,20 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY NOT NULL,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS messages (
+    message_id  BLOB PRIMARY KEY NOT NULL,
+    peer_id     BLOB NOT NULL,
+    direction   TEXT NOT NULL CHECK (direction IN ('incoming', 'outgoing')),
+    sent_at     INTEGER NOT NULL,
+    received_at INTEGER NOT NULL,
+    text        TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'sent',
+    attachments TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_peer_time
+    ON messages (peer_id, sent_at ASC);
 "#;
 
 /// Paths owned by the store inside the platform app-data directory.
@@ -521,6 +535,124 @@ impl TrustStore {
         };
         Ok(changed)
     }
+
+    /// Persist a chat message. Duplicate message ids are ignored so a retried
+    /// delivery does not show up twice. Returns whether a row was inserted.
+    pub fn record_message(&self, record: &ChatRecord) -> Result<bool, StoreError> {
+        let attachments = if record.attachments.is_empty() {
+            None
+        } else {
+            Some(
+                serde_json::to_string(&record.attachments)
+                    .map_err(|error| StoreError::Corrupt(format!("chat attachments: {error}")))?,
+            )
+        };
+        let changed = self.connection.execute(
+            "INSERT OR IGNORE INTO messages
+                 (message_id, peer_id, direction, sent_at, received_at, text, status, attachments)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.message_id.as_slice(),
+                record.peer_id.as_slice(),
+                record.direction.as_str(),
+                record.sent_at,
+                record.received_at,
+                record.text,
+                record.status,
+                attachments,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Update delivery status of one outgoing/incoming message.
+    pub fn set_message_status(
+        &self,
+        message_id: [u8; 16],
+        status: &str,
+    ) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "UPDATE messages SET status = ?2 WHERE message_id = ?1",
+            params![message_id.as_slice(), status],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Messages for one peer (or all peers), oldest first. At most `limit` of
+    /// the most recent messages are returned.
+    pub fn list_messages(
+        &self,
+        peer_id: Option<[u8; 16]>,
+        limit: u32,
+    ) -> Result<Vec<ChatRecord>, StoreError> {
+        let peer_blob = peer_id.map(|id| id.to_vec());
+        let mut statement = self.connection.prepare(
+            "SELECT message_id, peer_id, direction, sent_at, received_at, text, status, attachments
+             FROM messages
+             WHERE (?1 IS NULL OR peer_id = ?1)
+             ORDER BY sent_at DESC, rowid DESC
+             LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![peer_blob, i64::from(limit)], row_to_message)?;
+        let mut records = Vec::new();
+        for row in rows {
+            records.push(row?);
+        }
+        records.reverse();
+        Ok(records)
+    }
+
+    /// Count unread incoming messages per peer, newest peers first.
+    pub fn unread_counts(&self) -> Result<Vec<([u8; 16], u32)>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT peer_id, COUNT(*) FROM messages
+             WHERE direction = 'incoming' AND status != 'read'
+             GROUP BY peer_id ORDER BY MAX(sent_at) DESC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            let peer: Vec<u8> = row.get(0)?;
+            let count: i64 = row.get(1)?;
+            Ok((peer, u32::try_from(count).unwrap_or(u32::MAX)))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (peer, count) = row?;
+            out.push((device_id_from_blob(&peer).map_err(to_sql_error)?, count));
+        }
+        Ok(out)
+    }
+
+    /// Mark every incoming message from `peer_id` as read. Returns the number
+    /// of rows whose status changed.
+    pub fn mark_messages_read(&self, peer_id: [u8; 16]) -> Result<usize, StoreError> {
+        let changed = self.connection.execute(
+            "UPDATE messages SET status = 'read'
+             WHERE peer_id = ?1 AND direction = 'incoming' AND status != 'read'",
+            params![peer_id.as_slice()],
+        )?;
+        Ok(changed)
+    }
+
+    /// Delete chat messages, optionally only for one peer.
+    pub fn clear_messages(&self, peer_id: Option<[u8; 16]>) -> Result<usize, StoreError> {
+        let changed = match peer_id {
+            Some(id) => self.connection.execute(
+                "DELETE FROM messages WHERE peer_id = ?1",
+                params![id.as_slice()],
+            )?,
+            None => self.connection.execute("DELETE FROM messages", [])?,
+        };
+        Ok(changed)
+    }
+
+    /// Delete one chat message. Returns whether it existed.
+    pub fn remove_message(&self, message_id: [u8; 16]) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "DELETE FROM messages WHERE message_id = ?1",
+            params![message_id.as_slice()],
+        )?;
+        Ok(changed > 0)
+    }
 }
 
 fn row_to_transfer(row: &rusqlite::Row<'_>) -> rusqlite::Result<TransferRecord> {
@@ -621,6 +753,92 @@ impl TransferRecord {
             items: None,
         }
     }
+}
+
+/// Direction of a chat message as stored in SQLite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatDirection {
+    Incoming,
+    Outgoing,
+}
+
+impl ChatDirection {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Incoming => "incoming",
+            Self::Outgoing => "outgoing",
+        }
+    }
+
+    pub fn parse(value: &str) -> Result<Self, StoreError> {
+        match value {
+            "incoming" => Ok(Self::Incoming),
+            "outgoing" => Ok(Self::Outgoing),
+            other => Err(StoreError::Corrupt(format!(
+                "unknown chat direction: {other}"
+            ))),
+        }
+    }
+}
+
+/// Attachment descriptor stored with a chat message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatAttachmentRecord {
+    pub name: String,
+    pub size: u64,
+    pub kind: String,
+    #[serde(default)]
+    pub transfer_id: String,
+}
+
+/// One persisted chat message. Per-device local history mirrors Zalo: each
+/// device keeps both directions for every paired peer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatRecord {
+    pub message_id: [u8; 16],
+    pub peer_id: [u8; 16],
+    pub direction: ChatDirection,
+    /// Unix milliseconds chosen by the sender.
+    pub sent_at: i64,
+    /// Unix seconds when the local node stored the row.
+    pub received_at: i64,
+    pub text: String,
+    /// `sending`, `sent`, `delivered`, `read` or `failed`.
+    pub status: String,
+    pub attachments: Vec<ChatAttachmentRecord>,
+}
+
+fn row_to_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatRecord> {
+    let message_id: Vec<u8> = row.get(0)?;
+    let peer_id: Vec<u8> = row.get(1)?;
+    let direction: String = row.get(2)?;
+    let attachments: Option<String> = row.get(7)?;
+    let attachments = attachments
+        .as_deref()
+        .filter(|text| !text.trim().is_empty())
+        .map(serde_json::from_str::<Vec<ChatAttachmentRecord>>)
+        .transpose()
+        .map_err(|error| {
+            to_sql_error(StoreError::Corrupt(format!(
+                "chat message attachments: {error}"
+            )))
+        })?
+        .unwrap_or_default();
+    Ok(ChatRecord {
+        message_id: id_from_blob(&message_id).map_err(to_sql_error)?,
+        peer_id: device_id_from_blob(&peer_id).map_err(to_sql_error)?,
+        direction: ChatDirection::parse(&direction).map_err(to_sql_error)?,
+        sent_at: row.get(3)?,
+        received_at: row.get(4)?,
+        text: row.get(5)?,
+        status: row.get(6)?,
+        attachments,
+    })
+}
+
+fn id_from_blob(bytes: &[u8]) -> Result<[u8; 16], StoreError> {
+    device_id_from_blob(bytes)
 }
 
 /// Current Unix time in seconds, or `0` if the clock is before the epoch.
@@ -1100,5 +1318,104 @@ mod tests {
             }
             other => panic!("expected SchemaTooNew, got {other:?}"),
         }
+    }
+
+    fn chat_record(id: u8, peer: u8, direction: ChatDirection, sent_at: i64) -> ChatRecord {
+        ChatRecord {
+            message_id: [id; 16],
+            peer_id: [peer; 16],
+            direction,
+            sent_at,
+            received_at: 1_700_000_000,
+            text: format!("message {id}"),
+            status: match direction {
+                ChatDirection::Incoming => "delivered",
+                ChatDirection::Outgoing => "sending",
+            }
+            .to_owned(),
+            attachments: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn chat_messages_roundtrip_dedupe_and_paginate() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut older = chat_record(1, 7, ChatDirection::Outgoing, 1_000);
+        older.text = "older".into();
+        older.status = "sent".into();
+        let mut newer = chat_record(2, 7, ChatDirection::Incoming, 2_000);
+        newer.text = "newer".into();
+        newer.attachments = vec![ChatAttachmentRecord {
+            name: "photo.png".into(),
+            size: 4_096,
+            kind: "image".into(),
+            transfer_id: "transfer-1".into(),
+        }];
+        let other_peer = chat_record(3, 9, ChatDirection::Incoming, 3_000);
+
+        assert!(store.record_message(&older).expect("record older"));
+        assert!(store.record_message(&newer).expect("record newer"));
+        assert!(!store.record_message(&newer).expect("dedupe"));
+        assert!(store.record_message(&other_peer).expect("record other"));
+
+        let both = store.list_messages(Some([7; 16]), 10).expect("list peer");
+        assert_eq!(both, vec![older.clone(), newer.clone()]);
+
+        let newest = store.list_messages(Some([7; 16]), 1).expect("limit");
+        assert_eq!(newest, vec![newer.clone()]);
+
+        let all = store.list_messages(None, 10).expect("list all");
+        assert_eq!(all, vec![older, newer, other_peer]);
+    }
+
+    #[test]
+    fn chat_unread_mark_read_and_cleanup() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let first = chat_record(1, 7, ChatDirection::Incoming, 1_000);
+        let second = chat_record(2, 7, ChatDirection::Incoming, 2_000);
+        let outgoing = chat_record(3, 7, ChatDirection::Outgoing, 3_000);
+        let peer_b = chat_record(4, 9, ChatDirection::Incoming, 4_000);
+        for record in [&first, &second, &outgoing, &peer_b] {
+            assert!(store.record_message(record).expect("record"));
+        }
+
+        assert_eq!(
+            store.unread_counts().expect("unread"),
+            vec![([9; 16], 1), ([7; 16], 2)]
+        );
+        assert!(
+            store
+                .set_message_status(first.message_id, "read")
+                .expect("status")
+        );
+        assert_eq!(
+            store.unread_counts().expect("unread"),
+            vec![([9; 16], 1), ([7; 16], 1)]
+        );
+        assert_eq!(store.mark_messages_read([7; 16]).expect("mark"), 1);
+        assert_eq!(store.mark_messages_read([7; 16]).expect("mark again"), 0);
+        assert_eq!(store.unread_counts().expect("unread"), vec![([9; 16], 1)]);
+        assert_eq!(store.clear_messages(Some([7; 16])).expect("clear peer"), 3);
+        assert!(
+            store
+                .list_messages(Some([7; 16]), 10)
+                .expect("list peer")
+                .is_empty()
+        );
+        assert_eq!(
+            store.list_messages(Some([9; 16]), 10).expect("list peer"),
+            vec![peer_b.clone()]
+        );
+        assert!(store.remove_message(peer_b.message_id).expect("remove"));
+        assert!(
+            !store
+                .remove_message(peer_b.message_id)
+                .expect("remove again")
+        );
+
+        assert!(store.record_message(&first).expect("record"));
+        assert!(store.record_message(&peer_b).expect("record"));
+        assert_eq!(store.clear_messages(None).expect("clear all"), 2);
+        assert!(store.list_messages(None, 10).expect("list all").is_empty());
     }
 }

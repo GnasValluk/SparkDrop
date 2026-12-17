@@ -31,6 +31,7 @@ class AppPreferences {
   bool notifyStarted = true;
   bool notifyResults = true;
   bool notifyPairing = true;
+  bool notifyChat = true;
   bool notifyOnlyBackground = true;
   String installDir = '';
   bool createShortcut = true;
@@ -89,6 +90,10 @@ class AppPreferences {
         );
         notifyPairing = _parseBool(
           await PlatformIntegration.readPreference('notifyPairing'),
+          fallback: true,
+        );
+        notifyChat = _parseBool(
+          await PlatformIntegration.readPreference('notifyChat'),
           fallback: true,
         );
         notifyOnlyBackground = _parseBool(
@@ -185,6 +190,7 @@ class AppPreferences {
     bool? started,
     bool? results,
     bool? pairing,
+    bool? chat,
     bool? onlyBackground,
   }) async {
     notifications = enabled ?? notifications;
@@ -192,6 +198,7 @@ class AppPreferences {
     notifyStarted = started ?? notifyStarted;
     notifyResults = results ?? notifyResults;
     notifyPairing = pairing ?? notifyPairing;
+    notifyChat = chat ?? notifyChat;
     notifyOnlyBackground = onlyBackground ?? notifyOnlyBackground;
     await _write();
   }
@@ -247,6 +254,9 @@ class AppPreferences {
     if (data['notifyPairing'] is bool) {
       notifyPairing = data['notifyPairing'] as bool;
     }
+    if (data['notifyChat'] is bool) {
+      notifyChat = data['notifyChat'] as bool;
+    }
     if (data['notifyOnlyBackground'] is bool) {
       notifyOnlyBackground = data['notifyOnlyBackground'] as bool;
     }
@@ -286,6 +296,7 @@ class AppPreferences {
         'notifyPairing',
         '$notifyPairing',
       );
+      await PlatformIntegration.writePreference('notifyChat', '$notifyChat');
       await PlatformIntegration.writePreference(
         'notifyOnlyBackground',
         '$notifyOnlyBackground',
@@ -310,6 +321,7 @@ class AppPreferences {
         'notifyStarted': notifyStarted,
         'notifyResults': notifyResults,
         'notifyPairing': notifyPairing,
+        'notifyChat': notifyChat,
         'notifyOnlyBackground': notifyOnlyBackground,
         'installDir': installDir,
         'createShortcut': createShortcut,

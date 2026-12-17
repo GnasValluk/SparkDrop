@@ -65,6 +65,7 @@ class AppSettings {
     this.notifyStarted = true,
     this.notifyResults = true,
     this.notifyPairing = true,
+    this.notifyChat = true,
     this.notifyOnlyBackground = true,
     this.minimizeToTray = true,
   });
@@ -77,6 +78,7 @@ class AppSettings {
   final bool notifyStarted;
   final bool notifyResults;
   final bool notifyPairing;
+  final bool notifyChat;
   final bool notifyOnlyBackground;
   final bool minimizeToTray;
 
@@ -93,6 +95,7 @@ class AppSettings {
     bool? notifyStarted,
     bool? notifyResults,
     bool? notifyPairing,
+    bool? notifyChat,
     bool? notifyOnlyBackground,
     bool? minimizeToTray,
   }) {
@@ -105,6 +108,7 @@ class AppSettings {
       notifyStarted: notifyStarted ?? this.notifyStarted,
       notifyResults: notifyResults ?? this.notifyResults,
       notifyPairing: notifyPairing ?? this.notifyPairing,
+      notifyChat: notifyChat ?? this.notifyChat,
       notifyOnlyBackground: notifyOnlyBackground ?? this.notifyOnlyBackground,
       minimizeToTray: minimizeToTray ?? this.minimizeToTray,
     );
@@ -120,6 +124,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     notifyStarted: AppPreferences.instance.notifyStarted,
     notifyResults: AppPreferences.instance.notifyResults,
     notifyPairing: AppPreferences.instance.notifyPairing,
+    notifyChat: AppPreferences.instance.notifyChat,
     notifyOnlyBackground: AppPreferences.instance.notifyOnlyBackground,
   );
 
@@ -159,6 +164,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setNotifyPairing(bool value) {
     state = state.copyWith(notifyPairing: value);
     unawaited(AppPreferences.instance.saveNotifications(pairing: value));
+  }
+
+  void setNotifyChat(bool value) {
+    state = state.copyWith(notifyChat: value);
+    unawaited(AppPreferences.instance.saveNotifications(chat: value));
   }
 
   void setNotifyOnlyBackground(bool value) {

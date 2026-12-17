@@ -34,7 +34,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Trang chủ'), findsOneWidget);
+    final hour = DateTime.now().hour;
+    final greeting = hour < 11
+        ? 'Chào buổi sáng'
+        : hour < 14
+        ? 'Chào buổi trưa'
+        : hour < 18
+        ? 'Chào buổi chiều'
+        : 'Chào buổi tối';
+    expect(find.text('$greeting, Laptop'), findsOneWidget);
+    expect(find.text('Trang chủ'), findsNothing);
     expect(find.text('Laptop'), findsOneWidget);
     expect(find.text('photo.jpg'), findsOneWidget);
     expect(find.text('Nhận'), findsOneWidget);

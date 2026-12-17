@@ -122,6 +122,18 @@ abstract class AppLocalizations {
   /// **'Notify when a device needs the pairing code confirmed'**
   String get notifyPairingHint;
 
+  /// No description provided for @notifyChat.
+  ///
+  /// In en, this message translates to:
+  /// **'New messages'**
+  String get notifyChat;
+
+  /// No description provided for @notifyChatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when a paired device sends a message or file'**
+  String get notifyChatHint;
+
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
@@ -2465,7 +2477,7 @@ abstract class AppLocalizations {
   /// No description provided for @conversationNote.
   ///
   /// In en, this message translates to:
-  /// **'Messages disappear when you end the session · TLS 1.3'**
+  /// **'Messages are stored on this device · TLS 1.3'**
   String get conversationNote;
 
   /// No description provided for @conversations.
@@ -2489,7 +2501,7 @@ abstract class AppLocalizations {
   /// No description provided for @endSessionBody.
   ///
   /// In en, this message translates to:
-  /// **'Active transfers are cancelled, incoming offers are rejected, and this conversation is cleared from the device.'**
+  /// **'Active transfers are cancelled, incoming offers are rejected, and the local chat history on this device is cleared.'**
   String get endSessionBody;
 
   /// No description provided for @endSessionAction.
@@ -2525,13 +2537,13 @@ abstract class AppLocalizations {
   /// No description provided for @noMessagesBody.
   ///
   /// In en, this message translates to:
-  /// **'Send files like a message. The other device only receives when it accepts, or automatically when it is a trusted device.'**
+  /// **'Chat or send files like a messaging app. The other device only receives files when it accepts, or automatically when it is a trusted device.'**
   String get noMessagesBody;
 
   /// No description provided for @composerHint.
   ///
   /// In en, this message translates to:
-  /// **'Send files to {name}'**
+  /// **'Message {name}…'**
   String composerHint(String name);
 
   /// No description provided for @composerOffline.
@@ -2539,6 +2551,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} is offline'**
   String composerOffline(String name);
+
+  /// No description provided for @pairToChatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair to chat'**
+  String get pairToChatTitle;
+
+  /// No description provided for @pairToChatBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only trusted devices can exchange messages and files. Pair with {name} using a PIN or QR code.'**
+  String pairToChatBody(String name);
+
+  /// No description provided for @pairNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair now'**
+  String get pairNow;
+
+  /// No description provided for @unpairedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Not paired'**
+  String get unpairedLabel;
+
+  /// No description provided for @sendAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get sendAction;
+
+  /// No description provided for @messageSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get messageSending;
+
+  /// No description provided for @messageDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get messageDelivered;
+
+  /// No description provided for @messageFailedSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get messageFailedSend;
+
+  /// No description provided for @retryAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retryAction;
+
+  /// No description provided for @deleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete message'**
+  String get deleteMessage;
+
+  /// No description provided for @youLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get youLabel;
+
+  /// No description provided for @previewOutgoing.
+  ///
+  /// In en, this message translates to:
+  /// **'You: {text}'**
+  String previewOutgoing(String text);
+
+  /// No description provided for @attachmentKindImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get attachmentKindImage;
+
+  /// No description provided for @attachmentKindVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get attachmentKindVideo;
+
+  /// No description provided for @attachmentKindAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get attachmentKindAudio;
+
+  /// No description provided for @attachmentKindFile.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get attachmentKindFile;
+
+  /// No description provided for @unreadMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread messages'**
+  String unreadMessages(int count);
 
   /// No description provided for @chooseFilesAction.
   ///
@@ -2701,6 +2815,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Home'**
   String get homeTitle;
+
+  /// No description provided for @homeGreetingMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning, {name}'**
+  String homeGreetingMorning(String name);
+
+  /// No description provided for @homeGreetingNoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon, {name}'**
+  String homeGreetingNoon(String name);
+
+  /// No description provided for @homeGreetingAfternoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon, {name}'**
+  String homeGreetingAfternoon(String name);
+
+  /// No description provided for @homeGreetingEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening, {name}'**
+  String homeGreetingEvening(String name);
 
   /// No description provided for @homeLead.
   ///

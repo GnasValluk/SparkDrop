@@ -4,26 +4,46 @@ import 'package:sparkdrop/core/state/node_state.dart';
 /// Node controller stand-in for widget tests: no polling, no FFI.
 class FakeNodeController extends NodeController {
   FakeNodeController({
-    this.snapshot = const NodeSnapshot(
-      running: true,
-      status: null,
-      peers: [],
-      transfers: [],
-      offers: [],
-      warnings: [],
-    ),
-    this.historyEntries = const [],
-    this.mediaEntries = const [],
-  });
+    NodeSnapshot? snapshot,
+    List<HistoryEntry> historyEntries = const [],
+    List<MediaEntry> mediaEntries = const [],
+    List<ChatMessageInfo> chatMessages = const [],
+  }) : snapshot =
+           snapshot ??
+           const NodeSnapshot(
+             running: true,
+             status: null,
+             peers: [],
+             transfers: [],
+             offers: [],
+             warnings: [],
+           ),
+       historyEntries = [...historyEntries],
+       mediaEntries = [...mediaEntries],
+       chatMessages = [...chatMessages];
 
   final NodeSnapshot snapshot;
   final List<HistoryEntry> historyEntries;
   final List<MediaEntry> mediaEntries;
+  final List<ChatMessageInfo> chatMessages;
 
   final List<String> clearedPeers = <String>[];
   final List<String> acceptedOffers = <String>[];
   final List<String> rejectedOffers = <String>[];
   final List<String> removedMedia = <String>[];
+  final List<String> markedReadPeers = <String>[];
+  final List<String> removedMessages = <String>[];
+  final List<({String peer, List<String> paths})> sentTransfers = [];
+  final List<
+    ({
+      String peer,
+      String text,
+      List<Map<String, dynamic>> attachments,
+      String? messageId,
+    })
+  >
+  sentChats = [];
+  int _nextMessageId = 1;
 
   @override
   NodeState build() => NodeState(snapshot: snapshot, loading: false);
@@ -33,6 +53,106 @@ class FakeNodeController extends NodeController {
 
   @override
   Future<List<MediaEntry>> mediaList() async => mediaEntries;
+
+  @override
+  Future<void> send({
+    required String peer,
+    required List<String> paths,
+    int? streams,
+    String? resume,
+  }) async {
+    sentTransfers.add((peer: peer, paths: [...paths]));
+  }
+
+  @override
+  Future<ChatListResult> chatList({String? peer, int? limit}) async {
+    final list =
+        chatMessages
+            .where((message) => peer == null || message.peerId == peer)
+            .toList()
+          ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final trimmed = limit != null && list.length > limit
+        ? list.sublist(list.length - limit)
+        : list;
+    return ChatListResult(messages: trimmed, revision: chatMessages.length);
+  }
+
+  @override
+  Future<ChatMessageInfo> chatSend({
+    required String peer,
+    String text = '',
+    List<Map<String, dynamic>> attachments = const [],
+    String? messageId,
+  }) async {
+    sentChats.add((
+      peer: peer,
+      text: text,
+      attachments: attachments,
+      messageId: messageId,
+    ));
+    final sentAt = DateTime.now().millisecondsSinceEpoch;
+    final message = ChatMessageInfo(
+      messageId: messageId ?? 'msg-${_nextMessageId++}',
+      peerId: peer,
+      direction: 'outgoing',
+      sentAt: sentAt,
+      receivedAt: sentAt ~/ 1000,
+      text: text,
+      status: 'sending',
+      attachments: [
+        for (final attachment in attachments)
+          ChatAttachmentInfo(
+            name: attachment['name'] as String? ?? '',
+            size: (attachment['size'] as num?)?.toInt() ?? 0,
+            kind: attachment['kind'] as String? ?? 'file',
+            transferId: attachment['transfer_id'] as String? ?? '',
+          ),
+      ],
+    );
+    chatMessages.add(message);
+    return message;
+  }
+
+  @override
+  Future<int> chatMarkRead(String peer) async {
+    markedReadPeers.add(peer);
+    var changed = 0;
+    for (var index = 0; index < chatMessages.length; index++) {
+      final message = chatMessages[index];
+      if (message.peerId != peer || message.outgoing) continue;
+      if (message.status == 'read') continue;
+      chatMessages[index] = ChatMessageInfo(
+        messageId: message.messageId,
+        peerId: message.peerId,
+        direction: message.direction,
+        sentAt: message.sentAt,
+        receivedAt: message.receivedAt,
+        text: message.text,
+        status: 'read',
+        attachments: message.attachments,
+      );
+      changed++;
+    }
+    return changed;
+  }
+
+  @override
+  Future<int> chatClear({String? peer}) async {
+    final before = chatMessages.length;
+    chatMessages.removeWhere(
+      (message) => peer == null || message.peerId == peer,
+    );
+    return before - chatMessages.length;
+  }
+
+  @override
+  Future<bool> chatRemove(String messageId) async {
+    final before = chatMessages.length;
+    chatMessages.removeWhere((message) => message.messageId == messageId);
+    final removed = chatMessages.length != before;
+    if (removed) removedMessages.add(messageId);
+    return removed;
+  }
 
   @override
   Future<void> clearSession(String peerId) async {
@@ -65,6 +185,16 @@ const testPeer = PeerDevice(
   address: '192.168.2.186:47200',
 );
 
+const testUntrustedPeer = PeerDevice(
+  id: 'peer-2',
+  name: 'PIXEL-8',
+  platform: 'android',
+  trusted: false,
+  online: true,
+  source: 'mdns',
+  address: '192.168.2.190:47200',
+);
+
 const testOffer = IncomingOffer(
   sessionId: 'session-offer',
   name: 'photo.jpg',
@@ -89,12 +219,37 @@ const testStatus = NodeStatus(
   interfaces: [],
 );
 
-NodeSnapshot testSnapshot({List<IncomingOffer> offers = const [testOffer]}) =>
-    NodeSnapshot(
-      running: true,
-      status: testStatus,
-      peers: const [testPeer],
-      transfers: const [],
-      offers: offers,
-      warnings: const [],
-    );
+NodeSnapshot testSnapshot({
+  List<IncomingOffer> offers = const [testOffer],
+  List<PeerDevice> peers = const [testPeer],
+  Map<String, int> chatUnread = const {},
+  int chatRevision = 0,
+}) => NodeSnapshot(
+  running: true,
+  status: testStatus,
+  peers: peers,
+  transfers: const [],
+  offers: offers,
+  warnings: const [],
+  chatRevision: chatRevision,
+  chatUnread: chatUnread,
+);
+
+ChatMessageInfo testMessage({
+  String messageId = 'msg-1',
+  String peerId = 'peer-1',
+  String direction = 'incoming',
+  String text = 'Xin chào',
+  String status = 'delivered',
+  int sentAt = 1700000000000,
+  List<ChatAttachmentInfo> attachments = const [],
+}) => ChatMessageInfo(
+  messageId: messageId,
+  peerId: peerId,
+  direction: direction,
+  sentAt: sentAt,
+  receivedAt: sentAt ~/ 1000,
+  text: text,
+  status: status,
+  attachments: attachments,
+);

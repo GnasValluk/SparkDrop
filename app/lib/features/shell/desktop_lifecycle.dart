@@ -7,6 +7,7 @@ import 'package:sparkdrop/core/desktop/desktop_integration.dart';
 import 'package:sparkdrop/core/routing/app_router.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
+import 'package:sparkdrop/core/state/ui_state.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
@@ -87,6 +88,20 @@ class _DesktopLifecycleState extends ConsumerState<DesktopLifecycle> {
       final context = rootNavigatorKey.currentContext;
       if (context == null) return;
       final l10n = AppLocalizations.of(context);
+      if (alert.chat) {
+        showSparkNotice(
+          context,
+          title: alert.peerName,
+          message: alert.text,
+          kind: SparkNoticeKind.info,
+          actionLabel: l10n.viewAll,
+          onAction: () {
+            ref.read(selectedPeerProvider.notifier).select(alert.peerId);
+            appRouter.go('/devices');
+          },
+        );
+        return;
+      }
       final sent = alert.direction == 'send';
       final title = alert.failed
           ? l10n.alertFailed

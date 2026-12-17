@@ -31,11 +31,11 @@ use sparkdrop_engine::{
     file_digest_from_chunk_hashes, part_path, safe_join, validate_rel_path,
 };
 use sparkdrop_proto::{
-    Accept, BatchEntry, CAPABILITIES, ChunkAckEntry, ConflictPolicy, ControlMessage, ErrorCode,
-    FileDone, Frame, FrameType, Hello, MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_MANIFEST_ITEMS,
-    MAX_MANIFEST_PAGE, MAX_RESUME_PAGE, ManifestEntry, ManifestEntryKind, ManifestPage, Offer,
-    PROTOCOL_VERSION, Platform, ResumeEntry, ResumeQuery, ResumeStatePage, SessionDone,
-    SessionResult, decode_batch, encode_batch,
+    Accept, BatchEntry, CAPABILITIES, ChatMessage, ChunkAckEntry, ConflictPolicy, ControlMessage,
+    ErrorCode, FileDone, Frame, FrameType, Hello, MAX_BATCH_BYTES, MAX_BATCH_FILES,
+    MAX_MANIFEST_ITEMS, MAX_MANIFEST_PAGE, MAX_RESUME_PAGE, ManifestEntry, ManifestEntryKind,
+    ManifestPage, Offer, PROTOCOL_VERSION, Platform, ResumeEntry, ResumeQuery, ResumeStatePage,
+    SessionDone, SessionResult, decode_batch, encode_batch,
 };
 use tokio::{
     fs::File,
@@ -45,7 +45,7 @@ use tokio::{
     task::JoinSet,
     time::timeout,
 };
-use tokio_rustls::{TlsAcceptor, TlsConnector, client};
+use tokio_rustls::{TlsAcceptor, TlsConnector, client, server};
 
 use crate::{
     AddrError, NetError, PeerAddr, diag_error, diag_info, diag_warn,
@@ -68,11 +68,11 @@ pub const MAX_STREAMS_DESKTOP: usize = 8;
 /// Highest number of data connections on mobile platforms.
 pub const MAX_STREAMS_MOBILE: usize = 4;
 
-const START_STREAMS: usize = 2;
-/// Flush an ACK batch once this many chunks are pending, even if the 250 ms
-/// timer has not fired yet. Two chunks keeps the sender's 2 × chunk window full.
+const START_STREAMS: usize = 4;
+/// Flush an ACK batch once this many chunks are pending, even if the timer has
+/// not fired yet. Two chunks keeps the sender's 2 × chunk window full.
 const ACK_BATCH: usize = 2;
-const ACK_INTERVAL: Duration = Duration::from_millis(250);
+const ACK_INTERVAL: Duration = Duration::from_millis(50);
 const DATA_HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const ACK_TIMEOUT: Duration = Duration::from_secs(60);
 /// Keep retrying a lost session for this long after the last byte of progress
@@ -1950,6 +1950,8 @@ async fn run_sender_worker(
         let flow = Arc::clone(&flow);
         async move { drain_acks(&mut reader, flow).await }
     });
+    // A cancelled/aborted attempt must not leave its ACK reader task behind.
+    let _drain_guard = AbortTasks(vec![drain.abort_handle()]);
 
     let result = async {
         loop {
@@ -2471,6 +2473,961 @@ where
         code: ErrorCode::TIMEOUT,
         message: "probe payload timed out".to_owned(),
     })??;
+    Ok(())
+}
+
+/// Shared command receiver kept across reconnect attempts of one session.
+pub type SessionCommandReceiver = Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<SessionCommand>>>;
+
+/// Per-offer session state returned by the node's accept callback.
+pub struct AcceptedSession {
+    /// Byte counter watched by the UI monitor.
+    pub progress: Progress,
+    /// Per-file status callback scoped to this session.
+    pub on_file: Option<FileCallback>,
+    /// Runtime pause/resume/cancel commands for this inbound session.
+    pub commands: Option<SessionCommandReceiver>,
+}
+
+impl fmt::Debug for AcceptedSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AcceptedSession")
+            .field("has_on_file", &self.on_file.is_some())
+            .field("has_commands", &self.commands.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Decides whether an inbound offer is accepted. Returning `None` rejects it.
+pub type AcceptSessionFn = Arc<dyn Fn(&Offer, [u8; 32]) -> Option<AcceptedSession> + Send + Sync>;
+
+/// Called with one authenticated chat message. `Err` sends the code/message
+/// back to the sender instead of `CHAT_ACK`.
+pub type ChatCallback =
+    Arc<dyn Fn([u8; 32], ChatMessage) -> Result<(), (ErrorCode, String)> + Send + Sync>;
+
+/// Final result delivered once an inbound transfer session ends (or gives up
+/// after the reconnect window).
+#[derive(Debug)]
+pub struct InboundOutcome {
+    pub session_id: SessionId,
+    pub peer_fingerprint: [u8; 32],
+    pub result: Result<ReceiveReport, NetError>,
+}
+
+pub type InboundOutcomeFn = Arc<dyn Fn(InboundOutcome) + Send + Sync>;
+
+/// Options for [`serve_incoming`].
+pub struct InboundOptions {
+    pub device_name: String,
+    pub out_dir: PathBuf,
+    pub conflict: ConflictPolicy,
+    pub max_bytes: u64,
+    pub max_items: u64,
+    pub limiter: Option<Arc<ConnectionLimiter>>,
+    pub accept: AcceptSessionFn,
+    pub on_outcome: InboundOutcomeFn,
+    pub on_chat: Option<ChatCallback>,
+}
+
+impl fmt::Debug for InboundOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InboundOptions")
+            .field("device_name", &self.device_name)
+            .field("out_dir", &self.out_dir)
+            .field("conflict", &self.conflict)
+            .field("max_bytes", &self.max_bytes)
+            .field("max_items", &self.max_items)
+            .field("has_limiter", &self.limiter.is_some())
+            .field("has_chat", &self.on_chat.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Default)]
+struct InboundRegistry {
+    sessions: Mutex<HashMap<SessionId, ActiveInbound>>,
+    data_routes: Mutex<HashMap<[u8; 32], mpsc::Sender<server::TlsStream<TcpStream>>>>,
+}
+
+#[derive(Clone)]
+struct ActiveInbound {
+    state: Arc<ReceiveState>,
+    peer_fingerprint: [u8; 32],
+    started: Instant,
+    last_progress_at: Instant,
+    commands: Option<SessionCommandReceiver>,
+    in_attempt: bool,
+}
+
+/// Long-running inbound server: accepts transfers and chat concurrently,
+/// routing data connections to the session that owns their token.
+pub async fn serve_incoming(
+    listener: &TcpListener,
+    identity: &Identity,
+    options: Arc<InboundOptions>,
+    running: Arc<AtomicBool>,
+) {
+    let registry = Arc::new(InboundRegistry::default());
+    loop {
+        if !running.load(Ordering::Relaxed) {
+            break;
+        }
+        let accepted = tokio::select! {
+            result = listener.accept() => result,
+            _ = tokio::time::sleep(Duration::from_millis(500)) => continue,
+        };
+        let (tcp, peer_addr) = match accepted {
+            Ok(pair) => pair,
+            Err(error) => {
+                diag_warn!("accept failed: {error}");
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            }
+        };
+        if let Some(limiter) = &options.limiter {
+            if !limiter.admit(peer_addr.ip()) {
+                continue;
+            }
+        }
+        let identity = identity.clone();
+        let options = Arc::clone(&options);
+        let registry = Arc::clone(&registry);
+        tokio::spawn(async move {
+            if let Err(error) = handle_inbound_connection(tcp, identity, options, registry).await {
+                diag_warn!("inbound connection from {peer_addr} failed: {error}");
+            }
+        });
+    }
+}
+
+async fn handle_inbound_connection(
+    tcp: TcpStream,
+    identity: Identity,
+    options: Arc<InboundOptions>,
+    registry: Arc<InboundRegistry>,
+) -> Result<(), NetError> {
+    tcp.set_nodelay(true).map_err(NetError::Io)?;
+    let acceptor = TlsAcceptor::from(identity.server_config(None)?);
+    let mut tls = match timeout(DATA_HELLO_TIMEOUT, acceptor.accept(tcp)).await {
+        Ok(result) => result.map_err(NetError::Io)?,
+        Err(_) => return Ok(()),
+    };
+    let _ = tls.get_ref().0.set_nodelay(true);
+    let peer = peer_fingerprint(tls.get_ref().1.peer_certificates())?;
+    let first = match timeout(DATA_HELLO_TIMEOUT, read_control(&mut tls)).await {
+        Ok(message) => message?,
+        Err(_) => return Ok(()),
+    };
+    match first {
+        ControlMessage::DataHello { session_token } => {
+            let route = registry
+                .data_routes
+                .lock()
+                .ok()
+                .and_then(|routes| routes.get(&session_token).cloned());
+            match route {
+                Some(tx) => {
+                    tx.send(tls)
+                        .await
+                        .map_err(|_| NetError::Disconnected("session ended".into()))?;
+                    Ok(())
+                }
+                None => {
+                    let message = "unknown session token".to_owned();
+                    let _ = write_control(
+                        &mut tls,
+                        &ControlMessage::Error {
+                            code: ErrorCode::AUTH_FAILED,
+                            message,
+                        },
+                    )
+                    .await;
+                    Ok(())
+                }
+            }
+        }
+        ControlMessage::Hello(hello) => {
+            check_version(&hello)?;
+            write_control(
+                &mut tls,
+                &ControlMessage::HelloAck(hello_for(&identity, &options.device_name)),
+            )
+            .await?;
+            handle_control_connection(tls, peer, identity, options, registry).await
+        }
+        ControlMessage::Error { .. } => Ok(()),
+        other => Err(NetError::Protocol(format!(
+            "expected HELLO or DATA_HELLO, got {other:?}"
+        ))),
+    }
+}
+
+async fn handle_control_connection(
+    mut control: server::TlsStream<TcpStream>,
+    peer: [u8; 32],
+    identity: Identity,
+    options: Arc<InboundOptions>,
+    registry: Arc<InboundRegistry>,
+) -> Result<(), NetError> {
+    loop {
+        let message = match timeout(OFFER_WAIT_TIMEOUT, read_control(&mut control)).await {
+            Ok(message) => message?,
+            Err(_) => return Ok(()),
+        };
+        match message {
+            ControlMessage::Offer(offer) => {
+                return run_inbound_offer(control, peer, offer, identity, options, registry).await;
+            }
+            ControlMessage::Chat(chat) => {
+                let message_id = chat.message_id;
+                let rejected = match &options.on_chat {
+                    Some(callback) => callback(peer, chat).err(),
+                    None => Some((
+                        ErrorCode::REJECTED,
+                        "chat is not enabled on this device".to_owned(),
+                    )),
+                };
+                match rejected {
+                    None => {
+                        write_control(&mut control, &ControlMessage::ChatAck { message_id })
+                            .await?;
+                    }
+                    Some((code, message)) => {
+                        write_control(&mut control, &ControlMessage::Error { code, message })
+                            .await?;
+                    }
+                }
+            }
+            ControlMessage::ChatAck { .. } | ControlMessage::Pong { .. } => {}
+            ControlMessage::Ping { nonce } => {
+                write_control(&mut control, &ControlMessage::Pong { nonce }).await?;
+            }
+            ControlMessage::Probe { nonce, bytes } => {
+                serve_probe(&mut control, bytes).await?;
+                write_control(&mut control, &ControlMessage::ProbeAck { nonce }).await?;
+            }
+            ControlMessage::Cancel { reason } if reason == "probe complete" => return Ok(()),
+            ControlMessage::Error { .. } => return Ok(()),
+            other => {
+                let message = format!("unexpected control message {other:?}");
+                let _ = write_control(
+                    &mut control,
+                    &ControlMessage::Error {
+                        code: ErrorCode::REJECTED,
+                        message: message.clone(),
+                    },
+                )
+                .await;
+                return Err(NetError::Protocol(message));
+            }
+        }
+    }
+}
+
+async fn run_inbound_offer(
+    mut control: server::TlsStream<TcpStream>,
+    peer_fingerprint: [u8; 32],
+    offer: Offer,
+    identity: Identity,
+    options: Arc<InboundOptions>,
+    registry: Arc<InboundRegistry>,
+) -> Result<(), NetError> {
+    std::fs::create_dir_all(&options.out_dir).map_err(NetError::Io)?;
+    let root = tokio::fs::canonicalize(&options.out_dir)
+        .await
+        .map_err(NetError::Io)?;
+    let free = available_space(&root).unwrap_or(u64::MAX);
+    let max_bytes = options
+        .max_bytes
+        .min(free.saturating_sub(FREE_SPACE_RESERVE));
+
+    let existing = registry
+        .sessions
+        .lock()
+        .ok()
+        .and_then(|sessions| sessions.get(&offer.session_id).cloned())
+        .filter(|active| active.peer_fingerprint == peer_fingerprint);
+
+    if let Some(active) = &existing {
+        if let Ok(mut sessions) = registry.sessions.lock() {
+            if let Some(entry) = sessions.get_mut(&offer.session_id) {
+                if Arc::ptr_eq(&entry.state, &active.state) {
+                    entry.in_attempt = true;
+                }
+            }
+        }
+    }
+    let (state, started, commands) = if let Some(active) = existing {
+        (
+            Arc::clone(&active.state),
+            active.started,
+            active.commands.clone(),
+        )
+    } else {
+        if offer.estimated_bytes > max_bytes || offer.estimated_items > options.max_items {
+            let message = format!(
+                "offer of {} bytes/{} items exceeds receiver limits",
+                offer.estimated_bytes, offer.estimated_items
+            );
+            reject_and_drain(&mut control, ErrorCode::LIMIT_EXCEEDED, &message).await?;
+            return Ok(());
+        }
+        let (journal, journal_state) = if offer.resume {
+            let Some(journal_state) =
+                Journal::load(&root, offer.session_id).map_err(NetError::Io)?
+            else {
+                let message = NO_DURABLE_STATE.to_owned();
+                reject_and_drain(&mut control, ErrorCode::REJECTED, &message).await?;
+                return Ok(());
+            };
+            let journal =
+                Arc::new(Journal::open_append(&root, offer.session_id).map_err(NetError::Io)?);
+            (journal, journal_state)
+        } else {
+            let journal = Arc::new(Journal::create(&root, offer.session_id).map_err(NetError::Io)?);
+            (journal, JournalState::default())
+        };
+        let accept = Arc::clone(&options.accept);
+        let offer_for_accept = offer.clone();
+        let accepted =
+            match tokio::task::spawn_blocking(move || accept(&offer_for_accept, peer_fingerprint))
+                .await
+            {
+                Ok(value) => value,
+                Err(error) => {
+                    return Err(NetError::Protocol(format!(
+                        "accept callback failed: {error}"
+                    )));
+                }
+            };
+        let Some(setup) = accepted else {
+            let _ = journal.remove();
+            let message = "receiver declined the offer".to_owned();
+            reject_and_drain(&mut control, ErrorCode::REJECTED, &message).await?;
+            return Ok(());
+        };
+        let AcceptedSession {
+            progress,
+            on_file,
+            commands,
+        } = setup;
+        let state = Arc::new(ReceiveState::new(
+            root.clone(),
+            offer.session_id,
+            journal,
+            journal_state,
+            options.conflict,
+            max_bytes,
+            options.max_items,
+            Some(progress),
+            on_file,
+        ));
+        let started = Instant::now();
+        if let Ok(mut sessions) = registry.sessions.lock() {
+            sessions.insert(
+                offer.session_id,
+                ActiveInbound {
+                    state: Arc::clone(&state),
+                    peer_fingerprint,
+                    started,
+                    last_progress_at: started,
+                    commands: commands.clone(),
+                    in_attempt: true,
+                },
+            );
+        }
+        (state, started, commands)
+    };
+
+    let mut token = [0_u8; 32];
+    rustls::crypto::ring::default_provider()
+        .secure_random
+        .fill(&mut token)
+        .map_err(|_| NetError::Protocol("secure random source failed".into()))?;
+    let (data_tx, data_rx) = mpsc::channel::<server::TlsStream<TcpStream>>(16);
+    if let Ok(mut routes) = registry.data_routes.lock() {
+        routes.insert(token, data_tx);
+    }
+    let accept_message = ControlMessage::Accept(Accept {
+        session_token: token,
+        session_id: offer.session_id,
+        conflict_policy: options.conflict,
+    });
+    if let Err(error) = write_control(&mut control, &accept_message).await {
+        if let Ok(mut routes) = registry.data_routes.lock() {
+            routes.remove(&token);
+        }
+        remove_active_session(&registry, offer.session_id, &state);
+        return Err(error);
+    }
+    state.begin_attempt();
+    let bytes_before = state.received.load(Ordering::Relaxed);
+    diag_info!(
+        "session {} accepted from peer ({} B, {} items, {})",
+        hex_session(&offer.session_id),
+        offer.estimated_bytes,
+        offer.estimated_items,
+        if offer.resume { "resume" } else { "fresh" }
+    );
+    let result = run_inbound_attempt(
+        control,
+        peer_fingerprint,
+        Arc::clone(&state),
+        data_rx,
+        commands.clone(),
+    )
+    .await;
+    if let Ok(mut routes) = registry.data_routes.lock() {
+        routes.remove(&token);
+    }
+    match result {
+        Ok(summary) => {
+            let _ = state.journal.remove();
+            remove_active_session(&registry, offer.session_id, &state);
+            diag_info!(
+                "session {} completed: {} files/{} B in {:?}",
+                hex_session(&offer.session_id),
+                summary.received_files,
+                summary.received_bytes,
+                started.elapsed()
+            );
+            let report = ReceiveReport {
+                path: root,
+                bytes: summary.received_bytes,
+                files: summary.received_files,
+                skipped_files: summary.skipped_files,
+                skipped_bytes: summary.skipped_bytes,
+                elapsed: started.elapsed(),
+                digest: summary.digest,
+                peer_fingerprint,
+                session_id: offer.session_id,
+            };
+            (options.on_outcome)(InboundOutcome {
+                session_id: offer.session_id,
+                peer_fingerprint,
+                result: Ok(report),
+            });
+        }
+        Err(AttemptError::Disconnected(error)) => {
+            let _ = state.journal.flush();
+            let progressed = state.received.load(Ordering::Relaxed) > bytes_before;
+            let mut expired = true;
+            let mut remaining = RECEIVE_RECONNECT_WINDOW;
+            if let Ok(mut sessions) = registry.sessions.lock() {
+                if let Some(active) = sessions.get_mut(&offer.session_id) {
+                    if Arc::ptr_eq(&active.state, &state) {
+                        active.in_attempt = false;
+                        if progressed {
+                            active.last_progress_at = Instant::now();
+                        }
+                        let elapsed = active.last_progress_at.elapsed();
+                        expired = elapsed > RECEIVE_RECONNECT_WINDOW;
+                        remaining = RECEIVE_RECONNECT_WINDOW.saturating_sub(elapsed);
+                    }
+                }
+            }
+            if expired {
+                let _ = state.journal.remove();
+                remove_active_session(&registry, offer.session_id, &state);
+                diag_error!(
+                    "session {} aborted: no reconnection ({error})",
+                    hex_session(&offer.session_id)
+                );
+                (options.on_outcome)(InboundOutcome {
+                    session_id: offer.session_id,
+                    peer_fingerprint,
+                    result: Err(error),
+                });
+            } else {
+                diag_warn!(
+                    "session {} interrupted, waiting for the sender to resume: {error}",
+                    hex_session(&offer.session_id)
+                );
+                let registry_expiry = Arc::clone(&registry);
+                let options_expiry = Arc::clone(&options);
+                let state_expiry = Arc::clone(&state);
+                let commands_expiry = commands.clone();
+                let session_id = offer.session_id;
+                tokio::spawn(async move {
+                    // While no attempt is running, honour a queued cancel so a
+                    // receiver that stops waiting does not hold the journal
+                    // open for the whole reconnect window. `try_lock` keeps
+                    // this poller from competing with a resumed attempt.
+                    let mut poll = tokio::time::interval(Duration::from_millis(100));
+                    poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    let mut cancel_reason: Option<String> = None;
+                    let deadline = tokio::time::Instant::now() + remaining;
+                    loop {
+                        tokio::select! {
+                            _ = tokio::time::sleep_until(deadline) => break,
+                            _ = poll.tick() => {
+                                if let Some(rx) = &commands_expiry {
+                                    if let Ok(mut guard) = rx.try_lock() {
+                                        while let Ok(command) = guard.try_recv() {
+                                            if let SessionCommand::Cancel = command {
+                                                cancel_reason = Some("receiver cancelled".into());
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                if cancel_reason.is_some() {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    let remove = match registry_expiry.sessions.lock() {
+                        Ok(mut sessions) => match sessions.get(&session_id) {
+                            Some(active) if Arc::ptr_eq(&active.state, &state_expiry) => {
+                                let timed_out = cancel_reason.is_none()
+                                    && !active.in_attempt
+                                    && active.last_progress_at.elapsed()
+                                        >= RECEIVE_RECONNECT_WINDOW;
+                                if timeline_due(active, cancel_reason.is_some(), timed_out) {
+                                    sessions.remove(&session_id);
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            _ => false,
+                        },
+                        Err(_) => false,
+                    };
+                    if remove {
+                        let _ = state_expiry.journal.remove();
+                        let error = match cancel_reason {
+                            Some(reason) => {
+                                diag_info!(
+                                    "session {} cancelled while waiting to resume",
+                                    hex_session(&session_id)
+                                );
+                                NetError::Rejected {
+                                    code: ErrorCode::CANCELLED,
+                                    message: reason,
+                                }
+                            }
+                            None => {
+                                diag_error!(
+                                    "session {} aborted: reconnection window expired",
+                                    hex_session(&session_id)
+                                );
+                                NetError::Disconnected(
+                                    "timed out waiting for the sender to resume".into(),
+                                )
+                            }
+                        };
+                        (options_expiry.on_outcome)(InboundOutcome {
+                            session_id,
+                            peer_fingerprint,
+                            result: Err(error),
+                        });
+                    }
+                });
+            }
+        }
+        Err(AttemptError::Fatal(error)) => {
+            let _ = state.journal.remove();
+            remove_active_session(&registry, offer.session_id, &state);
+            diag_error!("session {} failed: {error}", hex_session(&offer.session_id));
+            (options.on_outcome)(InboundOutcome {
+                session_id: offer.session_id,
+                peer_fingerprint,
+                result: Err(error),
+            });
+        }
+    }
+    let _ = identity;
+    Ok(())
+}
+
+/// Whether the delayed-expiry task should drop an interrupted session. A
+/// cancel applies immediately; a timeout only once no new attempt took over
+/// and the reconnect window really elapsed.
+fn timeline_due(active: &ActiveInbound, cancelled: bool, timed_out: bool) -> bool {
+    cancelled || (timed_out && !active.in_attempt)
+}
+
+fn remove_active_session(registry: &InboundRegistry, id: SessionId, state: &Arc<ReceiveState>) {
+    if let Ok(mut sessions) = registry.sessions.lock() {
+        if sessions
+            .get(&id)
+            .is_some_and(|active| Arc::ptr_eq(&active.state, state))
+        {
+            sessions.remove(&id);
+        }
+    }
+}
+
+async fn recv_session_command(commands: &Option<SessionCommandReceiver>) -> Option<SessionCommand> {
+    let Some(rx) = commands else {
+        return std::future::pending().await;
+    };
+    let mut guard = rx.lock().await;
+    loop {
+        match guard.recv().await {
+            Some(command) => return Some(command),
+            // The node side is gone; keep this select branch pending instead
+            // of spinning on a closed channel.
+            None => std::future::pending::<()>().await,
+        }
+    }
+}
+
+async fn run_inbound_attempt(
+    control: server::TlsStream<TcpStream>,
+    peer_fingerprint: [u8; 32],
+    state: Arc<ReceiveState>,
+    mut data_rx: mpsc::Receiver<server::TlsStream<TcpStream>>,
+    commands: Option<SessionCommandReceiver>,
+) -> Result<SessionSummary, AttemptError> {
+    let (mut control_reader, mut control_writer) = tokio::io::split(control);
+    let (message_tx, mut message_rx) = mpsc::channel(64);
+    let mut control_task = tokio::spawn(async move {
+        while let Ok(message) = read_control(&mut control_reader).await {
+            if message_tx.send(message).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let mut data_tasks = JoinSet::new();
+    let mut session_done: Option<SessionDone> = None;
+    let mut expected_files = 0_u64;
+    let mut expected_bytes = 0_u64;
+    let mut error_sent = false;
+
+    let loop_result: Result<(), AttemptError> = 'session: loop {
+        tokio::select! {
+            data = data_rx.recv() => {
+                if let Some(tls) = data {
+                    let state = Arc::clone(&state);
+                    data_tasks.spawn(serve_inbound_data_tls(tls, peer_fingerprint, state));
+                }
+            }
+            joined = data_tasks.join_next(), if !data_tasks.is_empty() => {
+                match joined {
+                    Some(Ok(Ok(()))) => {}
+                    Some(Ok(Err(error))) => {
+                        diag_warn!(
+                            "session {}: data connection failed: {error}",
+                            hex_session(&state.session_id)
+                        );
+                        break Err(classify(error));
+                    }
+                    Some(Err(error)) => {
+                        diag_error!(
+                            "session {}: data task aborted: {error}",
+                            hex_session(&state.session_id)
+                        );
+                        break Err(AttemptError::Fatal(NetError::Protocol(format!(
+                            "data task failed: {error}"
+                        ))));
+                    }
+                    None => {}
+                }
+            }
+            command = recv_session_command(&commands) => {
+                match command {
+                    Some(SessionCommand::Cancel) => {
+                        let _ = state.journal.flush();
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Cancel {
+                                reason: "receiver cancelled".into(),
+                            },
+                        )
+                        .await;
+                        break 'session Err(AttemptError::Fatal(NetError::Rejected {
+                            code: ErrorCode::CANCELLED,
+                            message: "receiver cancelled".into(),
+                        }));
+                    }
+                    Some(SessionCommand::Pause) => {
+                        let session_id = hex_session(&state.session_id);
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Pause { session_id },
+                        )
+                        .await;
+                    }
+                    Some(SessionCommand::Resume) => {
+                        let session_id = hex_session(&state.session_id);
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Resume { session_id },
+                        )
+                        .await;
+                    }
+                    None => unreachable!("recv_session_command never resolves to None"),
+                }
+            }
+            message = message_rx.recv() => {
+                match message {
+                    Some(ControlMessage::ManifestPage(page)) => {
+                        match state.apply_manifest_page(page, &mut expected_files, &mut expected_bytes).await {
+                            Ok(()) => {}
+                            Err((code, message)) => {
+                                let _ = write_control(
+                                    &mut control_writer,
+                                    &ControlMessage::Error { code, message: message.clone() },
+                                ).await;
+                                error_sent = true;
+                                break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
+                            }
+                        }
+                    }
+                    Some(ControlMessage::FileDone(done)) => {
+                        if let Err((code, message)) = state.finish_file(&done).await {
+                            let _ = write_control(
+                                &mut control_writer,
+                                &ControlMessage::Error { code, message: message.clone() },
+                            ).await;
+                            error_sent = true;
+                            break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
+                        }
+                    }
+                    Some(ControlMessage::FilesDone { files }) => {
+                        for done in files {
+                            if let Err((code, message)) = state.finish_file(&done).await {
+                                let _ = write_control(
+                                    &mut control_writer,
+                                    &ControlMessage::Error { code, message: message.clone() },
+                                ).await;
+                                error_sent = true;
+                                break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
+                            }
+                        }
+                    }
+                    Some(ControlMessage::ResumeQuery(query)) => {
+                        if query.session_id != state.session_id {
+                            let message = "resume query for another session".to_owned();
+                            let _ = write_control(
+                                &mut control_writer,
+                                &ControlMessage::Error { code: ErrorCode::REJECTED, message: message.clone() },
+                            ).await;
+                            error_sent = true;
+                            break 'session Err(AttemptError::Fatal(NetError::Protocol(message)));
+                        }
+                        for page in state.resume_pages() {
+                            if let Err(error) = write_control(
+                                &mut control_writer,
+                                &ControlMessage::ResumeStatePage(page),
+                            ).await {
+                                break 'session Err(classify(error));
+                            }
+                        }
+                    }
+                    Some(ControlMessage::Pause { session_id }) => {
+                        state.paused.store(true, Ordering::Relaxed);
+                        let _ = state.journal.flush();
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Pause { session_id },
+                        ).await;
+                    }
+                    Some(ControlMessage::Resume { session_id }) => {
+                        state.paused.store(false, Ordering::Relaxed);
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Resume { session_id },
+                        ).await;
+                    }
+                    Some(ControlMessage::SessionDone(done)) => {
+                        session_done = Some(done);
+                        break Ok(());
+                    }
+                    Some(ControlMessage::Ping { nonce }) => {
+                        if let Err(error) = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Pong { nonce },
+                        ).await {
+                            break 'session Err(classify(error));
+                        }
+                    }
+                    Some(ControlMessage::Error { code, message }) => {
+                        break 'session Err(AttemptError::Fatal(NetError::Peer { code, message }));
+                    }
+                    Some(ControlMessage::Cancel { reason }) => {
+                        let _ = state.journal.flush();
+                        let _ = write_control(
+                            &mut control_writer,
+                            &ControlMessage::Cancel { reason: reason.clone() },
+                        ).await;
+                        break 'session Err(AttemptError::Fatal(NetError::Rejected {
+                            code: ErrorCode::CANCELLED,
+                            message: reason,
+                        }));
+                    }
+                    Some(_) => {}
+                    None => {
+                        break 'session Err(AttemptError::Disconnected(NetError::Disconnected(
+                            "control connection closed before SESSION_DONE".into(),
+                        )));
+                    }
+                }
+            }
+        }
+    };
+
+    if let Err(error) = loop_result {
+        data_tasks.abort_all();
+        while data_tasks.join_next().await.is_some() {}
+        if !error_sent {
+            if let AttemptError::Fatal(cause) = &error {
+                if let Some((code, message)) = relay_error(cause) {
+                    diag_error!(
+                        "session {} aborted: {message}",
+                        hex_session(&state.session_id)
+                    );
+                    let _ = write_control(
+                        &mut control_writer,
+                        &ControlMessage::Error { code, message },
+                    )
+                    .await;
+                }
+            }
+        }
+        wait_control_close(&mut control_task, &mut message_rx).await;
+        return Err(error);
+    }
+
+    while let Some(joined) = data_tasks.join_next().await {
+        match joined {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                diag_warn!(
+                    "session {}: data connection failed after SESSION_DONE: {error}",
+                    hex_session(&state.session_id)
+                );
+                control_task.abort();
+                return Err(classify(error));
+            }
+            Err(error) => {
+                control_task.abort();
+                return Err(AttemptError::Fatal(NetError::Protocol(format!(
+                    "data task failed: {error}"
+                ))));
+            }
+        }
+    }
+    control_task.abort();
+
+    let done = session_done
+        .ok_or_else(|| AttemptError::Fatal(NetError::Protocol("missing SESSION_DONE".into())))?;
+    if done.files != expected_files || done.bytes != expected_bytes {
+        return Err(AttemptError::Fatal(NetError::Protocol(format!(
+            "sender summary mismatch: {} files/{} bytes vs {expected_files}/{expected_bytes}",
+            done.files, done.bytes
+        ))));
+    }
+    let summary = state.finish_session().await.map_err(AttemptError::Fatal)?;
+    if summary.received_files + summary.skipped_files != expected_files {
+        return Err(AttemptError::Fatal(NetError::Protocol(format!(
+            "finalized {} files and skipped {}, manifest had {expected_files}",
+            summary.received_files, summary.skipped_files
+        ))));
+    }
+    if summary.received_bytes + summary.skipped_bytes != expected_bytes {
+        return Err(AttemptError::Fatal(NetError::Protocol(format!(
+            "finalized {} bytes and skipped {}, manifest had {expected_bytes}",
+            summary.received_bytes, summary.skipped_bytes
+        ))));
+    }
+    write_control(
+        &mut control_writer,
+        &ControlMessage::SessionResult(SessionResult {
+            files: summary.received_files,
+            bytes: summary.received_bytes,
+            skipped_files: summary.skipped_files,
+            skipped_bytes: summary.skipped_bytes,
+            digest: summary.digest,
+            elapsed_ms: 0,
+        }),
+    )
+    .await
+    .map_err(classify)?;
+    Ok(summary)
+}
+
+async fn serve_inbound_data_tls(
+    mut tls: server::TlsStream<TcpStream>,
+    expected_peer: [u8; 32],
+    state: Arc<ReceiveState>,
+) -> Result<(), NetError> {
+    let _ = tls.get_ref().0.set_nodelay(true);
+    let actual = peer_fingerprint(tls.get_ref().1.peer_certificates())?;
+    if actual != expected_peer {
+        let message = "data connection used a different certificate".to_owned();
+        let _ = write_control(
+            &mut tls,
+            &ControlMessage::Error {
+                code: ErrorCode::AUTH_FAILED,
+                message: message.clone(),
+            },
+        )
+        .await;
+        return Err(NetError::Protocol(message));
+    }
+    write_control(&mut tls, &ControlMessage::DataReady).await?;
+    serve_data_frames(tls, state).await
+}
+
+/// Send one chat message over a short-lived authenticated control connection
+/// and wait until the receiver acknowledges it.
+pub async fn send_chat(
+    addr: &PeerAddr,
+    identity: &Identity,
+    device_name: &str,
+    expected_fingerprint: Option<[u8; 32]>,
+    routes: Vec<crate::RouteCandidate>,
+    local_ip: Option<IpAddr>,
+    message: ChatMessage,
+) -> Result<(), NetError> {
+    let mut options = SendOptions::new(device_name);
+    options.expected_fingerprint = expected_fingerprint;
+    options.routes = routes;
+    options.local_ip = local_ip;
+    let config = identity.client_config(options.expected_fingerprint)?;
+    let connector = TlsConnector::from(config);
+    let (mut control, _, _, _, _) = connect_control(&connector, addr, &options).await?;
+    write_control(
+        &mut control,
+        &ControlMessage::Hello(hello(identity, &options.device_name)),
+    )
+    .await?;
+    match timeout(DATA_HELLO_TIMEOUT, read_control(&mut control))
+        .await
+        .map_err(|_| NetError::Protocol("receiver did not answer HELLO".into()))??
+    {
+        ControlMessage::HelloAck(hello) => check_version(&hello)?,
+        ControlMessage::Error { code, message } => return Err(NetError::Peer { code, message }),
+        other => {
+            return Err(NetError::Protocol(format!(
+                "expected HELLO_ACK, got {other:?}"
+            )));
+        }
+    }
+    let message_id = message.message_id;
+    write_control(&mut control, &ControlMessage::Chat(message)).await?;
+    timeout(DATA_HELLO_TIMEOUT, async {
+        loop {
+            match read_control(&mut control).await? {
+                ControlMessage::ChatAck { message_id: ack } if ack == message_id => return Ok(()),
+                ControlMessage::Error { code, message } => {
+                    return Err(NetError::Peer { code, message });
+                }
+                ControlMessage::Reject { code, message } => {
+                    return Err(NetError::Rejected { code, message });
+                }
+                _ => {}
+            }
+        }
+    })
+    .await
+    .map_err(|_| NetError::Protocol("chat acknowledgement timed out".into()))??;
     Ok(())
 }
 
@@ -4014,6 +4971,13 @@ async fn serve_data_connection(
         }
     }
 
+    serve_data_frames(tls, state).await
+}
+
+async fn serve_data_frames(
+    tls: server::TlsStream<TcpStream>,
+    state: Arc<ReceiveState>,
+) -> Result<(), NetError> {
     let (mut reader, mut writer) = tokio::io::split(tls);
     let (frame_tx, mut frame_rx) = mpsc::channel::<Frame>(4);
     let reader_task = tokio::spawn(async move {

@@ -4,6 +4,8 @@
   "notifyStartedHint": "Báo khi phiên truyền bắt đầu có dữ liệu",
   "notifyPairing": "Yêu cầu ghép đôi",
   "notifyPairingHint": "Báo khi cần xác nhận mã ghép đôi với thiết bị khác",
+  "notifyChat": "Tin nhắn mới",
+  "notifyChatHint": "Báo khi thiết bị đã ghép đôi gửi tin nhắn hoặc tệp",
   "appName": "SparkDrop",
   "tagline": "Nhanh · Riêng tư · Cục bộ",
   "navNearby": "Gần đây",
@@ -582,18 +584,18 @@
   "autoSelectRoutes": "Tự chọn đường",
   "autoSelectRoutesHint": "Chọn đường nhanh và ổn định nhất; có thể ghi đè theo từng thiết bị",
   "diagnosticsSparkline": "60 giây gần nhất",
-  "conversationNote": "Tin nhắn tự xoá khi bạn kết thúc phiên · TLS 1.3",
+  "conversationNote": "Tin nhắn được lưu trên máy này · TLS 1.3",
   "conversations": "Hội thoại",
   "endSession": "Kết thúc phiên",
   "endSessionTitle": "Kết thúc phiên này?",
-  "endSessionBody": "Các phiên đang truyền sẽ bị huỷ, lời mời nhận bị từ chối và hội thoại này được xoá khỏi thiết bị.",
+  "endSessionBody": "Các phiên đang truyền sẽ bị huỷ, lời mời nhận bị từ chối và lịch sử trò chuyện trên máy này sẽ bị xoá.",
   "endSessionAction": "Kết thúc & xoá",
   "sessionCleared": "Đã kết thúc và xoá phiên",
   "noConversationTitle": "Chưa có thiết bị nào gần đây",
   "noConversationBody": "Ghép đôi thiết bị hoặc bật SparkDrop trên máy khác cùng mạng.",
   "noMessagesTitle": "Bắt đầu hội thoại",
-  "noMessagesBody": "Gửi tệp như nhắn tin. Máy kia chỉ nhận khi đồng ý, hoặc tự động nhận nếu là thiết bị tin cậy.",
-  "composerHint": "Gửi tệp cho {name}",
+  "noMessagesBody": "Nhắn tin hoặc gửi tệp như ứng dụng chat. Thiết bị kia chỉ nhận tệp khi đồng ý, hoặc tự động nếu là thiết bị tin cậy.",
+  "composerHint": "Nhắn tin cho {name}…",
   "@composerHint": {
     "placeholders": {
       "name": { "type": "String" }
@@ -603,6 +605,38 @@
   "@composerOffline": {
     "placeholders": {
       "name": { "type": "String" }
+    }
+  },
+  "pairToChatTitle": "Ghép đôi để trò chuyện",
+  "pairToChatBody": "Chỉ thiết bị tin cậy mới gửi được tin nhắn và tệp. Ghép đôi với {name} bằng mã PIN hoặc QR.",
+  "@pairToChatBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pairNow": "Ghép đôi ngay",
+  "unpairedLabel": "Chưa ghép đôi",
+  "sendAction": "Gửi",
+  "messageSending": "Đang gửi…",
+  "messageDelivered": "Đã gửi",
+  "messageFailedSend": "Gửi lỗi",
+  "retryAction": "Thử lại",
+  "deleteMessage": "Xoá tin nhắn",
+  "youLabel": "Bạn",
+  "previewOutgoing": "Bạn: {text}",
+  "@previewOutgoing": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "attachmentKindImage": "Ảnh",
+  "attachmentKindVideo": "Video",
+  "attachmentKindAudio": "Âm thanh",
+  "attachmentKindFile": "Tệp",
+  "unreadMessages": "{count} tin nhắn chưa đọc",
+  "@unreadMessages": {
+    "placeholders": {
+      "count": { "type": "int" }
     }
   },
   "chooseFilesAction": "Tệp",
@@ -641,12 +675,36 @@
       "count": { "type": "int" }
     }
   },
-  "tabHome": "Trang chủ",
+  "tabHome": "SparkDrop",
   "tabDevices": "Thiết bị",
   "tabSettings": "Cài đặt",
   "devicesSegmentDevices": "Thiết bị",
   "devicesSegmentMedia": "Đa phương tiện",
-  "homeTitle": "Trang chủ",
+  "homeTitle": "SparkDrop",
+  "homeGreetingMorning": "Chào buổi sáng, {name}",
+  "@homeGreetingMorning": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "homeGreetingNoon": "Chào buổi trưa, {name}",
+  "@homeGreetingNoon": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "homeGreetingAfternoon": "Chào buổi chiều, {name}",
+  "@homeGreetingAfternoon": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "homeGreetingEvening": "Chào buổi tối, {name}",
+  "@homeGreetingEvening": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "homeLead": "Máy này, việc đang chạy và những gì bạn đã nhận.",
   "homeStatusOnline": "{count} trực tuyến",
   "@homeStatusOnline": {

@@ -66,11 +66,13 @@ class PageHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailing,
+    this.leading,
   });
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -80,13 +82,20 @@ class PageHeader extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 620;
+        final titleStyle = compact ? text.headlineMedium : text.headlineLarge;
         final titleBlock = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: compact ? text.headlineMedium : text.headlineLarge,
-            ),
+            if (leading == null)
+              Text(title, style: titleStyle)
+            else
+              Row(
+                children: [
+                  leading!,
+                  const SizedBox(width: SparkSpacing.md),
+                  Expanded(child: Text(title, style: titleStyle)),
+                ],
+              ),
             if (subtitle != null) ...[
               const SizedBox(height: 6),
               Text(

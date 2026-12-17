@@ -16,6 +16,7 @@ import 'package:sparkdrop/core/widgets/adaptive_grid.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_logo.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
 import 'package:sparkdrop/features/home/widgets/incoming_offer_card.dart';
@@ -255,10 +256,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         : (status?.receiveDir.isNotEmpty ?? false)
         ? status!.receiveDir
         : kDesktopReceiveFolderLabel;
+    final deviceName = (status?.name.isNotEmpty ?? false)
+        ? status!.name
+        : 'SparkDrop';
+    final hour = DateTime.now().hour;
+    final greeting = hour < 11
+        ? l10n.homeGreetingMorning(deviceName)
+        : hour < 14
+        ? l10n.homeGreetingNoon(deviceName)
+        : hour < 18
+        ? l10n.homeGreetingAfternoon(deviceName)
+        : l10n.homeGreetingEvening(deviceName);
 
     return PageScroll(
       maxWidth: 1100,
-      header: PageHeader(title: l10n.homeTitle, subtitle: l10n.homeLead),
+      header: PageHeader(
+        leading: const SparkLogo(size: 40),
+        title: greeting,
+        subtitle: l10n.homeLead,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

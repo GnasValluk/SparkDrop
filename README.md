@@ -12,7 +12,7 @@ Windows · Android · macOS · iOS · mutual TLS 1.3 · no account · no size li
   <a href="https://github.com/GnasValluk/SparkDrop/actions/workflows/apple.yml"><img src="https://github.com/GnasValluk/SparkDrop/actions/workflows/apple.yml/badge.svg" alt="Apple builds"></a>
   <a href="https://github.com/GnasValluk/SparkDrop/releases"><img src="https://img.shields.io/github/v/release/GnasValluk/SparkDrop?label=release" alt="Release"></a>
   <img src="https://img.shields.io/badge/license-Apache--2.0-FF6A1A" alt="Apache 2.0">
-  <img src="https://img.shields.io/badge/protocol-v5-555555" alt="Protocol v5">
+  <img src="https://img.shields.io/badge/protocol-v6-555555" alt="Protocol v6">
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Android%20%7C%20macOS%20%7C%20iOS-FF6A1A" alt="Platforms">
 </p>
 
@@ -38,11 +38,11 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.4.0.exe` | Single file, runs directly; shows setup on first launch |
-| Windows 11 ARM64 | `SparkDrop-0.4.0.exe` | Runs the x64 build under Windows 11 emulation |
-| Android 7.0+ | `SparkDrop-0.4.0-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
-| macOS 11+ | `SparkDrop-0.4.0-macos.zip` | Universal (Apple Silicon + Intel), unsigned and not notarised |
-| iOS Simulator | `SparkDrop-0.4.0-ios-simulator.zip` | `Runner.app` for Appetize.io and the Xcode Simulator |
+| Windows 10/11 x64 | `SparkDrop-0.5.0.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.5.0.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.5.0-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| macOS 11+ | `SparkDrop-0.5.0-macos.zip` | Universal (Apple Silicon + Intel), unsigned and not notarised |
+| iOS Simulator | `SparkDrop-0.5.0-ios-simulator.zip` | `Runner.app` for Appetize.io and the Xcode Simulator |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
@@ -107,13 +107,17 @@ and limitations: [`docs/apple.md`](docs/apple.md).
 
 SparkDrop keeps one visual language across every platform:
 
-- **Device state:** online devices use a green status pill and a solid card;
-  offline devices use a grey pill, dimmed avatar and a "last seen" line. The
-  state is never carried by colour alone.
-- **Navigation:** three tabs — Home, Devices/Media and Settings — as a rail on
-  wide windows and a bottom bar on compact windows and mobile; the Devices tab
-  switches between conversations and received media without losing state, and
-  both layouts share the same routes and keyboard focus order.
+- **Device state:** paired devices carry a trusted tag and open a local chat
+  thread with history, attachments and unread badges; unpaired devices show a
+  gap tag plus an inline pair action. Online devices use a green status pill and
+  a solid card; offline devices use a grey pill, dimmed avatar and a "last seen"
+  line. The state is never carried by colour alone.
+- **Navigation:** three tabs — SparkDrop (send/receive), Devices/Media and
+  Settings — as a rail on wide windows and a bottom bar on compact windows and
+  mobile; the Devices tab switches between conversations and received media
+  without losing state, and both layouts share the same routes and keyboard
+  focus order. The SparkDrop header greets the user by device name and time of
+  day.
 - **Routes:** device rows show one chip per known path with the measured speed
   and RTT; the recommended path carries a plain-language label. The Connection
   Center lists every local link and the routes to each peer.
@@ -135,12 +139,12 @@ See [docs/ui-ux-plan.md](docs/ui-ux-plan.md) and [docs/brand.md](docs/brand.md).
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.4.0 |
+| Windows 10/11 x64 | Released 0.5.0 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.4.0, tested on an emulator |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.5.0, tested on an emulator |
 | macOS 11+ (arm64, x86_64) | Preview build in CI and on releases; compile-verified, hardware testing pending |
 | iOS 13+ Simulator | Preview build in CI and on releases; device signing pending |
-| Protocol | v5 · TCP `47200` · UDP discovery `47201` |
+| Protocol | v6 · TCP `47200` · UDP discovery `47201` |
 
 APIs and the wire protocol may change before 1.0. The Apple previews are built
 by GitHub Actions on macOS runners; they are not yet signed for the App Store.
@@ -275,7 +279,8 @@ cargo run -p sparkdrop-cli -- pair 192.168.1.20:47200 --pin 123456
 cargo run -p sparkdrop-cli -- discover --seconds 5
 ```
 
-- `send` accepts files and folders; folders keep their name under the destination.
+- `send` accepts files and folders; folders keep their name under the destination. Multiple files and repeated sends run concurrently, each as its own transfer row.
+- `SessionCommand::Cancel` is relayed to the peer on the control connection, including while a disconnected transfer is waiting to resume.
 - Files under 256 KiB are batched into 4 MiB groups; larger files use 4 MiB chunks on desktop and 2 MiB on mobile, up to 64 MiB per frame.
 - Name conflicts rename by default (`name (1).ext`); use `--overwrite`, `--skip` or `--skip-identical` to change that.
 - Interrupted transfers resume from a journal under `<receive-dir>/.sparkdrop-state/`; pass `--resume <session>` to continue. `SessionCommand` pauses, resumes or cancels a transfer.
@@ -288,7 +293,7 @@ cargo run -p sparkdrop-cli -- discover --seconds 5
 |---|---|
 | [`docs/ui-ux-plan.md`](docs/ui-ux-plan.md) | Design system, motion, screens, accessibility |
 | [`docs/brand.md`](docs/brand.md) | Logo, colors, safe area |
-| [`docs/protocol.md`](docs/protocol.md) | Version 5 wire protocol |
+| [`docs/protocol.md`](docs/protocol.md) | Version 6 wire protocol |
 | [`docs/architecture.md`](docs/architecture.md) | Layers, data flow, FFI, ADRs |
 | [`docs/android.md`](docs/android.md) | Android build, foreground service, SAF, limits |
 | [`docs/windows.md`](docs/windows.md) | Single-file packaging, first run, single instance |

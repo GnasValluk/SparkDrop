@@ -22,6 +22,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Notify when a device needs the pairing code confirmed';
 
   @override
+  String get notifyChat => 'New messages';
+
+  @override
+  String get notifyChatHint =>
+      'Notify when a paired device sends a message or file';
+
+  @override
   String get appName => 'SparkDrop';
 
   @override
@@ -1314,8 +1321,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diagnosticsSparkline => 'Last 60 seconds';
 
   @override
-  String get conversationNote =>
-      'Messages disappear when you end the session · TLS 1.3';
+  String get conversationNote => 'Messages are stored on this device · TLS 1.3';
 
   @override
   String get conversations => 'Conversations';
@@ -1328,7 +1334,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get endSessionBody =>
-      'Active transfers are cancelled, incoming offers are rejected, and this conversation is cleared from the device.';
+      'Active transfers are cancelled, incoming offers are rejected, and the local chat history on this device is cleared.';
 
   @override
   String get endSessionAction => 'End & clear';
@@ -1348,16 +1354,73 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noMessagesBody =>
-      'Send files like a message. The other device only receives when it accepts, or automatically when it is a trusted device.';
+      'Chat or send files like a messaging app. The other device only receives files when it accepts, or automatically when it is a trusted device.';
 
   @override
   String composerHint(String name) {
-    return 'Send files to $name';
+    return 'Message $name…';
   }
 
   @override
   String composerOffline(String name) {
     return '$name is offline';
+  }
+
+  @override
+  String get pairToChatTitle => 'Pair to chat';
+
+  @override
+  String pairToChatBody(String name) {
+    return 'Only trusted devices can exchange messages and files. Pair with $name using a PIN or QR code.';
+  }
+
+  @override
+  String get pairNow => 'Pair now';
+
+  @override
+  String get unpairedLabel => 'Not paired';
+
+  @override
+  String get sendAction => 'Send';
+
+  @override
+  String get messageSending => 'Sending…';
+
+  @override
+  String get messageDelivered => 'Sent';
+
+  @override
+  String get messageFailedSend => 'Not sent';
+
+  @override
+  String get retryAction => 'Retry';
+
+  @override
+  String get deleteMessage => 'Delete message';
+
+  @override
+  String get youLabel => 'You';
+
+  @override
+  String previewOutgoing(String text) {
+    return 'You: $text';
+  }
+
+  @override
+  String get attachmentKindImage => 'Image';
+
+  @override
+  String get attachmentKindVideo => 'Video';
+
+  @override
+  String get attachmentKindAudio => 'Audio';
+
+  @override
+  String get attachmentKindFile => 'File';
+
+  @override
+  String unreadMessages(int count) {
+    return '$count unread messages';
   }
 
   @override
@@ -1448,6 +1511,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeTitle => 'Home';
+
+  @override
+  String homeGreetingMorning(String name) {
+    return 'Good morning, $name';
+  }
+
+  @override
+  String homeGreetingNoon(String name) {
+    return 'Good afternoon, $name';
+  }
+
+  @override
+  String homeGreetingAfternoon(String name) {
+    return 'Good afternoon, $name';
+  }
+
+  @override
+  String homeGreetingEvening(String name) {
+    return 'Good evening, $name';
+  }
 
   @override
   String get homeLead => 'This machine, live work and what you received.';

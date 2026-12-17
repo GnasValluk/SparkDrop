@@ -232,6 +232,52 @@ class NodeService {
     return _asMap(data)['removed'] as bool? ?? false;
   }
 
+  /// Send a chat message (with optional attachment descriptors) to a paired
+  /// peer and return the locally stored outgoing row.
+  Future<ChatMessageInfo> chatSend({
+    required String peer,
+    String text = '',
+    List<Map<String, dynamic>> attachments = const [],
+    String? messageId,
+  }) async {
+    final data = await call('chat_send', {
+      'peer': peer,
+      'text': text,
+      'attachments': attachments,
+      'message_id': ?messageId,
+    });
+    return ChatMessageInfo.fromJson(_asMap(data));
+  }
+
+  Future<ChatListResult> chatList({String? peer, int? limit}) async {
+    final data = await call('chat_list', {'peer': ?peer, 'limit': ?limit});
+    return ChatListResult.fromJson(_asMap(data));
+  }
+
+  Future<Map<String, int>> chatUnread() async {
+    final data = await call('chat_unread');
+    final map = _asMap(data);
+    return {
+      for (final entry in map.entries)
+        if (entry.value is num) entry.key: (entry.value as num).toInt(),
+    };
+  }
+
+  Future<int> chatMarkRead(String peer) async {
+    final data = await call('chat_mark_read', {'peer': peer});
+    return (_asMap(data)['changed'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<int> chatClear({String? peer}) async {
+    final data = await call('chat_clear', {'peer': ?peer});
+    return (_asMap(data)['cleared'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<bool> chatRemove(String messageId) async {
+    final data = await call('chat_remove', {'message_id': messageId});
+    return _asMap(data)['removed'] as bool? ?? false;
+  }
+
   Future<String> bridgeVersion() => sdVersion();
 
   Future<int> protocolVersion() => sdProtocolVersion();

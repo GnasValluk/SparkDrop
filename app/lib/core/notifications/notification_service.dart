@@ -16,6 +16,9 @@ enum NotificationKind {
 
   /// A pairing session needs the user to compare and confirm the SAS code.
   pairingRequest,
+
+  /// A paired device sent a chat message.
+  chat,
 }
 
 /// User-facing notification choices. Offers, transfer starts, results and
@@ -27,6 +30,7 @@ class NotificationSettings {
     this.started = true,
     this.results = true,
     this.pairing = true,
+    this.chat = true,
     this.onlyWhenBackground = true,
   });
 
@@ -35,6 +39,7 @@ class NotificationSettings {
   final bool started;
   final bool results;
   final bool pairing;
+  final bool chat;
   final bool onlyWhenBackground;
 
   bool allows(NotificationKind kind) {
@@ -43,6 +48,7 @@ class NotificationSettings {
       NotificationKind.offer => offers,
       NotificationKind.started => started,
       NotificationKind.pairingRequest => pairing,
+      NotificationKind.chat => chat,
       NotificationKind.completed ||
       NotificationKind.failed ||
       NotificationKind.paired => results,
@@ -55,6 +61,7 @@ class NotificationSettings {
     bool? started,
     bool? results,
     bool? pairing,
+    bool? chat,
     bool? onlyWhenBackground,
   }) {
     return NotificationSettings(
@@ -63,6 +70,7 @@ class NotificationSettings {
       started: started ?? this.started,
       results: results ?? this.results,
       pairing: pairing ?? this.pairing,
+      chat: chat ?? this.chat,
       onlyWhenBackground: onlyWhenBackground ?? this.onlyWhenBackground,
     );
   }
@@ -143,6 +151,7 @@ class NotificationService with WidgetsBindingObserver {
         NotificationKind.completed => 'completed',
         NotificationKind.paired => 'paired',
         NotificationKind.pairingRequest => 'pairing',
+        NotificationKind.chat => 'chat',
       },
       route: route,
       id: key,

@@ -4,14 +4,63 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
 ### Added
 
+- **Trò chuyện cục bộ giữa thiết bị đã ghép đôi (giao thức v6):** tin nhắn,
+  ảnh/video/âm thanh/tệp đính kèm hiển thị dạng bong bóng và thẻ tệp, lịch sử
+  lưu trong SQLite (schema v5) trên từng máy, trạng thái Đang gửi/Đã gửi/Gửi
+  lỗi kèm nút Thử lại, xoá từng tin nhắn hoặc cả hội thoại, đánh dấu đã đọc và
+  huy hiệu chưa đọc trên danh sách thiết bị. Tin nhắn đi trên kênh control mutual
+  TLS (`CHAT`/`CHAT_ACK`, capability `CAP_CHAT`); chỉ thiết bị tin cậy mới gửi
+  nhận, trùng `message_id` được bỏ qua. Thêm tùy chọn thông báo **Tin nhắn mới**
+  trong Cài đặt và thông báo trong ứng dụng mở thẳng hội thoại.
+- **Ghép đôi và nhãn tin cậy ngay trong danh sách thiết bị/hội thoại:** thiết bị
+  đã ghép đôi có nhãn **Tin cậy**, thiết bị lạ có nhãn **Chưa ghép đôi** kèm nút
+  **Ghép đôi ngay** mở hộp thoại PIN/QR; thiết bị chưa ghép đôi chỉ thấy lời nhắc
+  ghép đôi thay vì ô soạn tin.
+- **Gửi nhiều tệp và nhiều lần gửi song song:** một lệnh gửi có thể chạy tối đa 4
+  đường cùng lúc (mỗi đường 2 luồng, `session_id` riêng) và vẫn gộp thành một
+  dòng tiến độ; gửi tiếp trong lúc phiên trước đang chạy không còn bị chặn.
+- **Lời chào theo buổi trên tab SparkDrop:** tiêu đề có logo và câu chào theo
+  giờ kèm tên thiết bị (`Chào buổi sáng/trưa/chiều/tối, <tên>`); tab Trang chủ
+  đổi tên thành SparkDrop.
 - **Landing page (`site/`)**: trang giới thiệu tĩnh với hero, tính năng, ảnh
   chụp Windows/Android có lightbox, sơ đồ bảo mật LAN, thẻ tải bản phát hành,
   khối CLI và FAQ. Trang tự host Inter/JetBrains Mono, có giao diện sáng/tối,
   menu mobile và tôn trọng `prefers-reduced-motion`.
 - **GitHub Pages**: workflow `.github/workflows/pages.yml` xuất bản `site/` lên
   <https://gnasvalluk.github.io/SparkDrop/> mỗi khi `main` thay đổi trong `site/`.
+
+### Changed
+
+- **Giao thức nâng lên v6:** thêm frame `0x0F` (`CHAT`/`CHAT_ACK`), capability
+  `CAP_CHAT`, `ChatMessage`/`ChatAttachment`; `HELLO` gửi
+  `min_supported_version = 6` nên thiết bị v5 bị từ chối trước `OFFER`. Kho dữ
+  liệu nâng schema v4 → v5 với bảng `messages` và chỉ mục theo thiết bị/thời
+  gian. Chi tiết ở `docs/protocol.md`.
+- **Tối ưu truyền tệp:** mặc định bắt đầu 4 luồng, gộp ACK theo lô 2 và gửi mỗi
+  50 ms thay vì chờ lâu hơn; máy nhận phục vụ nhiều phiên đến song song qua một
+  listener và định tuyến kết nối data theo `session_token`; lệnh hủy từ một phía
+  được truyền qua kênh control để phía kia dừng ngay thay vì tiếp tục tải.
+- **Discovery chịu được khoảng trống ngắn:** thiết bị đã tin cậy giữ trạng thái
+  online tối đa 25 s khi vắng gói discovery, sau đó chuyển offline nhưng vẫn giữ
+  địa chỉ đã nhớ trong danh sách thay vì biến mất; thiết bị lạ hết hạn sẽ bị gỡ.
+  Làm mới discovery không xóa trắng danh sách khi không có snapshot.
+- **Danh sách thiết bị gọn hơn:** bỏ nút hành động ghép đôi riêng trên từng
+  dòng, gộp nhãn tin cậy và nút ghép đôi inline; hội thoại chỉ mở ô soạn tin cho
+  thiết bị tin cậy.
+
+### Fixed
+
+- **Hủy phiên không còn lệch hai phía:** bên gửi nhận `CANCEL` từ máy nhận sẽ
+  kết thúc với `CANCELLED` và không tự kết nối lại; máy nhận nhận `CANCEL` từ
+  bên gửi cũng dừng và đóng phiên. Khi phiên đang đứt và chờ kết nối lại, lệnh
+  hủy được xử lý trong khoảng 100 ms thay vì giữ journal tới hết cửa sổ chờ.
+- **Thiết bị không còn biến mất sau một nhịp mất kết nối ngắn:** địa chỉ đã lưu
+  của thiết bị tin cậy được hợp nhất với địa chỉ discovery, nên vẫn gửi/ghép lại
+  được khi mDNS/UDP chậm cập nhật.
 
 ## [0.4.0] - 2026-12-16
 

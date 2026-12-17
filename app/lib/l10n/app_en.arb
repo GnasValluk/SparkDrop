@@ -4,6 +4,8 @@
   "notifyStartedHint": "Notify when a transfer starts moving data",
   "notifyPairing": "Pairing requests",
   "notifyPairingHint": "Notify when a device needs the pairing code confirmed",
+  "notifyChat": "New messages",
+  "notifyChatHint": "Notify when a paired device sends a message or file",
   "appName": "SparkDrop",
   "tagline": "Fast · Private · Local",
   "navNearby": "Nearby",
@@ -582,18 +584,18 @@
   "autoSelectRoutes": "Choose routes automatically",
   "autoSelectRoutesHint": "Pick the fastest, most stable route; override per device",
   "diagnosticsSparkline": "Last 60 seconds",
-  "conversationNote": "Messages disappear when you end the session · TLS 1.3",
+  "conversationNote": "Messages are stored on this device · TLS 1.3",
   "conversations": "Conversations",
   "endSession": "End session",
   "endSessionTitle": "End this session?",
-  "endSessionBody": "Active transfers are cancelled, incoming offers are rejected, and this conversation is cleared from the device.",
+  "endSessionBody": "Active transfers are cancelled, incoming offers are rejected, and the local chat history on this device is cleared.",
   "endSessionAction": "End & clear",
   "sessionCleared": "Session ended and cleared",
   "noConversationTitle": "No device nearby yet",
   "noConversationBody": "Pair a device or turn on SparkDrop on another machine on the same network.",
   "noMessagesTitle": "Start the conversation",
-  "noMessagesBody": "Send files like a message. The other device only receives when it accepts, or automatically when it is a trusted device.",
-  "composerHint": "Send files to {name}",
+  "noMessagesBody": "Chat or send files like a messaging app. The other device only receives files when it accepts, or automatically when it is a trusted device.",
+  "composerHint": "Message {name}…",
   "@composerHint": {
     "placeholders": {
       "name": { "type": "String" }
@@ -603,6 +605,38 @@
   "@composerOffline": {
     "placeholders": {
       "name": { "type": "String" }
+    }
+  },
+  "pairToChatTitle": "Pair to chat",
+  "pairToChatBody": "Only trusted devices can exchange messages and files. Pair with {name} using a PIN or QR code.",
+  "@pairToChatBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pairNow": "Pair now",
+  "unpairedLabel": "Not paired",
+  "sendAction": "Send",
+  "messageSending": "Sending…",
+  "messageDelivered": "Sent",
+  "messageFailedSend": "Not sent",
+  "retryAction": "Retry",
+  "deleteMessage": "Delete message",
+  "youLabel": "You",
+  "previewOutgoing": "You: {text}",
+  "@previewOutgoing": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "attachmentKindImage": "Image",
+  "attachmentKindVideo": "Video",
+  "attachmentKindAudio": "Audio",
+  "attachmentKindFile": "File",
+  "unreadMessages": "{count} unread messages",
+  "@unreadMessages": {
+    "placeholders": {
+      "count": { "type": "int" }
     }
   },
   "chooseFilesAction": "Files",
@@ -647,6 +681,30 @@
   "devicesSegmentDevices": "Devices",
   "devicesSegmentMedia": "Media",
   "homeTitle": "Home",
+  "homeGreetingMorning": "Good morning, {name}",
+  "@homeGreetingMorning": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "homeGreetingNoon": "Good afternoon, {name}",
+  "@homeGreetingNoon": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "homeGreetingAfternoon": "Good afternoon, {name}",
+  "@homeGreetingAfternoon": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "homeGreetingEvening": "Good evening, {name}",
+  "@homeGreetingEvening": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "homeLead": "This machine, live work and what you received.",
   "homeStatusOnline": "{count} online",
   "@homeStatusOnline": {

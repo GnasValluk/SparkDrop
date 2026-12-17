@@ -28,25 +28,28 @@ use routes::{MAX_PROBE_ROUTES, PROBE_BUDGET, PROBE_BYTES, RouteBook};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sparkdrop_net::{
-    Announcement, ConfirmFn, ConnectionLimiter, DEFAULT_MAX_BYTES, DEFAULT_PORT,
-    DEFAULT_PROBE_BYTES, DiscoveredPeer, DiscoverySession, DiscoverySource, Identity, LinkKind,
-    LocalLink, MAX_PROBE_BYTES, NetError, PairClientOptions, PairServerOptions, PairTrust,
-    PairingTicket, PeerAddr, Progress, ReceiveOptions, RouteCandidate, RouteSet, SendOptions,
+    AcceptSessionFn, AcceptedSession, Announcement, ChatCallback, ConnectionLimiter,
+    DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, DEFAULT_PORT, DEFAULT_PROBE_BYTES, DiscoveredPeer,
+    DiscoverySession, DiscoverySource, Identity, InboundOptions, InboundOutcome, InboundOutcomeFn,
+    LinkKind, LocalLink, MAX_PROBE_BYTES, NetError, PairClientOptions, PairServerOptions,
+    PairTrust, PairingTicket, PeerAddr, Progress, RouteCandidate, RouteSet, SendOptions,
     SessionCommand, TrustLookup, format_sas, hex_fingerprint, hex_session, local_addresses,
     local_links, pair_connect_timeout, pair_listen_timeout, parse_fingerprint, parse_session,
-    probe_route, random_pairing_secret, random_session, receive_once, send_path,
+    probe_route, random_pairing_secret, random_session, send_chat, send_path, serve_incoming,
 };
 use sparkdrop_net::{FileEvent, FileStatus, diag_error, diag_info, diag_warn};
-use sparkdrop_proto::{ConflictPolicy, ErrorCode, Offer, PROTOCOL_VERSION, Platform};
+use sparkdrop_proto::{
+    ChatAttachment, ChatMessage, ConflictPolicy, ErrorCode, Offer, PROTOCOL_VERSION, Platform,
+};
 use sparkdrop_store::{
-    StoredAddress, TransferDirection, TransferRecord, TrustStore, TrustVerdict, TrustedDevice,
-    now_unix,
+    ChatAttachmentRecord, ChatDirection, ChatRecord, StoredAddress, TransferDirection,
+    TransferRecord, TrustStore, TrustVerdict, TrustedDevice, now_unix,
 };
 use speed::SpeedMeter;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    sync::broadcast,
+    sync::{broadcast, mpsc as tokio_mpsc},
 };
 
 /// How long the UI has to answer an incoming offer or SAS prompt.
@@ -346,6 +349,18 @@ struct Live {
     started_at: i64,
 }
 
+/// Concurrent top-level paths a single `send` command may run at once.
+const MAX_CONCURRENT_PATHS: usize = 4;
+/// Per-path data connections when several paths/files are sent together.
+const MULTI_PATH_STREAMS: usize = 2;
+/// Chat text and attachment limits validated on both sides.
+const MAX_CHAT_TEXT_BYTES: usize = 16 * 1024;
+const MAX_CHAT_ATTACHMENTS: usize = 16;
+/// How long a peer that vanished from discovery stays visible/online.
+const DISCOVERY_GRACE_SECS: i64 = 25;
+/// Smallest chat/layout limits shared with the node tests.
+const CHAT_HISTORY_LIMIT: u32 = 500;
+
 struct Shared {
     identity: Identity,
     store: Mutex<TrustStore>,
@@ -354,12 +369,14 @@ struct Shared {
     offer_waiters: Mutex<HashMap<String, std_mpsc::Sender<bool>>>,
     sas_waiter: Mutex<Option<std_mpsc::Sender<bool>>>,
     send_commands: Mutex<HashMap<String, broadcast::Sender<SessionCommand>>>,
+    inbound_commands: Mutex<HashMap<String, tokio_mpsc::UnboundedSender<SessionCommand>>>,
+    chat_revision: AtomicU64,
     routes: Mutex<RouteBook>,
     /// Handle used to run route probes without blocking the UI thread.
     runtime: tokio::runtime::Handle,
     probe_running: AtomicBool,
     bench_running: AtomicBool,
-    running: AtomicBool,
+    running: Arc<AtomicBool>,
 }
 
 impl Shared {
@@ -436,6 +453,11 @@ impl Shared {
                 self.push_warning(format!("history: {error}"));
             }
         }
+    }
+
+    /// Signal that persisted chat state changed so every polling UI reloads.
+    fn bump_chat(&self) -> u64 {
+        self.chat_revision.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Close a receive row that was opened when the offer was accepted.
@@ -542,6 +564,12 @@ impl NodeService {
             "respond_offer" => self.respond_offer(shared, &value),
             "send" => self.send(shared, &value),
             "session" => self.session(shared, &value),
+            "chat_send" => self.chat_send(shared, &value),
+            "chat_list" => self.chat_list(shared, &value),
+            "chat_unread" => self.chat_unread(shared),
+            "chat_mark_read" => self.chat_mark_read(shared, &value),
+            "chat_clear" => self.chat_clear(shared, &value),
+            "chat_remove" => self.chat_remove(shared, &value),
             "trusted_list" => self.trusted_list(shared),
             "trusted_remove" => self.trusted_remove(shared, &value),
             "trusted_auto" => self.trusted_auto(shared, &value),
@@ -691,11 +719,13 @@ impl NodeService {
             offer_waiters: Mutex::new(HashMap::new()),
             sas_waiter: Mutex::new(None),
             send_commands: Mutex::new(HashMap::new()),
+            inbound_commands: Mutex::new(HashMap::new()),
+            chat_revision: AtomicU64::new(0),
             routes: Mutex::new(book),
             runtime: self.runtime.handle().clone(),
             probe_running: AtomicBool::new(false),
             bench_running: AtomicBool::new(false),
-            running: AtomicBool::new(true),
+            running: Arc::new(AtomicBool::new(true)),
         });
 
         self.started.store(true, Ordering::Relaxed);
@@ -982,9 +1012,22 @@ impl NodeService {
             .collect();
         let total_bytes = path_estimates.iter().map(|(bytes, _)| *bytes).sum();
         let total_files = path_estimates.iter().map(|(_, files)| *files).sum();
-        let session_text = resume_id
-            .map(|id| hex_session(&id))
-            .unwrap_or_else(|| bytes_hex(&random_session().unwrap_or_default()));
+        let ui_session = match resume_id {
+            Some(id) => id,
+            None => random_session().map_err(|(_, message)| message)?,
+        };
+        let session_text = hex_session(&ui_session);
+        let wire_sessions: Vec<[u8; 16]> = if resume_id.is_some() {
+            vec![ui_session; paths.len()]
+        } else if paths.len() == 1 {
+            vec![ui_session]
+        } else {
+            let mut sessions = Vec::with_capacity(paths.len());
+            for _ in &paths {
+                sessions.push(random_session().map_err(|(_, message)| message)?);
+            }
+            sessions
+        };
         let started_at = now_unix_ms();
         let view = TransferView {
             session_id: session_text.clone(),
@@ -1063,35 +1106,45 @@ impl NodeService {
             .and_then(|chunk| usize::try_from(chunk).ok())
             .or(profile_chunk);
         let single_path = paths.len() == 1;
+        let path_count = paths.len();
 
         self.runtime.spawn(async move {
             let bytes_target = total_bytes;
-            let progress = Arc::new(AtomicU64::new(0));
+            let path_progress: Vec<Progress> = (0..path_count)
+                .map(|_| Arc::new(AtomicU64::new(0)))
+                .collect();
             let skipped = Arc::new(AtomicU64::new(0));
+            let done_files = Arc::new(AtomicU64::new(0));
+            let failures: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+            let restarted = Arc::new(AtomicBool::new(false));
+            let cancelled = Arc::new(AtomicBool::new(false));
             let started = Instant::now();
-            let mut done_files = 0_u64;
-            let mut failures: Vec<String> = Vec::new();
-            // Set when "Continue" had no receiver journal to resume from and
-            // the session restarted from byte zero.
-            let mut restarted = false;
-            // The winning route of the latest attempt, filled in by the
-            // session layer so a failure is charged to the path that ran.
-            let route_trace: Arc<Mutex<Option<sparkdrop_net::RouteCandidate>>> =
-                Arc::new(Mutex::new(None));
+
+            let mut cancel_rx = command_tx.subscribe();
+            let cancel_task = tokio::spawn({
+                let cancelled = Arc::clone(&cancelled);
+                async move {
+                    while let Ok(command) = cancel_rx.recv().await {
+                        if command == SessionCommand::Cancel {
+                            cancelled.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                    }
+                }
+            });
 
             let monitor = {
                 let shared = Arc::clone(&shared_task);
                 let session_text = session_text.clone();
-                let progress = Arc::clone(&progress);
+                let progresses = path_progress.clone();
                 let skipped = Arc::clone(&skipped);
+                let done_files = Arc::clone(&done_files);
                 tokio::spawn(async move {
                     let mut meter = SpeedMeter::new(Instant::now());
                     let mut last_bytes = 0_u64;
                     let mut last_progress_at = now_unix_ms();
                     loop {
-                        let bytes = progress
-                            .load(Ordering::Relaxed)
-                            .saturating_add(skipped.load(Ordering::Relaxed))
+                        let bytes = progress_total(&progresses, skipped.load(Ordering::Relaxed))
                             .min(bytes_target);
                         let sample = meter.observe(Instant::now(), bytes);
                         if bytes > last_bytes {
@@ -1100,6 +1153,7 @@ impl NodeService {
                         }
                         shared.update_transfer(&session_text, |view| {
                             view.bytes_done = bytes;
+                            view.files_done = done_files.load(Ordering::Relaxed);
                             view.speed_bps = sample.bps;
                             view.stalled = sample.stalled;
                             view.last_progress_at = last_progress_at;
@@ -1110,8 +1164,10 @@ impl NodeService {
                 })
             };
 
+            let semaphore = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_PATHS));
+            let mut tasks = tokio::task::JoinSet::new();
             for (path_index, path) in paths.into_iter().enumerate() {
-                let (path_tx, path_rx) = tokio::sync::mpsc::unbounded_channel();
+                let (path_tx, path_rx) = tokio_mpsc::unbounded_channel();
                 let mut commands = command_tx.subscribe();
                 let forward = tokio::spawn(async move {
                     while let Ok(command) = commands.recv().await {
@@ -1124,28 +1180,35 @@ impl NodeService {
                 // Each wire session carries its own path estimate so a folder
                 // OFFER tells the receiver the real size before the scan ends.
                 let (path_bytes, path_files) = path_estimates[path_index];
+                let path_progress = Arc::clone(&path_progress[path_index]);
                 let mut options = SendOptions::new(name.clone());
                 options.expected_fingerprint = Some(fingerprint);
                 options.estimated_bytes = Some(path_bytes);
                 options.estimated_items = Some(path_files);
-                options.progress = Some(Arc::clone(&progress));
-                options.streams = streams;
+                options.progress = Some(Arc::clone(&path_progress));
+                if single_path {
+                    options.streams = streams;
+                } else {
+                    // Several sessions run at once: keep the per-file stream
+                    // count modest so the total connection count stays sane on
+                    // phones and 2.4 GHz hotspots.
+                    options.streams = Some(streams.unwrap_or(MULTI_PATH_STREAMS));
+                }
                 options.chunk_size = chunk_size;
                 options.commands = Some(path_rx);
                 // Every path retries the same ordered route list. The session
                 // keeps the local bind address that won the control connection.
                 options.routes = routes.clone();
                 options.local_ip = routes.first().and_then(RouteCandidate::bind_addr);
+                let route_trace: Arc<Mutex<Option<sparkdrop_net::RouteCandidate>>> =
+                    Arc::new(Mutex::new(None));
                 options.route_trace = Some(Arc::clone(&route_trace));
                 if let Some(session) = resume_id {
                     options.resume = Some(session);
-                } else if single_path {
-                    // Keep the wire session and the UI/history session aligned
-                    // when there is exactly one path. Multi-path sends reuse one
-                    // UI transfer but need distinct wire sessions.
-                    if let Ok(session) = parse_session(&session_text) {
-                        options.session_id = Some(session);
-                    }
+                } else {
+                    // Multi-path sends reuse one UI transfer but each wire
+                    // session needs its own id so receivers run them together.
+                    options.session_id = Some(wire_sessions[path_index]);
                 }
                 let on_file_shared = Arc::clone(&shared_task);
                 let on_file_session = session_text.clone();
@@ -1172,114 +1235,144 @@ impl NodeService {
                     });
                 }));
 
-                if let Ok(mut slot) = route_trace.lock() {
-                    *slot = None;
-                }
-                let progress_before = progress.load(Ordering::Relaxed);
-                diag_info!(
-                    "send {} -> {addr} ({} B, {} items)",
-                    path.display(),
-                    path_bytes,
-                    path_files
-                );
-                let result = send_path(&addr, &path, &identity, options).await;
-                forward.abort();
-                match result {
-                    Ok(report) => {
-                        // Sent bytes are already in `progress`; only skipped
-                        // bytes need the extra counter.
-                        skipped.fetch_add(report.skipped_bytes, Ordering::Relaxed);
-                        done_files += report.files + report.skipped_files;
-                        restarted |= report.restarted_from_scratch;
-                        let seconds = report.elapsed.as_secs_f64();
-                        let throughput =
-                            (seconds > 0.0).then(|| (report.bytes as f64 / seconds).round() as u64);
-                        if let Some(route) = report.route.as_ref() {
-                            if let Ok(mut book) = shared_task.routes.lock() {
-                                book.observe(
-                                    route,
-                                    report.connect_rtt_ms.unwrap_or(0),
-                                    throughput,
-                                    Instant::now(),
-                                );
-                            }
-                            let view = route_view(
-                                route,
-                                throughput.map(|bps| bps as f64 / 1_000_000.0),
-                                report.connect_rtt_ms,
-                            );
-                            shared_task.update_transfer(&session_text, |view_state| {
-                                view_state.route = Some(view);
-                            });
-                        }
+                let permit = Arc::clone(&semaphore);
+                let shared_task_path = Arc::clone(&shared_task);
+                let identity = identity.clone();
+                let addr = addr.clone();
+                let routes = routes.clone();
+                let skipped = Arc::clone(&skipped);
+                let done_files = Arc::clone(&done_files);
+                let failures = Arc::clone(&failures);
+                let restarted = Arc::clone(&restarted);
+                let session_text_path = session_text.clone();
+                tasks.spawn(async move {
+                    let _permit = match permit.acquire_owned().await {
+                        Ok(permit) => permit,
+                        Err(_) => return,
+                    };
+                    if let Ok(mut slot) = route_trace.lock() {
+                        *slot = None;
                     }
-                    Err(error) => {
-                        // Only connectivity failures are evidence about a
-                        // route. A cancel, rejection, digest mismatch or a
-                        // local disk error must not cool down a healthy path.
-                        if error.is_retryable() {
-                            let attempted =
-                                route_trace.lock().ok().and_then(|mut slot| slot.take());
-                            if let Ok(mut book) = shared_task.routes.lock() {
-                                let now = Instant::now();
-                                match attempted {
-                                    Some(route) => {
-                                        book.fail(&route, now);
-                                        if progress.load(Ordering::Relaxed) > progress_before {
-                                            book.dropped(&route, now);
+                    let progress_before = path_progress.load(Ordering::Relaxed);
+                    diag_info!(
+                        "send {} -> {addr} ({} B, {} items)",
+                        path.display(),
+                        path_bytes,
+                        path_files
+                    );
+                    let result = send_path(&addr, &path, &identity, options).await;
+                    forward.abort();
+                    match result {
+                        Ok(report) => {
+                            // Sent bytes are already in this path's counter;
+                            // only skipped bytes need the extra counter.
+                            skipped.fetch_add(report.skipped_bytes, Ordering::Relaxed);
+                            done_files
+                                .fetch_add(report.files + report.skipped_files, Ordering::Relaxed);
+                            if report.restarted_from_scratch {
+                                restarted.store(true, Ordering::Relaxed);
+                            }
+                            let seconds = report.elapsed.as_secs_f64();
+                            let throughput = (seconds > 0.0)
+                                .then(|| (report.bytes as f64 / seconds).round() as u64);
+                            if let Some(route) = report.route.as_ref() {
+                                if let Ok(mut book) = shared_task_path.routes.lock() {
+                                    book.observe(
+                                        route,
+                                        report.connect_rtt_ms.unwrap_or(0),
+                                        throughput,
+                                        Instant::now(),
+                                    );
+                                }
+                                let view = route_view(
+                                    route,
+                                    throughput.map(|bps| bps as f64 / 1_000_000.0),
+                                    report.connect_rtt_ms,
+                                );
+                                shared_task_path.update_transfer(&session_text_path, |state| {
+                                    state.route = Some(view);
+                                });
+                            }
+                        }
+                        Err(error) => {
+                            // Only connectivity failures are evidence about a
+                            // route. A cancel, rejection, digest mismatch or a
+                            // local disk error must not cool down a healthy path.
+                            if error.is_retryable() {
+                                let attempted =
+                                    route_trace.lock().ok().and_then(|mut slot| slot.take());
+                                if let Ok(mut book) = shared_task_path.routes.lock() {
+                                    let now = Instant::now();
+                                    match attempted {
+                                        Some(route) => {
+                                            book.fail(&route, now);
+                                            if path_progress.load(Ordering::Relaxed)
+                                                > progress_before
+                                            {
+                                                book.dropped(&route, now);
+                                            }
                                         }
-                                    }
-                                    // Nothing connected: every candidate was
-                                    // tried, so charge all of them.
-                                    None => {
-                                        for route in &routes {
-                                            book.fail(route, now);
+                                        // Nothing connected: every candidate
+                                        // was tried, so charge all of them.
+                                        None => {
+                                            for route in &routes {
+                                                book.fail(route, now);
+                                            }
                                         }
                                     }
                                 }
                             }
+                            if let Ok(mut list) = failures.lock() {
+                                list.push(error.to_string());
+                            }
+                            diag_warn!("send {} failed: {error}", path.display());
                         }
-                        failures.push(error.to_string());
-                        diag_warn!("send {} failed: {error}", path.display());
                     }
-                }
-                shared_task.update_transfer(&session_text, |view| {
-                    view.bytes_done = progress
-                        .load(Ordering::Relaxed)
-                        .saturating_add(skipped.load(Ordering::Relaxed))
-                        .min(bytes_target);
-                    view.files_done = done_files;
+                    shared_task_path.update_transfer(&session_text_path, |view| {
+                        view.files_done = done_files.load(Ordering::Relaxed);
+                    });
                 });
             }
+            while let Some(joined) = tasks.join_next().await {
+                if let Err(error) = joined {
+                    if let Ok(mut list) = failures.lock() {
+                        list.push(format!("send task failed: {error}"));
+                    }
+                }
+            }
+            cancel_task.abort();
             monitor.abort();
 
-            let done_bytes = progress
-                .load(Ordering::Relaxed)
-                .saturating_add(skipped.load(Ordering::Relaxed))
-                .min(bytes_target);
-            let state = if failures.is_empty() {
+            let failure_list = failures.lock().map(|list| list.clone()).unwrap_or_default();
+            let done_bytes =
+                progress_total(&path_progress, skipped.load(Ordering::Relaxed)).min(bytes_target);
+            let finished_files = done_files.load(Ordering::Relaxed);
+            let was_cancelled = cancelled.load(Ordering::Relaxed);
+            let state = if was_cancelled {
+                "cancelled"
+            } else if failure_list.is_empty() {
                 "completed"
             } else {
                 "failed"
             };
-            let error = if failures.is_empty() {
-                None
+            let error = if state == "failed" {
+                Some(failure_list.join("; "))
             } else {
-                Some(failures.join("; "))
+                None
             };
             shared_task.update_transfer(&session_text, |view| {
                 view.state = state.to_owned();
-                view.bytes_done = if failures.is_empty() {
+                view.bytes_done = if state == "completed" {
                     view.bytes_total.max(done_bytes)
                 } else {
                     done_bytes
                 };
-                view.files_done = if failures.is_empty() {
-                    view.files_total.max(done_files)
+                view.files_done = if state == "completed" {
+                    view.files_total.max(finished_files)
                 } else {
-                    done_files
+                    finished_files
                 };
-                view.speed_bps = if failures.is_empty() {
+                view.speed_bps = if state == "completed" {
                     let seconds = started.elapsed().as_secs_f64();
                     if seconds > 0.0 {
                         (done_bytes as f64 / seconds) as u64
@@ -1292,7 +1385,7 @@ impl NodeService {
                 view.eta_seconds = None;
                 view.stalled = false;
                 view.error = error.clone();
-                if restarted && error.is_none() {
+                if restarted.load(Ordering::Relaxed) && error.is_none() {
                     view.notice = Some("resume_unavailable".to_owned());
                 }
             });
@@ -1306,7 +1399,7 @@ impl NodeService {
             record.total_bytes = total_bytes;
             record.bytes_done = done_bytes;
             record.file_count = total_files;
-            record.files_done = done_files;
+            record.files_done = finished_files;
             record.finished_at = Some(now_unix());
             record.error_code = error;
             shared_task.record(&record);
@@ -1317,7 +1410,6 @@ impl NodeService {
 
         serde_json::to_value(view).map_err(|error| error.to_string())
     }
-
     fn resolve_target(
         &self,
         shared: &Arc<Shared>,
@@ -1373,18 +1465,19 @@ impl NodeService {
                     .map_or_else(Vec::new, |item| item.addresses.clone())
             };
             let links = local_links();
-            let routes = if live_addresses.is_empty() {
-                // Discovery may be blocked on USB/hotspot/P2P networks. Use the
-                // last known paths so the connect attempt can still succeed.
-                let stored = record
-                    .addresses
+            // Discovery may be blocked on USB/hotspot/P2P networks or a peer
+            // may have just moved between networks. Keep remembered paths as
+            // fallbacks even while live discovery has a (possibly stale) row.
+            let mut merged = live_addresses;
+            for address in record.addresses.iter().map(stored_address_view) {
+                if !merged
                     .iter()
-                    .map(stored_address_view)
-                    .collect::<Vec<_>>();
-                routes_from_views(&stored, &links)
-            } else {
-                routes_from_views(&live_addresses, &links)
-            };
+                    .any(|existing| existing.host == address.host && existing.port == address.port)
+                {
+                    merged.push(address);
+                }
+            }
+            let routes = routes_from_views(&merged, &links);
             if routes.is_empty() {
                 return Err(format!("peer {} is offline", record.name));
             }
@@ -1418,17 +1511,32 @@ impl NodeService {
             "cancel" => SessionCommand::Cancel,
             other => return Err(format!("unknown session action: {other}")),
         };
-        let commands = shared
-            .send_commands
-            .lock()
-            .map_err(|_| "send state poisoned".to_owned())?;
-        let Some(sender) = commands.get(session) else {
-            return Err("session is not running".to_owned());
+        let delivered = {
+            let outbound = shared
+                .send_commands
+                .lock()
+                .map_err(|_| "send state poisoned".to_owned())?;
+            if let Some(sender) = outbound.get(session) {
+                sender
+                    .send(command)
+                    .map_err(|_| "session ended".to_owned())?;
+                true
+            } else {
+                false
+            }
         };
-        sender
-            .send(command)
-            .map_err(|_| "session ended".to_owned())?;
-        drop(commands);
+        if !delivered {
+            let inbound = shared
+                .inbound_commands
+                .lock()
+                .map_err(|_| "receive state poisoned".to_owned())?;
+            let Some(sender) = inbound.get(session) else {
+                return Err("session is not running".to_owned());
+            };
+            sender
+                .send(command)
+                .map_err(|_| "session ended".to_owned())?;
+        }
         if command == SessionCommand::Pause {
             shared.update_transfer(session, |view| view.state = "paused".to_owned());
         } else if command == SessionCommand::Resume {
@@ -1439,6 +1547,229 @@ impl NodeService {
         Ok(Value::Null)
     }
 
+    fn chat_send(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let target = self.resolve_target(shared, value)?;
+        if !peer_is_trusted(shared, target.fingerprint) {
+            return Err("pair this device before sending messages".to_owned());
+        }
+        let text = value
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim_end()
+            .to_owned();
+        let raw_attachments = value
+            .get("attachments")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let mut attachments = Vec::with_capacity(raw_attachments.len());
+        let mut records = Vec::with_capacity(raw_attachments.len());
+        for item in &raw_attachments {
+            let attachment = ChatAttachment {
+                name: item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                size: item.get("size").and_then(Value::as_u64).unwrap_or(0),
+                kind: item
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or("file")
+                    .to_owned(),
+                transfer_id: item
+                    .get("transfer_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+            };
+            let record = chat_attachment_record(attachment)?;
+            attachments.push(ChatAttachment {
+                name: record.name.clone(),
+                size: record.size,
+                kind: record.kind.clone(),
+                transfer_id: record.transfer_id.clone(),
+            });
+            records.push(record);
+        }
+        validate_chat_content(&text, records.len())?;
+        let message_id = match value.get("message_id").and_then(Value::as_str) {
+            Some(text) => parse_device_id(text)
+                .map_err(|_| "message id must be 32 hex characters".to_owned())?,
+            None => random_session().map_err(|(_, message)| message)?,
+        };
+        let sent_at = i64::try_from(now_unix_ms()).unwrap_or(i64::MAX);
+        let record = ChatRecord {
+            message_id,
+            peer_id: target.peer_id,
+            direction: ChatDirection::Outgoing,
+            sent_at,
+            received_at: now_unix(),
+            text: text.clone(),
+            status: "sending".to_owned(),
+            attachments: records.clone(),
+        };
+        {
+            let store = shared
+                .store
+                .lock()
+                .map_err(|_| "trust store poisoned".to_owned())?;
+            store
+                .record_message(&record)
+                .map_err(|error| error.to_string())?;
+        }
+        shared.bump_chat();
+
+        let routes = match shared.routes.lock() {
+            Ok(book) => book.ordered(&bytes_hex(&target.peer_id), &target.routes, Instant::now()),
+            Err(_) => return Err("route state poisoned".to_owned()),
+        };
+        let addr = routes
+            .first()
+            .map(|route| route.peer.clone())
+            .unwrap_or(target.addr);
+        let local_ip = routes.first().and_then(RouteCandidate::bind_addr);
+        let identity = shared.identity.clone();
+        let device_name = shared
+            .settings
+            .lock()
+            .map(|settings| settings.device_name.clone())
+            .unwrap_or_default();
+        let fingerprint = Some(target.fingerprint);
+        let shared_task = Arc::clone(shared);
+        let message = ChatMessage {
+            message_id,
+            sent_at,
+            text,
+            attachments,
+        };
+        self.runtime.spawn(async move {
+            let mut last_error = None;
+            let mut delivered = false;
+            for attempt in 0..2 {
+                match send_chat(
+                    &addr,
+                    &identity,
+                    &device_name,
+                    fingerprint,
+                    routes.clone(),
+                    local_ip,
+                    message.clone(),
+                )
+                .await
+                {
+                    Ok(()) => {
+                        delivered = true;
+                        break;
+                    }
+                    Err(error) => {
+                        let retryable = error.is_retryable();
+                        last_error = Some(error);
+                        if !retryable || attempt == 1 {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(400)).await;
+                    }
+                }
+            }
+            let status = if delivered { "delivered" } else { "failed" };
+            if !delivered {
+                if let Some(error) = last_error {
+                    diag_warn!("chat {} failed: {error}", bytes_hex(&message_id));
+                }
+            }
+            if let Ok(store) = shared_task.store.lock() {
+                let _ = store.set_message_status(message_id, status);
+            }
+            shared_task.bump_chat();
+        });
+
+        Ok(chat_record_json(&record))
+    }
+
+    fn chat_list(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let peer = chat_peer_filter(value)?;
+        let limit = value
+            .get("limit")
+            .and_then(Value::as_u64)
+            .and_then(|limit| u32::try_from(limit).ok())
+            .unwrap_or(CHAT_HISTORY_LIMIT)
+            .clamp(1, CHAT_HISTORY_LIMIT);
+        let store = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?;
+        let records = store
+            .list_messages(peer, limit)
+            .map_err(|error| error.to_string())?;
+        drop(store);
+        Ok(json!({
+            "messages": records.iter().map(chat_record_json).collect::<Vec<_>>(),
+            "revision": shared.chat_revision.load(Ordering::Relaxed),
+        }))
+    }
+
+    fn chat_unread(&self, shared: &Arc<Shared>) -> Result<Value, String> {
+        let counts = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?
+            .unread_counts()
+            .map_err(|error| error.to_string())?;
+        let mut map = serde_json::Map::new();
+        for (peer, count) in counts {
+            map.insert(bytes_hex(&peer), json!(count));
+        }
+        Ok(Value::Object(map))
+    }
+
+    fn chat_mark_read(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let peer = chat_peer_filter(value)?.ok_or_else(|| "missing peer".to_owned())?;
+        let changed = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?
+            .mark_messages_read(peer)
+            .map_err(|error| error.to_string())?;
+        if changed > 0 {
+            shared.bump_chat();
+        }
+        Ok(json!({ "changed": changed }))
+    }
+
+    fn chat_clear(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let peer = chat_peer_filter(value)?;
+        let cleared = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?
+            .clear_messages(peer)
+            .map_err(|error| error.to_string())?;
+        if cleared > 0 {
+            shared.bump_chat();
+        }
+        Ok(json!({ "cleared": cleared }))
+    }
+
+    fn chat_remove(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let id = value
+            .get("message_id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "missing message_id".to_owned())?;
+        let id =
+            parse_device_id(id).map_err(|_| "message_id must be 32 hex characters".to_owned())?;
+        let removed = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?
+            .remove_message(id)
+            .map_err(|error| error.to_string())?;
+        if removed {
+            shared.bump_chat();
+        }
+        Ok(json!({ "removed": removed }))
+    }
     fn trusted_list(&self, shared: &Arc<Shared>) -> Result<Value, String> {
         let store = shared
             .store
@@ -2064,6 +2395,15 @@ fn snapshot_value(shared: &Arc<Shared>) -> Result<Value, String> {
         .lock()
         .map(|book| book.auto_select())
         .unwrap_or(true);
+    let chat_revision = shared.chat_revision.load(Ordering::Relaxed);
+    let mut chat_unread = serde_json::Map::new();
+    if let Ok(store) = shared.store.lock() {
+        if let Ok(counts) = store.unread_counts() {
+            for (peer, count) in counts {
+                chat_unread.insert(bytes_hex(&peer), json!(count));
+            }
+        }
+    }
     let live = shared.live.lock().map_err(|_| "live state".to_owned())?;
     let fingerprint = hex_fingerprint(shared.identity.fingerprint());
     let device_id = bytes_hex(&shared.identity.device_id());
@@ -2098,7 +2438,44 @@ fn snapshot_value(shared: &Arc<Shared>) -> Result<Value, String> {
         "probe": &live.probe,
         "bench": &live.bench,
         "warnings": &live.warnings,
+        "chat_revision": chat_revision,
+        "chat_unread": chat_unread,
     }))
+}
+
+fn chat_record_json(record: &ChatRecord) -> Value {
+    json!({
+        "message_id": bytes_hex(&record.message_id),
+        "peer_id": bytes_hex(&record.peer_id),
+        "direction": record.direction.as_str(),
+        "sent_at": record.sent_at,
+        "received_at": record.received_at,
+        "text": record.text,
+        "status": record.status,
+        "attachments": record.attachments.iter().map(|attachment| json!({
+            "name": attachment.name,
+            "size": attachment.size,
+            "kind": attachment.kind,
+            "transfer_id": attachment.transfer_id,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn chat_peer_filter(value: &Value) -> Result<Option<[u8; 16]>, String> {
+    match value.get("peer").and_then(Value::as_str) {
+        Some(peer) if !peer.trim().is_empty() => parse_device_id(peer)
+            .map(Some)
+            .map_err(|_| "peer must be 32 hex characters".to_owned()),
+        _ => Ok(None),
+    }
+}
+
+fn progress_total(progresses: &[Progress], skipped: u64) -> u64 {
+    progresses
+        .iter()
+        .map(|progress| progress.load(Ordering::Relaxed))
+        .sum::<u64>()
+        .saturating_add(skipped)
 }
 
 fn trust_lookup(shared: Arc<Shared>) -> TrustLookup {
@@ -2236,26 +2613,20 @@ fn spawn_discovery(shared: Arc<Shared>, identity: Identity) {
 /// Rebuild the peer rows from a discovery snapshot.
 ///
 /// `discovered == None` means "refresh without a snapshot" (startup, trust
-/// changes, probe completion). Online rows are preserved in that case, because
-/// replacing them with trusted-only rows made every device blink offline until
-/// the next 1 s discovery tick. `Some(&[])` is authoritative: every peer not in
-/// the table really is offline and must be shown as such.
+/// changes, probe completion). Existing rows are preserved so devices do not
+/// blink offline until the next 1 s discovery tick. A real snapshot that
+/// briefly omits a peer also keeps its row online for `DISCOVERY_GRACE_SECS`
+/// before marking a paired device offline or dropping an unpaired guest. Brief
+/// multicast/mDNS gaps on phones and hotspots are common while a transfer is
+/// still running and must not make the peer disappear mid-session.
 fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredPeer]>) {
-    let previous_online: Vec<PeerView> = if discovered.is_none() {
-        shared
-            .live
-            .lock()
-            .map(|live| {
-                live.peers
-                    .iter()
-                    .filter(|peer| peer.online)
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let previous_peers: Vec<PeerView> = shared
+        .live
+        .lock()
+        .map(|live| live.peers.clone())
+        .unwrap_or_default();
+    let snapshot_provided = discovered.is_some();
+    let discovered = discovered.unwrap_or(&[]);
     let trusted = shared
         .store
         .lock()
@@ -2270,7 +2641,7 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredP
         let Ok(book) = shared.routes.lock() else {
             return;
         };
-        for peer in discovered.unwrap_or_default() {
+        for peer in discovered {
             let record = trusted.iter().find(|item| item.device_id == peer.device_id);
             let id = bytes_hex(&peer.device_id);
             let base = peer_address_views(peer, &links);
@@ -2304,16 +2675,37 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredP
                 recommendation,
             });
         }
-        for record in trusted {
-            if peers
-                .iter()
-                .any(|peer| peer.id == bytes_hex(&record.device_id))
-            {
+        for record in &trusted {
+            let id = bytes_hex(&record.device_id);
+            if peers.iter().any(|peer| peer.id == id) {
                 continue;
             }
-            let id = bytes_hex(&record.device_id);
-            if let Some(existing) = previous_online.iter().find(|peer| peer.id == id) {
-                peers.push(existing.clone());
+            let existing = previous_peers.iter().find(|peer| peer.id == id);
+            if let Some(existing) = existing {
+                let within_grace = existing.online
+                    && existing
+                        .last_seen
+                        .is_some_and(|seen| now.saturating_sub(seen) <= DISCOVERY_GRACE_SECS);
+                if !snapshot_provided || within_grace {
+                    let mut kept = existing.clone();
+                    kept.trusted = true;
+                    kept.name = record.name.clone();
+                    peers.push(kept);
+                    continue;
+                }
+                let mut offline = existing.clone();
+                offline.trusted = true;
+                offline.name = record.name.clone();
+                offline.online = false;
+                // Keep the stored address list usable even while offline.
+                if offline.addresses.is_empty() {
+                    let base: Vec<PeerAddressView> =
+                        record.addresses.iter().map(stored_address_view).collect();
+                    let route_list = routes_from_views(&base, &links);
+                    offline.addresses = apply_ranked(base, &book.ranked(&id, &route_list, clock));
+                    offline.address = offline.addresses.first().map(PeerAddressView::address);
+                }
+                peers.push(offline);
                 continue;
             }
             let base: Vec<PeerAddressView> =
@@ -2324,8 +2716,8 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredP
             let address = addresses.first().map(PeerAddressView::address);
             peers.push(PeerView {
                 id,
-                name: record.name,
-                platform: record.platform,
+                name: record.name.clone(),
+                platform: record.platform.clone(),
                 version: String::new(),
                 address,
                 addresses,
@@ -2337,10 +2729,23 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredP
                 recommendation,
             });
         }
-        // Untrusted guests that were online when we refreshed without a
-        // discovery snapshot must survive the same way trusted peers do.
-        for peer in &previous_online {
-            if !peers.iter().any(|item| item.id == peer.id) {
+        // Preserve unpaired guests briefly through discovery gaps. They are
+        // never persisted; once the grace window expires they disappear.
+        for peer in &previous_peers {
+            if peers.iter().any(|item| item.id == peer.id) {
+                continue;
+            }
+            if !peer.online {
+                continue;
+            }
+            if !snapshot_provided {
+                peers.push(peer.clone());
+                continue;
+            }
+            let within_grace = peer
+                .last_seen
+                .is_some_and(|seen| now.saturating_sub(seen) <= DISCOVERY_GRACE_SECS);
+            if within_grace {
                 peers.push(peer.clone());
             }
         }
@@ -2362,7 +2767,6 @@ fn refresh_from_discovery(shared: &Arc<Shared>, discovered: Option<&[DiscoveredP
     }
     maybe_probe(shared);
 }
-
 /// Recompute one peer's rows after a user override without waiting for the
 /// next discovery tick.
 fn rerank_peer(shared: &Arc<Shared>, id: &str) {
@@ -2634,214 +3038,298 @@ fn source_str(source: DiscoverySource) -> String {
 }
 
 async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
-    // One limiter for the process: `receive_once` returns after every session,
-    // so a per-call limiter would reset and never throttle anyone.
+    let (settings, identity) = {
+        let settings = shared.settings.lock().expect("settings").clone();
+        (settings, shared.identity.clone())
+    };
     let limiter = Arc::new(ConnectionLimiter::new());
-    while shared.running.load(Ordering::Relaxed) {
-        let (settings, identity) = {
-            let settings = shared.settings.lock().expect("settings").clone();
-            (settings, shared.identity.clone())
-        };
-        let progress = Arc::new(AtomicU64::new(0));
-        // The UI transfer is keyed by the session in the offer. Both confirm
-        // paths record it here so per-file events can find the view.
-        let current_session: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-        let confirm: ConfirmFn = {
-            let shared = Arc::clone(&shared);
-            let progress = Arc::clone(&progress);
-            let slot = Arc::clone(&current_session);
-            Box::new(move |offer, fingerprint| {
-                if let Ok(mut slot) = slot.lock() {
-                    *slot = Some(hex_session(&offer.session_id));
-                }
-                confirm_offer(&shared, offer, Arc::clone(&progress), fingerprint)
-            })
-        };
-        let auto_confirm: ConfirmFn = {
-            let shared = Arc::clone(&shared);
-            let progress = Arc::clone(&progress);
-            let slot = Arc::clone(&current_session);
-            Box::new(move |offer, fingerprint| {
-                if let Ok(mut slot) = slot.lock() {
-                    *slot = Some(hex_session(&offer.session_id));
-                }
-                // Auto-accept is a trust-store privilege. A discovered but
-                // unpaired sender still gets the normal accept prompt.
-                if peer_is_trusted(&shared, fingerprint) {
-                    begin_receive(&shared, offer, Arc::clone(&progress), fingerprint);
-                    true
-                } else {
-                    confirm_offer(&shared, offer, Arc::clone(&progress), fingerprint)
-                }
-            })
-        };
+    let accept: AcceptSessionFn = {
+        let shared = Arc::clone(&shared);
+        Arc::new(move |offer, fingerprint| accept_inbound(&shared, offer, fingerprint))
+    };
+    let on_outcome: InboundOutcomeFn = {
+        let shared = Arc::clone(&shared);
+        Arc::new(move |outcome| handle_inbound_outcome(&shared, outcome))
+    };
+    let on_chat: ChatCallback = {
+        let shared = Arc::clone(&shared);
+        Arc::new(move |fingerprint, message| handle_inbound_chat(&shared, fingerprint, message))
+    };
+    let options = Arc::new(InboundOptions {
+        device_name: settings.device_name,
+        out_dir: settings.receive_dir,
+        conflict: settings.conflict,
+        max_bytes: settings.max_bytes,
+        max_items: DEFAULT_MAX_ITEMS,
+        limiter: Some(limiter),
+        accept,
+        on_outcome,
+        on_chat: Some(on_chat),
+    });
+    serve_incoming(&listener, &identity, options, Arc::clone(&shared.running)).await;
+}
 
-        let mut options =
-            ReceiveOptions::auto_accept(&settings.device_name, settings.receive_dir.clone());
-        options.conflict = settings.conflict;
-        options.max_bytes = settings.max_bytes;
-        options.progress = Some(progress);
-        options.limiter = Some(Arc::clone(&limiter));
-        options.on_file = Some({
-            let shared = Arc::clone(&shared);
-            let slot = Arc::clone(&current_session);
-            Arc::new(move |event: FileEvent| {
-                let session = slot.lock().ok().and_then(|slot| slot.clone());
-                let Some(session) = session else {
-                    return;
+/// Decide whether an inbound offer is accepted and build its per-session
+/// callbacks. Runs on a blocking thread because the user prompt may wait.
+fn accept_inbound(
+    shared: &Arc<Shared>,
+    offer: &Offer,
+    fingerprint: [u8; 32],
+) -> Option<AcceptedSession> {
+    let auto_accept = shared
+        .settings
+        .lock()
+        .map(|settings| settings.auto_accept)
+        .unwrap_or(false);
+    let trusted = peer_is_trusted(shared, fingerprint);
+    // Auto-accept is a trust-store privilege. A discovered but unpaired sender
+    // still gets the normal accept prompt.
+    if !(auto_accept && trusted) && !confirm_offer(shared, offer, fingerprint) {
+        return None;
+    }
+    let session = hex_session(&offer.session_id);
+    let progress: Progress = Arc::new(AtomicU64::new(0));
+    let (command_tx, command_rx) = tokio_mpsc::unbounded_channel::<SessionCommand>();
+    if let Ok(mut commands) = shared.inbound_commands.lock() {
+        commands.insert(session.clone(), command_tx);
+    }
+    begin_receive(shared, offer, Arc::clone(&progress), fingerprint);
+
+    let on_file: sparkdrop_net::FileCallback = {
+        let shared = Arc::clone(shared);
+        let session = session.clone();
+        Arc::new(move |event: FileEvent| {
+            let status = file_status_str(event.status).to_owned();
+            let file_id = u64::from(event.file_id);
+            let root = event
+                .path
+                .split(['/', '\\'])
+                .find(|segment| !segment.is_empty())
+                .map(str::to_owned);
+            shared.update_transfer(&session, |view| {
+                if let Some(existing) = view.files.iter_mut().find(|file| file.file_id == file_id) {
+                    existing.size = event.size;
+                    existing.status = status.clone();
+                } else {
+                    // The UI only renders a short tail of the file list.
+                    // Keeping every entry would make this scan quadratic
+                    // and serialize hundreds of thousands of objects on
+                    // each state poll.
+                    if view.files.len() >= MAX_TRANSFER_FILES {
+                        view.files.remove(0);
+                    }
+                    view.files.push(FileView {
+                        file_id,
+                        path: event.path,
+                        size: event.size,
+                        status,
+                    });
+                }
+                if let Some(root) = root {
+                    if view.roots.len() < MAX_TRANSFER_ROOTS && !view.roots.contains(&root) {
+                        view.roots.push(root);
+                    }
+                }
+            });
+        })
+    };
+    Some(AcceptedSession {
+        progress,
+        on_file: Some(on_file),
+        commands: Some(Arc::new(tokio::sync::Mutex::new(command_rx))),
+    })
+}
+
+/// Deliver the final outcome of an inbound session back into the live view,
+/// history and media records.
+fn handle_inbound_outcome(shared: &Arc<Shared>, outcome: InboundOutcome) {
+    let session = hex_session(&outcome.session_id);
+    if let Ok(mut commands) = shared.inbound_commands.lock() {
+        commands.remove(&session);
+    }
+    match outcome.result {
+        Ok(report) => {
+            let peer_id = bytes_hex(&device_id_from_fp(report.peer_fingerprint));
+            let peer_name = peer_display_name(shared, report.peer_fingerprint);
+            shared.update_transfer(&session, |view| {
+                view.state = "completed".to_owned();
+                view.bytes_total = view.bytes_total.max(report.bytes);
+                view.bytes_done = view.bytes_total;
+                view.files_total = view.files_total.max(report.files);
+                view.files_done = view.files_total;
+                let seconds = now_unix_ms().saturating_sub(view.started_at) as f64 / 1000.0;
+                view.speed_bps = if seconds > 0.0 {
+                    (report.bytes as f64 / seconds) as u64
+                } else {
+                    view.speed_bps
                 };
-                let status = file_status_str(event.status).to_owned();
-                let file_id = u64::from(event.file_id);
-                let root = event
-                    .path
-                    .split(['/', '\\'])
-                    .find(|segment| !segment.is_empty())
-                    .map(str::to_owned);
-                shared.update_transfer(&session, |view| {
-                    if let Some(existing) =
-                        view.files.iter_mut().find(|file| file.file_id == file_id)
-                    {
-                        existing.size = event.size;
-                        existing.status = status.clone();
-                    } else {
-                        // The UI only renders a short tail of the file list.
-                        // Keeping every entry would make this scan quadratic
-                        // and serialize hundreds of thousands of objects on
-                        // each state poll.
-                        if view.files.len() >= MAX_TRANSFER_FILES {
-                            view.files.remove(0);
-                        }
-                        view.files.push(FileView {
-                            file_id,
-                            path: event.path,
-                            size: event.size,
-                            status,
-                        });
-                    }
-                    if let Some(root) = root {
-                        if view.roots.len() < MAX_TRANSFER_ROOTS && !view.roots.contains(&root) {
-                            view.roots.push(root);
-                        }
-                    }
+                view.eta_seconds = None;
+                view.stalled = false;
+                // One top-level entry means "Open location" can jump
+                // straight to the file or folder this session produced;
+                // otherwise the shared receive root is the honest answer.
+                let base = report.path.display().to_string();
+                view.save_path = Some(match view.roots.as_slice() {
+                    [root] => Path::new(&base).join(root).display().to_string(),
+                    _ => base,
                 });
-            })
-        });
-        options.confirm = if settings.auto_accept {
-            auto_confirm
-        } else {
-            confirm
-        };
-
-        let result = receive_once(&listener, &identity, options).await;
-        let session = current_session.lock().ok().and_then(|slot| slot.clone());
-        if let Ok(mut slot) = current_session.lock() {
-            *slot = None;
-        }
-        match result {
-            Ok(report) => {
-                let session = hex_session(&report.session_id);
-                let peer_id = bytes_hex(&device_id_from_fp(report.peer_fingerprint));
-                let peer_name = shared
-                    .store
-                    .lock()
-                    .ok()
-                    .and_then(|store| store.get(device_id_from_fp(report.peer_fingerprint)).ok())
-                    .flatten()
-                    .map_or_else(|| "incoming".to_owned(), |device| device.name);
-                shared.update_transfer(&session, |view| {
-                    view.state = "completed".to_owned();
-                    view.bytes_total = view.bytes_total.max(report.bytes);
-                    view.bytes_done = view.bytes_total;
-                    view.files_total = view.files_total.max(report.files);
-                    view.files_done = view.files_total;
-                    let seconds = now_unix_ms().saturating_sub(view.started_at) as f64 / 1000.0;
-                    view.speed_bps = if seconds > 0.0 {
-                        (report.bytes as f64 / seconds) as u64
-                    } else {
-                        view.speed_bps
-                    };
-                    view.eta_seconds = None;
-                    view.stalled = false;
-                    // One top-level entry means "Open location" can jump
-                    // straight to the file or folder this session produced;
-                    // otherwise the shared receive root is the honest answer.
-                    let base = report.path.display().to_string();
-                    view.save_path = Some(match view.roots.as_slice() {
-                        [root] => Path::new(&base).join(root).display().to_string(),
-                        _ => base,
-                    });
-                    view.peer_id = peer_id.clone();
-                    view.peer_name = peer_name.clone();
-                });
-                let save_path = shared
-                    .transfer_value(&session, |view| view.save_path.clone())
-                    .flatten()
-                    .unwrap_or_else(|| report.path.display().to_string());
-                let roots = shared
-                    .transfer_value(&session, |view| view.roots.clone())
-                    .unwrap_or_default();
-                let mut media_items = collect_media_items(&report.path, &roots);
-                if media_items.is_empty() {
-                    media_items.extend(media_item_from_path(Path::new(&save_path)));
-                }
-                let mut record = TransferRecord::new(
-                    session,
-                    device_id_from_fp(report.peer_fingerprint),
-                    TransferDirection::Receive,
-                    now_unix(),
-                );
-                record.state = "completed".to_owned();
-                record.total_bytes = report.bytes;
-                record.bytes_done = report.bytes;
-                record.file_count = report.files;
-                record.files_done = report.files;
-                record.save_path = Some(save_path);
-                record.finished_at = Some(now_unix());
-                record.items = serde_json::to_string(&media_items).ok();
-                shared.record(&record);
+                view.peer_id = peer_id.clone();
+                view.peer_name = peer_name.clone();
+            });
+            let save_path = shared
+                .transfer_value(&session, |view| view.save_path.clone())
+                .flatten()
+                .unwrap_or_else(|| report.path.display().to_string());
+            let roots = shared
+                .transfer_value(&session, |view| view.roots.clone())
+                .unwrap_or_default();
+            let mut media_items = collect_media_items(&report.path, &roots);
+            if media_items.is_empty() {
+                media_items.extend(media_item_from_path(Path::new(&save_path)));
             }
-            Err(error) => {
-                // Declined offers, probe teardown and peer-initiated cancels
-                // are normal control flow, not diagnostics worth surfacing.
-                let expected = matches!(
-                    &error,
-                    NetError::Rejected {
-                        code: ErrorCode::CANCELLED | ErrorCode::REJECTED,
-                        ..
-                    } | NetError::Peer {
-                        code: ErrorCode::CANCELLED,
-                        ..
-                    }
-                );
-                if let Some(session) = &session {
-                    let state = if expected { "cancelled" } else { "failed" };
-                    let message = error.to_string();
-                    shared.update_transfer(session, |view| {
-                        view.state = state.to_owned();
-                        view.error = Some(message);
-                        view.stalled = false;
-                        view.eta_seconds = None;
-                    });
-                    shared.finish_receive(session, state, Some(state));
+            let mut record = TransferRecord::new(
+                session,
+                device_id_from_fp(report.peer_fingerprint),
+                TransferDirection::Receive,
+                now_unix(),
+            );
+            record.state = "completed".to_owned();
+            record.total_bytes = report.bytes;
+            record.bytes_done = report.bytes;
+            record.file_count = report.files;
+            record.files_done = report.files;
+            record.save_path = Some(save_path);
+            record.finished_at = Some(now_unix());
+            record.items = serde_json::to_string(&media_items).ok();
+            shared.record(&record);
+        }
+        Err(error) => {
+            // Declined offers, probe teardown and peer-initiated cancels
+            // are normal control flow, not diagnostics worth surfacing.
+            let expected = matches!(
+                &error,
+                NetError::Rejected {
+                    code: ErrorCode::CANCELLED | ErrorCode::REJECTED,
+                    ..
+                } | NetError::Peer {
+                    code: ErrorCode::CANCELLED,
+                    ..
                 }
-                if expected {
-                    diag_info!("receive session ended without a transfer: {error}");
-                } else {
-                    diag_error!("receive session failed: {error}");
-                    shared.push_warning(format!("receive: {error}"));
-                }
+            );
+            let state = if expected { "cancelled" } else { "failed" };
+            let message = error.to_string();
+            shared.update_transfer(&session, |view| {
+                view.state = state.to_owned();
+                view.error = Some(message);
+                view.stalled = false;
+                view.eta_seconds = None;
+            });
+            shared.finish_receive(&session, state, Some(state));
+            if expected {
+                diag_info!("receive session ended without a transfer: {error}");
+            } else {
+                diag_error!("receive session failed: {error}");
+                shared.push_warning(format!("receive: {error}"));
             }
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
 
-fn confirm_offer(
+/// Validate and persist one incoming authenticated chat message. Only paired
+/// devices may send chat.
+fn handle_inbound_chat(
     shared: &Arc<Shared>,
-    offer: &Offer,
-    progress: Progress,
     fingerprint: [u8; 32],
-) -> bool {
+    message: ChatMessage,
+) -> Result<(), (ErrorCode, String)> {
+    if !peer_is_trusted(shared, fingerprint) {
+        return Err((
+            ErrorCode::REJECTED,
+            "pair this device before sending messages".to_owned(),
+        ));
+    }
+    validate_chat_content(&message.text, message.attachments.len())
+        .map_err(|reason| (ErrorCode::REJECTED, reason))?;
+    let attachments = message
+        .attachments
+        .into_iter()
+        .map(chat_attachment_record)
+        .collect::<Result<Vec<_>, String>>()
+        .map_err(|reason| (ErrorCode::REJECTED, reason))?;
+    let now_ms = i64::try_from(now_unix_ms()).unwrap_or(i64::MAX);
+    let sent_at = if message.sent_at > 0 {
+        message.sent_at
+    } else {
+        now_ms
+    };
+    let record = ChatRecord {
+        message_id: message.message_id,
+        peer_id: device_id_from_fp(fingerprint),
+        direction: ChatDirection::Incoming,
+        sent_at,
+        received_at: now_unix(),
+        text: message.text.trim_end().to_owned(),
+        status: "delivered".to_owned(),
+        attachments,
+    };
+    let inserted = shared
+        .store
+        .lock()
+        .map_err(|_| (ErrorCode::IO_ERROR, "trust store unavailable".to_owned()))?
+        .record_message(&record)
+        .map_err(|error| (ErrorCode::IO_ERROR, error.to_string()))?;
+    if inserted {
+        shared.bump_chat();
+    }
+    Ok(())
+}
+
+fn validate_chat_content(text: &str, attachment_count: usize) -> Result<(), String> {
+    if text.len() > MAX_CHAT_TEXT_BYTES {
+        return Err(format!(
+            "message is longer than {MAX_CHAT_TEXT_BYTES} bytes"
+        ));
+    }
+    if text.contains('\0') {
+        return Err("message contains invalid characters".to_owned());
+    }
+    if attachment_count > MAX_CHAT_ATTACHMENTS {
+        return Err(format!(
+            "message has more than {MAX_CHAT_ATTACHMENTS} attachments"
+        ));
+    }
+    if text.trim().is_empty() && attachment_count == 0 {
+        return Err("message is empty".to_owned());
+    }
+    Ok(())
+}
+
+fn chat_attachment_record(attachment: ChatAttachment) -> Result<ChatAttachmentRecord, String> {
+    let name = attachment.name.trim().to_owned();
+    if name.is_empty() || name.len() > 255 || name.chars().any(char::is_control) {
+        return Err("attachment name is invalid".to_owned());
+    }
+    let kind = attachment.kind.trim().to_ascii_lowercase();
+    let kind = if matches!(kind.as_str(), "image" | "video" | "audio" | "file") {
+        kind
+    } else {
+        "file".to_owned()
+    };
+    let transfer_id = attachment.transfer_id.trim().to_owned();
+    if transfer_id.len() > 64 || transfer_id.chars().any(char::is_control) {
+        return Err("attachment transfer id is invalid".to_owned());
+    }
+    Ok(ChatAttachmentRecord {
+        name,
+        size: attachment.size,
+        kind,
+        transfer_id,
+    })
+}
+
+/// Pure consent prompt for an inbound offer; the accept callback handles
+/// setting up the transfer once the user agrees.
+fn confirm_offer(shared: &Arc<Shared>, offer: &Offer, fingerprint: [u8; 32]) -> bool {
     let session = hex_session(&offer.session_id);
     let peer_id = bytes_hex(&device_id_from_fp(fingerprint));
     let view = OfferView {
@@ -2860,11 +3348,7 @@ fn confirm_offer(
     shared.update(|live| live.offers.push(view.clone()));
     let accepted = receiver.recv_timeout(UI_TIMEOUT).unwrap_or(false);
     shared.update(|live| live.offers.retain(|item| item.session_id != session));
-    if !accepted {
-        return false;
-    }
-    begin_receive(shared, offer, progress, fingerprint);
-    true
+    accepted
 }
 
 /// Create the live transfer view and progress monitor for an accepted offer.
@@ -2922,7 +3406,7 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress, finger
 
     let shared_for_monitor = Arc::clone(shared);
     let session_for_monitor = session;
-    tokio::spawn(async move {
+    shared.runtime.spawn(async move {
         let mut meter = SpeedMeter::new(Instant::now());
         let mut last_bytes = 0_u64;
         let mut last_progress_at = now_unix_ms();
@@ -2943,7 +3427,7 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress, finger
                 view.stalled = sample.stalled;
                 view.last_progress_at = last_progress_at;
                 view.eta_seconds = eta(done, view.bytes_total, sample.bps, sample.stalled);
-                finished = view.state != "active";
+                finished = matches!(view.state.as_str(), "completed" | "failed" | "cancelled");
             });
             if finished {
                 break;
@@ -2952,7 +3436,6 @@ fn begin_receive(shared: &Arc<Shared>, offer: &Offer, progress: Progress, finger
         }
     });
 }
-
 /// Move `bytes` through a local TCP socket bound to `bind`.
 ///
 /// The server acknowledges after draining the payload, so the measured span
@@ -3807,5 +4290,462 @@ mod tests {
         assert!(elapsed.as_nanos() > 0);
         // Even a loaded CI loopback moves 1 MiB well above 1 MB/s.
         assert!(rate > 1_000_000, "rate {rate} B/s");
+    }
+
+    fn start_test_node(dir: &tempfile::TempDir, name: &str) -> (NodeService, Arc<Shared>, Value) {
+        let service = NodeService::new().expect("runtime");
+        let start = json!({
+            "cmd": "start",
+            "config": {
+                "identity": dir.path().join("identity.bin"),
+                "store": dir.path().join("sparkdrop.sqlite3"),
+                "receive_dir": dir.path().join("received"),
+                "name": name,
+                "port": 0,
+            }
+        });
+        let reply: Value =
+            serde_json::from_str(&service.call(&start.to_string())).expect("start json");
+        assert_eq!(reply["ok"], true, "{reply}");
+        let shared = service
+            .shared
+            .lock()
+            .expect("shared")
+            .clone()
+            .expect("running shared");
+        (service, shared, reply)
+    }
+
+    #[test]
+    fn chat_content_limits_and_attachment_normalization() {
+        assert!(validate_chat_content("hello", 0).is_ok());
+        assert!(validate_chat_content("", 1).is_ok());
+        assert!(validate_chat_content("   ", 0).is_err());
+        assert!(validate_chat_content("a\0b", 0).is_err());
+        assert!(validate_chat_content(&"a".repeat(MAX_CHAT_TEXT_BYTES), 0).is_ok());
+        assert!(validate_chat_content(&"a".repeat(MAX_CHAT_TEXT_BYTES + 1), 0).is_err());
+        assert!(validate_chat_content("x", MAX_CHAT_ATTACHMENTS + 1).is_err());
+
+        let record = chat_attachment_record(ChatAttachment {
+            name: "  photo.JPG ".into(),
+            size: 42,
+            kind: "IMAGE".into(),
+            transfer_id: " t-1 ".into(),
+        })
+        .expect("attachment");
+        assert_eq!(record.name, "photo.JPG");
+        assert_eq!(record.kind, "image");
+        assert_eq!(record.transfer_id, "t-1");
+        assert_eq!(record.size, 42);
+
+        let unknown = chat_attachment_record(ChatAttachment {
+            name: "file.bin".into(),
+            size: 1,
+            kind: "executable".into(),
+            transfer_id: String::new(),
+        })
+        .expect("fallback kind");
+        assert_eq!(unknown.kind, "file");
+        assert!(
+            chat_attachment_record(ChatAttachment {
+                name: "  ".into(),
+                size: 1,
+                kind: "file".into(),
+                transfer_id: String::new(),
+            })
+            .is_err()
+        );
+        assert!(
+            chat_attachment_record(ChatAttachment {
+                name: "bad\nname".into(),
+                size: 1,
+                kind: "file".into(),
+                transfer_id: String::new(),
+            })
+            .is_err()
+        );
+    }
+
+    fn call_ok(service: &NodeService, request: Value) -> Value {
+        let reply: Value =
+            serde_json::from_str(&service.call(&request.to_string())).expect("reply json");
+        assert_eq!(reply["ok"], true, "{reply}");
+        reply["data"].clone()
+    }
+
+    #[test]
+    fn inbound_chat_is_stored_once_only_for_trusted_peers() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "chat-node");
+        let peer_fp = [0x5A; 32];
+        let peer_id = device_id_from_fp(peer_fp);
+        let peer_key = bytes_hex(&peer_id);
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .upsert(&TrustedDevice::new(
+                peer_id,
+                "Pixel 8",
+                "android",
+                peer_fp,
+                now_unix(),
+            ))
+            .expect("trust");
+        let untrusted_fp = [0x6B; 32];
+        let message = |id: [u8; 16], text: &str| ChatMessage {
+            message_id: id,
+            sent_at: 1_700_000_000_123,
+            text: text.to_owned(),
+            attachments: vec![ChatAttachment {
+                name: "clip.mp4".into(),
+                size: 1024,
+                kind: "VIDEO".into(),
+                transfer_id: "tr-1".into(),
+            }],
+        };
+
+        assert_eq!(shared.chat_revision.load(Ordering::Relaxed), 0);
+        assert!(handle_inbound_chat(&shared, peer_fp, message([1; 16], "Xin chào  ")).is_ok());
+        let revision = shared.chat_revision.load(Ordering::Relaxed);
+        assert_eq!(revision, 1);
+        // Retried delivery keeps one row and does not bump the UI revision.
+        assert!(handle_inbound_chat(&shared, peer_fp, message([1; 16], "Xin chào  ")).is_ok());
+        assert_eq!(shared.chat_revision.load(Ordering::Relaxed), revision);
+        assert!(matches!(
+            handle_inbound_chat(&shared, untrusted_fp, message([2; 16], "hi")),
+            Err((ErrorCode::REJECTED, _))
+        ));
+        assert!(matches!(
+            handle_inbound_chat(
+                &shared,
+                peer_fp,
+                ChatMessage {
+                    message_id: [3; 16],
+                    sent_at: 0,
+                    text: "   ".into(),
+                    attachments: Vec::new(),
+                }
+            ),
+            Err((ErrorCode::REJECTED, _))
+        ));
+        assert_eq!(shared.chat_revision.load(Ordering::Relaxed), revision);
+
+        let list = call_ok(&service, json!({"cmd": "chat_list", "peer": peer_key}));
+        let messages = list["messages"].as_array().expect("messages");
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["text"], "Xin chào");
+        assert_eq!(messages[0]["direction"], "incoming");
+        assert_eq!(messages[0]["status"], "delivered");
+        assert_eq!(messages[0]["sent_at"], 1_700_000_000_123i64);
+        assert_eq!(messages[0]["attachments"][0]["name"], "clip.mp4");
+        assert_eq!(messages[0]["attachments"][0]["kind"], "video");
+        assert_eq!(messages[0]["attachments"][0]["transfer_id"], "tr-1");
+        assert_eq!(list["revision"].as_u64(), Some(revision));
+
+        let unread = call_ok(&service, json!({"cmd": "chat_unread"}));
+        assert_eq!(unread.get(&peer_key), Some(&json!(1)));
+        let marked = call_ok(&service, json!({"cmd": "chat_mark_read", "peer": peer_key}));
+        assert_eq!(marked["changed"], 1);
+        let marked_revision = shared.chat_revision.load(Ordering::Relaxed);
+        assert_eq!(marked_revision, revision + 1);
+        let unread = call_ok(&service, json!({"cmd": "chat_unread"}));
+        assert_eq!(unread.get(&peer_key), None);
+
+        let removed = call_ok(
+            &service,
+            json!({"cmd": "chat_remove", "message_id": bytes_hex(&[1; 16])}),
+        );
+        assert_eq!(removed["removed"], true);
+        let list = call_ok(&service, json!({"cmd": "chat_list", "peer": peer_key}));
+        assert!(list["messages"].as_array().expect("messages").is_empty());
+        assert_eq!(
+            shared.chat_revision.load(Ordering::Relaxed),
+            marked_revision + 1
+        );
+
+        let rejected: Value = serde_json::from_str(
+            &service.call(
+                &json!({
+                    "cmd": "chat_send",
+                    "address": "127.0.0.1:47200",
+                    "fingerprint": hex_fingerprint(untrusted_fp),
+                    "text": "hello",
+                })
+                .to_string(),
+            ),
+        )
+        .expect("chat_send reply");
+        assert_eq!(rejected["ok"], false, "{rejected}");
+        assert!(
+            rejected["error"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("pair"),
+            "{rejected}"
+        );
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    fn grace_peer(id: [u8; 16], fingerprint: [u8; 32], trusted: bool, seen: i64) -> PeerView {
+        PeerView {
+            id: bytes_hex(&id),
+            name: if trusted { "Paired" } else { "Guest" }.to_owned(),
+            platform: "android".to_owned(),
+            version: "0.5.0".to_owned(),
+            address: Some("192.168.1.50:47200".to_owned()),
+            addresses: vec![PeerAddressView {
+                host: "192.168.1.50".to_owned(),
+                port: 47_200,
+                kind: "wifi".to_owned(),
+                interface: Some("wlan0".to_owned()),
+                rtt_ms: None,
+                mbps: None,
+                source: "udp".to_owned(),
+                score: 80.0,
+                measured: false,
+                recommended: false,
+                fastest: false,
+                most_stable: false,
+                cooling: false,
+                pinned: false,
+                note: None,
+            }],
+            fingerprint: Some(hex_fingerprint(fingerprint)),
+            trusted,
+            online: true,
+            last_seen: Some(seen),
+            source: "udp".to_owned(),
+            recommendation: None,
+        }
+    }
+
+    #[test]
+    fn discovery_grace_keeps_peers_alive_through_short_gaps() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "discovery-node");
+        let trusted_fp = [0x11; 32];
+        let trusted_id = device_id_from_fp(trusted_fp);
+        let trusted_key = bytes_hex(&trusted_id);
+        let guest_fp = [0x22; 32];
+        let guest_id = device_id_from_fp(guest_fp);
+        let guest_key = bytes_hex(&guest_id);
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .upsert(&TrustedDevice::new(
+                trusted_id,
+                "Paired",
+                "android",
+                trusted_fp,
+                now_unix(),
+            ))
+            .expect("trust");
+
+        let now = now_unix();
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![
+                grace_peer(trusted_id, trusted_fp, true, now),
+                grace_peer(guest_id, guest_fp, false, now),
+            ];
+        });
+
+        // A refresh without a snapshot (startup, trust change, probe done)
+        // must not blank the device list.
+        refresh_from_discovery(&shared, None);
+        let live = shared.live.lock().expect("live").peers.clone();
+        assert_eq!(live.len(), 2);
+        assert!(live.iter().all(|peer| peer.online));
+
+        // A real but empty discovery snapshot keeps rows online within grace.
+        refresh_from_discovery(&shared, Some(&[]));
+        let live = shared.live.lock().expect("live").peers.clone();
+        assert_eq!(live.len(), 2);
+        let trusted_row = live
+            .iter()
+            .find(|peer| peer.id == trusted_key)
+            .expect("trusted row");
+        assert!(trusted_row.online, "paired peer vanished on a brief gap");
+        assert!(
+            live.iter().any(|peer| peer.id == guest_key && peer.online),
+            "guest row vanished inside the grace window"
+        );
+
+        // Once the grace window expires with no new snapshot, a paired peer
+        // stays listed as offline with its remembered address and the guest
+        // disappears instead of lingering forever.
+        let old = now - DISCOVERY_GRACE_SECS - 5;
+        shared.update(|live| {
+            for peer in &mut live.peers {
+                peer.last_seen = Some(old);
+            }
+        });
+        refresh_from_discovery(&shared, Some(&[]));
+        let live = shared.live.lock().expect("live").peers.clone();
+        let trusted_row = live
+            .iter()
+            .find(|peer| peer.id == trusted_key)
+            .expect("offline trusted row");
+        assert!(!trusted_row.online);
+        assert!(trusted_row.trusted);
+        assert_eq!(trusted_row.addresses.len(), 1);
+        assert!(trusted_row.address.is_some());
+        assert!(live.iter().all(|peer| peer.id != guest_key));
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn multi_path_send_runs_files_concurrently_as_one_transfer() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "sender-node");
+        let source_dir = dir.path().join("sources");
+        std::fs::create_dir_all(&source_dir).expect("source dir");
+        let first = source_dir.join("first.bin");
+        let second = source_dir.join("second.bin");
+        let first_data: Vec<u8> = (0..600 * 1024).map(|index| (index % 251) as u8).collect();
+        let second_data: Vec<u8> = (0..450 * 1024 + 17)
+            .map(|index| ((index * 7) % 253) as u8)
+            .collect();
+        std::fs::write(&first, &first_data).expect("write first");
+        std::fs::write(&second, &second_data).expect("write second");
+
+        let receiver_identity = Identity::generate().expect("receiver identity");
+        let receiver_fp = receiver_identity.fingerprint();
+        let out_dir = dir.path().join("received");
+        let listener = service.runtime.block_on(async {
+            TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .expect("bind receiver")
+        });
+        let port = listener.local_addr().expect("receiver addr").port();
+        let running = Arc::new(AtomicBool::new(true));
+        let accepted = Arc::new(AtomicU64::new(0));
+        let (outcome_tx, outcome_rx) = std_mpsc::channel::<InboundOutcome>();
+        let options = Arc::new(InboundOptions {
+            device_name: "receiver".into(),
+            out_dir: out_dir.clone(),
+            conflict: ConflictPolicy::Rename,
+            max_bytes: DEFAULT_MAX_BYTES,
+            max_items: DEFAULT_MAX_ITEMS,
+            limiter: None,
+            accept: Arc::new({
+                let accepted = Arc::clone(&accepted);
+                move |_, _| {
+                    accepted.fetch_add(1, Ordering::SeqCst);
+                    Some(AcceptedSession {
+                        progress: Arc::new(AtomicU64::new(0)),
+                        on_file: None,
+                        commands: None,
+                    })
+                }
+            }),
+            on_outcome: Arc::new(move |outcome| {
+                let _ = outcome_tx.send(outcome);
+            }),
+            on_chat: None,
+        });
+        let receiver_running = Arc::clone(&running);
+        let receiver_task = service.runtime.spawn(async move {
+            serve_incoming(&listener, &receiver_identity, options, receiver_running).await;
+        });
+
+        let request = json!({
+            "cmd": "send",
+            "paths": [first.display().to_string(), second.display().to_string()],
+            "address": format!("127.0.0.1:{port}"),
+            "fingerprint": hex_fingerprint(receiver_fp),
+            "chunk_size": 64 * 1024,
+            "streams": 2,
+        });
+        let reply: Value =
+            serde_json::from_str(&service.call(&request.to_string())).expect("send json");
+        assert_eq!(reply["ok"], true, "{reply}");
+        let session_id = reply["data"]["session_id"]
+            .as_str()
+            .expect("session id")
+            .to_owned();
+
+        let expected_total = (first_data.len() + second_data.len()) as u64;
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut final_state = String::new();
+        let mut bytes_done = 0_u64;
+        let mut files_done = 0_u64;
+        while Instant::now() < deadline {
+            let poll: Value =
+                serde_json::from_str(&service.call(r#"{"cmd":"poll"}"#)).expect("poll json");
+            if let Some(transfer) = poll["data"]["transfers"].as_array().and_then(|list| {
+                list.iter()
+                    .find(|item| item["session_id"] == session_id.as_str())
+            }) {
+                final_state = transfer["state"].as_str().unwrap_or_default().to_owned();
+                bytes_done = transfer["bytes_done"].as_u64().unwrap_or(0);
+                files_done = transfer["files_done"].as_u64().unwrap_or(0);
+                if final_state != "active" && final_state != "paused" {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(final_state, "completed", "reply={reply}");
+        assert_eq!(bytes_done, expected_total);
+        assert_eq!(files_done, 2);
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "each path must run its own wire session"
+        );
+
+        let mut outcomes = Vec::new();
+        for _ in 0..2 {
+            outcomes.push(
+                outcome_rx
+                    .recv_timeout(Duration::from_secs(10))
+                    .expect("receiver outcome"),
+            );
+        }
+        let mut wire_ids = Vec::new();
+        for outcome in &outcomes {
+            let report = outcome
+                .result
+                .as_ref()
+                .unwrap_or_else(|error| panic!("receiver outcome failed: {error}"));
+            assert_eq!(report.peer_fingerprint, shared.identity.fingerprint());
+            wire_ids.push(outcome.session_id);
+        }
+        wire_ids.sort();
+        wire_ids.dedup();
+        assert_eq!(wire_ids.len(), 2, "wire sessions must be distinct");
+        assert_eq!(
+            std::fs::read(out_dir.join("first.bin")).expect("read first"),
+            first_data
+        );
+        assert_eq!(
+            std::fs::read(out_dir.join("second.bin")).expect("read second"),
+            second_data
+        );
+
+        let poll: Value =
+            serde_json::from_str(&service.call(r#"{"cmd":"poll"}"#)).expect("poll json");
+        let rows = poll["data"]["transfers"]
+            .as_array()
+            .expect("transfers")
+            .iter()
+            .filter(|item| item["session_id"] == session_id.as_str())
+            .count();
+        assert_eq!(rows, 1, "multi-path work stays one UI transfer row");
+
+        running.store(false, Ordering::Relaxed);
+        receiver_task.abort();
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn progress_total_sums_paths_and_skipped_bytes() {
+        let first = Arc::new(AtomicU64::new(120));
+        let second = Arc::new(AtomicU64::new(80));
+        assert_eq!(progress_total(&[first, second], 25), 225);
+        assert_eq!(progress_total(&[], 0), 0);
     }
 }

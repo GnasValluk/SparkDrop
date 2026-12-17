@@ -299,7 +299,7 @@ class PeerDevice {
   final String name;
   final String platform;
 
-  /// Application version advertised by the peer (`0.4.0`), or empty when the
+  /// Application version advertised by the peer (`0.5.0`), or empty when the
   /// peer predates the version trailer.
   final String version;
   final String? address;
@@ -712,6 +712,8 @@ class NodeSnapshot {
     this.pairing,
     this.probe,
     this.bench,
+    this.chatRevision = 0,
+    this.chatUnread = const {},
     this.signature,
   });
 
@@ -720,6 +722,7 @@ class NodeSnapshot {
     String? signature,
   }) {
     final status = json['status'];
+    final unread = json['chat_unread'];
     return NodeSnapshot(
       signature: signature,
       running: json['running'] as bool? ?? false,
@@ -753,6 +756,13 @@ class NodeSnapshot {
       bench: json['bench'] is Map<String, dynamic>
           ? BenchInfo.fromJson(json['bench'] as Map<String, dynamic>)
           : null,
+      chatRevision: (json['chat_revision'] as num?)?.toInt() ?? 0,
+      chatUnread: unread is Map<String, dynamic>
+          ? {
+              for (final entry in unread.entries)
+                if (entry.value is num) entry.key: (entry.value as num).toInt(),
+            }
+          : const {},
     );
   }
 
@@ -774,6 +784,12 @@ class NodeSnapshot {
   final PairingState? pairing;
   final ProbeInfo? probe;
   final BenchInfo? bench;
+
+  /// Monotonic counter bumped by the node whenever stored chat changes.
+  final int chatRevision;
+
+  /// Unread incoming message count keyed by peer id (32 hex chars).
+  final Map<String, int> chatUnread;
 
   /// Raw reply this snapshot was parsed from, set by [NodeService.poll].
   ///
@@ -897,6 +913,110 @@ class HistoryEntry {
   bool get incomplete => state != 'completed';
   bool get resumable =>
       sent && !active && sourcePaths.length == 1 && incomplete;
+}
+
+/// File or media descriptor attached to a chat message.
+@immutable
+class ChatAttachmentInfo {
+  const ChatAttachmentInfo({
+    required this.name,
+    required this.size,
+    required this.kind,
+    this.transferId = '',
+  });
+
+  factory ChatAttachmentInfo.fromJson(Map<String, dynamic> json) {
+    return ChatAttachmentInfo(
+      name: json['name'] as String? ?? '',
+      size: (json['size'] as num?)?.toInt() ?? 0,
+      kind: json['kind'] as String? ?? 'file',
+      transferId: json['transfer_id'] as String? ?? '',
+    );
+  }
+
+  final String name;
+  final int size;
+
+  /// `image`, `video`, `audio` or `file`.
+  final String kind;
+  final String transferId;
+
+  bool get isImage => kind == 'image';
+}
+
+/// One locally persisted chat message between this device and a paired peer.
+@immutable
+class ChatMessageInfo {
+  const ChatMessageInfo({
+    required this.messageId,
+    required this.peerId,
+    required this.direction,
+    required this.sentAt,
+    required this.receivedAt,
+    required this.text,
+    required this.status,
+    this.attachments = const [],
+  });
+
+  factory ChatMessageInfo.fromJson(Map<String, dynamic> json) {
+    return ChatMessageInfo(
+      messageId: json['message_id'] as String? ?? '',
+      peerId: json['peer_id'] as String? ?? '',
+      direction: json['direction'] as String? ?? 'incoming',
+      sentAt: (json['sent_at'] as num?)?.toInt() ?? 0,
+      receivedAt: (json['received_at'] as num?)?.toInt() ?? 0,
+      text: json['text'] as String? ?? '',
+      status: json['status'] as String? ?? 'delivered',
+      attachments: [
+        for (final item in (json['attachments'] as List<dynamic>? ?? const []))
+          if (item is Map<String, dynamic>) ChatAttachmentInfo.fromJson(item),
+      ],
+    );
+  }
+
+  final String messageId;
+  final String peerId;
+
+  /// `incoming` or `outgoing`.
+  final String direction;
+
+  /// Unix milliseconds chosen by the sender.
+  final int sentAt;
+
+  /// Unix seconds when the local node stored the row.
+  final int receivedAt;
+  final String text;
+
+  /// `sending`, `sent`, `delivered`, `read` or `failed`.
+  final String status;
+  final List<ChatAttachmentInfo> attachments;
+
+  bool get outgoing => direction == 'outgoing';
+  bool get failed => status == 'failed';
+  bool get sending => status == 'sending';
+
+  DateTime get timestamp => DateTime.fromMillisecondsSinceEpoch(
+    sentAt > 0 ? sentAt : receivedAt * 1000,
+  );
+}
+
+/// One page of locally stored messages plus the node's chat revision.
+@immutable
+class ChatListResult {
+  const ChatListResult({required this.messages, required this.revision});
+
+  factory ChatListResult.fromJson(Map<String, dynamic> json) {
+    return ChatListResult(
+      revision: (json['revision'] as num?)?.toInt() ?? 0,
+      messages: [
+        for (final item in (json['messages'] as List<dynamic>? ?? const []))
+          if (item is Map<String, dynamic>) ChatMessageInfo.fromJson(item),
+      ],
+    );
+  }
+
+  final List<ChatMessageInfo> messages;
+  final int revision;
 }
 
 /// One top-level file or folder that a completed receive saved.

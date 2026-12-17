@@ -152,6 +152,16 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 _SettingRow(
+                  title: l10n.notifyChat,
+                  subtitle: l10n.notifyChatHint,
+                  trailing: Switch.adaptive(
+                    value: settings.notifyChat,
+                    onChanged: (value) => ref
+                        .read(appSettingsProvider.notifier)
+                        .setNotifyChat(value),
+                  ),
+                ),
+                _SettingRow(
                   title: l10n.notifyOnlyBackground,
                   subtitle: l10n.notifyOnlyBackgroundHint,
                   trailing: Switch.adaptive(

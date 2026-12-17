@@ -15,7 +15,7 @@ gói phát hành.
 - Bundle/app id: `app.sparkdrop.sparkdrop`
 - CLI và binary: `sparkdrop`
 - QR: `sparkdrop://`; mDNS: `_sparkdrop._tcp.local.`
-- Protocol hiện tại: **v5**; TCP `47200`, UDP discovery `47201`, multicast
+- Protocol hiện tại: **v6**; TCP `47200`, UDP discovery `47201`, multicast
   `239.255.42.42`
 - Màu thương hiệu: cam `#FF6A1A`, gradient `#FF8B3E` → `#E9500A`
 

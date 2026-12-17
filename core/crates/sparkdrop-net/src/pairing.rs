@@ -856,10 +856,14 @@ mod tests {
     }
 
     #[test]
-    fn protocol_version_is_v5() {
-        assert_eq!(sparkdrop_proto::PROTOCOL_VERSION, 5);
+    fn protocol_version_is_v6() {
+        assert_eq!(sparkdrop_proto::PROTOCOL_VERSION, 6);
         assert_ne!(
             sparkdrop_proto::CAPABILITIES & sparkdrop_proto::control::CAP_PAIRING,
+            0
+        );
+        assert_ne!(
+            sparkdrop_proto::CAPABILITIES & sparkdrop_proto::control::CAP_CHAT,
             0
         );
     }
