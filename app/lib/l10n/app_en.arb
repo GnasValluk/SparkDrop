@@ -765,5 +765,8 @@
   "mediaItemMissing": "Deleted from disk",
   "mediaItemModified": "Size or date changed",
   "mediaItemUnknown": "Received before file checks existed",
-  "trustedTitle": "Trusted devices"
+  "trustedTitle": "Trusted devices",
+  "watchNow": "Now",
+  "languageVietnamese": "Tiếng Việt",
+  "languageEnglish": "English"
 }

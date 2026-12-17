@@ -41,7 +41,7 @@ Nếu `cargo ndk` báo thiếu NDK, đặt `ANDROID_NDK_HOME` trỏ tới
 
 | Thành phần | Vai trò |
 |---|---|
-| `MainActivity.kt` | Kênh `sparkdrop/platform`: đường dẫn ứng dụng, multicast lock, SAF picker, mở file, điều khiển foreground service, link info, Wi-Fi Direct |
+| `MainActivity.kt` | Kênh `sparkdrop/platform`: đường dẫn ứng dụng, hình dạng màn hình (`isScreenRound`), multicast lock, SAF picker, mở file, điều khiển foreground service, link info, Wi-Fi Direct |
 | `NetworkBridge.kt` | Đọc loại link/SSID/băng tần/kênh/tốc độ adapter từ `ConnectivityManager` + `WifiManager`; mở panel cài đặt mạng |
 | `WifiDirectBridge.kt` | `WifiP2pManager`: tạo/tham gia/rời nhóm, nhận `groupOwnerAddress` cho QR |
 | `TransferService.kt` | Foreground service `dataSync` giữ tiến trình sống khi tắt màn hình; notification tiến trình |
@@ -64,6 +64,18 @@ Nếu `cargo ndk` báo thiếu NDK, đặt `ANDROID_NDK_HOME` trỏ tới
   trên `p2p0` có thể bị chặn nên QR/IP thủ công là đường chính.
 - Nhóm Wi-Fi Direct **không** phải trust: vẫn TLS 1.3 mutual + fingerprint và
   SAS khi ghép mới. `removeGroup` được gọi khi rời nhóm hoặc activity bị huỷ.
+
+### Đồng hồ / Wear OS
+
+- `AndroidManifest.xml` khai báo `android.hardware.type.watch` là tính năng không
+  bắt buộc để cùng một APK cài được trên đồng hồ mà không loại thiết bị thường.
+- Khi khung có cạnh ngắn ≤ 300 px hoặc tỉ lệ đặc biệt (xem
+  `docs/ui-ux-plan.md` §7.1), ứng dụng tự chuyển sang `WatchShell` ba trang
+  vuốt; không cần bản build riêng cho Wear OS.
+- `MainActivity` trả `isScreenRound` từ `resources.configuration.isScreenRound`
+  để `WatchShell` thụt nội dung khỏi viền tròn. Màn hình thường trả `false`.
+- Giao diện đồng hồ đã được kiểm thử bằng widget test ở 200×200, 200×400 và
+  400×200; chưa kiểm thử trên đồng hồ thật hoặc emulator Wear OS.
 
 ### Đường dẫn dữ liệu
 

@@ -1678,4 +1678,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trustedTitle => 'Trusted devices';
+
+  @override
+  String get watchNow => 'Now';
+
+  @override
+  String get languageVietnamese => 'Tiếng Việt';
+
+  @override
+  String get languageEnglish => 'English';
 }

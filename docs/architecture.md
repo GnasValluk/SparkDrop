@@ -13,7 +13,7 @@
 ```
 ┌────────────────────────────────────────────────────────────┐
 │ Flutter UI — Windows / macOS / Android / iOS               │
-│  features/, core/theme, core/widgets, l10n                 │
+│  features/, core/theme, core/layout, core/widgets, l10n    │
 ├────────────────────────────────────────────────────────────┤
 │ flutter_rust_bridge v2                                     │
 │  commands (Dart → Rust) · streams (Rust → Dart)            │
@@ -102,7 +102,7 @@ UI chọn 1..3 đích (desktop) / 1..2 (mobile)
 ```
 discovery::DiscoverySession
   ├─ UDP multicast 239.255.42.42:47201 ─┐
-  ├─ mDNS _sparkdrop._tcp.local. ─────────┤→ bảng hợp nhất theo device_id (online 12 s, TTL 30 s)
+  ├─ mDNS _sparkdrop._tcp.local. ─────────┤→ bảng hợp nhất theo device_id (online 5 s, TTL 20 s)
   └─ nhập tay host:port ─────────────────┘
         → CLI/UI chọn peer
           → pair_listen / pair_connect (mutual TLS riêng)
@@ -122,10 +122,16 @@ discovery::DiscoverySession
   **Nhập mã máy kia** (quét QR, chọn thiết bị gần đây hoặc nhập địa chỉ + mã),
   nên không cần biết trước máy nào quét máy nào. Mobile quét QR bằng
   `mobile_scanner`; desktop dán liên kết `sparkdrop://pair?...`.
-- Announce phát trên mọi interface IPv4 (2 s trong 10 s đầu, sau đó mỗi 5 s);
-  bản ghi trùng `device_id` chỉ hiện một lần. Node chỉ đánh dấu online các peer
-  được nghe trong 12 s gần nhất và giữ thêm tối đa 6 s grace trước khi chuyển
-  offline, nên tắt/ngủ máy được phát hiện trong vài giây thay vì hơn một phút.
+- Announce phát trên mọi interface IPv4 (mỗi 1 s trong 10 s đầu, sau đó mỗi
+  2 s); bản ghi trùng `device_id` chỉ hiện một lần. Node đánh dấu online theo
+  thời điểm announce thật (`last_seen` không bị làm mới theo nhịp tick): nghe
+  trong 5 s gần nhất là online; im lặng từ 3 s thì node tự mở một kết nối TCP
+  ngắn tới địa chỉ của peer để xác nhận thiết bị còn sống (mất gói multicast
+  không còn làm peer nhảy offline), và chỉ chuyển offline khi quá 8 s không có
+  bằng chứng sống hoặc kết nối xác nhận thất bại. Snapshot cũng tự áp ngưỡng 8 s
+  nên không thể kẹt trạng thái online nếu vòng discovery đứng. `last_seen` của
+  thiết bị đã ghép đôi được ghi vào trust store (tối đa mỗi 30 s và khi chuyển
+  offline) để "thấy lần cuối" đúng sau khi khởi động lại.
 - Bảng discovery giữ mọi địa chỉ nguồn của một `device_id`; `PeerView.addresses[]`
   dedup theo `host:port` rồi ghép với `LocalLink` cùng subnet thành
   `RouteCandidate` (USB, hotspot, Wi-Fi Direct, Wi-Fi/Ethernet). Đường có ưu tiên

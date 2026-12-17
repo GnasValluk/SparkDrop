@@ -26,6 +26,11 @@
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
+    <!-- Optional Wear OS / watch support: the same APK runs on watches and
+         switches to the dedicated compact watch shell on small frames. -->
+    <uses-feature
+        android:name="android.hardware.type.watch"
+        android:required="false" />
 
     <application
         android:label="SparkDrop"

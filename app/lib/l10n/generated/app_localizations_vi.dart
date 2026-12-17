@@ -1668,4 +1668,13 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get trustedTitle => 'Thiết bị tin cậy';
+
+  @override
+  String get watchNow => 'Hiện tại';
+
+  @override
+  String get languageVietnamese => 'Tiếng Việt';
+
+  @override
+  String get languageEnglish => 'English';
 }

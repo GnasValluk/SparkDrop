@@ -765,5 +765,8 @@
   "mediaItemMissing": "Đã bị xoá khỏi đĩa",
   "mediaItemModified": "Kích thước hoặc ngày đã đổi",
   "mediaItemUnknown": "Nhận trước khi có kiểm tra tệp",
-  "trustedTitle": "Thiết bị tin cậy"
+  "trustedTitle": "Thiết bị tin cậy",
+  "watchNow": "Hiện tại",
+  "languageVietnamese": "Tiếng Việt",
+  "languageEnglish": "English"
 }

@@ -227,13 +227,37 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
   động ghép đôi; chưa có tệp nhận thì tab Đa phương tiện hiện `EmptyState` kèm
   nút mở thư mục nhận.
 
+### 7.1. Đồng hồ và khung màn hình đặc biệt
+
+- `SparkViewport` (trong `lib/core/layout/watch_layout.dart`) chọn
+  `WatchShell` thay cho `AppShell` khi cạnh ngắn ≤ 300 px, hoặc cạnh ngắn ≤ 380
+  px với tỉ lệ dài/ngắn ≥ 2.5 (khung rất hẹp hoặc rất thấp). Điện thoại
+  (360×800, 20:9), máy tính bảng và desktop giữ nguyên shell tab/rail.
+- `WatchShell` có ba trang vuốt ngang — **Hiện tại**, **Thiết bị**, **Cài đặt** —
+  cùng dải icon gọn; khung rộng chuyển dải icon sang cạnh trái. Lựa chọn trang
+  đồng bộ với branch của `StatefulShellRoute` nên deep link và thông báo mở
+  đúng trang.
+- Màn hình tròn đọc `isScreenRound` từ kênh Android `sparkdrop/platform` và thụt
+  đều bốn cạnh để nội dung nằm trong hình vuông nội tiếp đường kính
+  (`SparkWatch.roundInsetRatio` = 1 − 1/√2 ≈ 0.146). Màn hình vuông/chữ nhật
+  không có inset này.
+- Mỗi trang dùng `SingleChildScrollView` + `SparkWatch` (nút cao 42 px, ô icon
+  28 px, trang tối đa 360 px) và giới hạn cỡ chữ 0.85–1.15 để không tràn trên
+  khung 200×200. Thẻ lời mời nhận có nút Nhận/Từ chối inline; thẻ truyền có
+  thanh tiến độ, tạm dừng/tiếp tục và hủy.
+- Ghép đôi trên đồng hồ dùng `WatchPairSheet`: mã 6 số cỡ lớn, chọn thiết bị gần
+  đây, bàn phím số riêng và xác nhận SAS bằng hai nút lớn Từ chối/Xác nhận —
+  không cần bàn phím hệ thống hay hộp thoại QR quá khổ.
+- Ghép gửi tệp trên đồng hồ mở picker gốc rồi gửi thẳng tới thiết bị đang chọn;
+  màn hình chọn tệp của desktop không nằm trong luồng đồng hồ.
+
 ---
 
 ## 8. Thành phần
 
 | Nhóm | Thành phần |
 |---|---|
-| Khung | `AppShell` (`NavigationRail`/`NavigationBar` 3 tab + top bar), `SubPageScaffold` cho màn phụ (thanh quay lại), `PageScroll`, `PageHeader`, `SectionHeader` |
+| Khung | `AppShell` (`NavigationRail`/`NavigationBar` 3 tab + top bar), `WatchShell` cho đồng hồ/khung đặc biệt (3 trang vuốt + dải icon), `SubPageScaffold` cho màn phụ (thanh quay lại), `PageScroll`, `PageHeader`, `SectionHeader` |
 | Bề mặt | `SparkCard` (phẳng, viền 1 px, hover nhẹ) |
 | Hành động | `FilledButton` (pill), `OutlinedButton`, `TextButton`, `IconButton` |
 | Trạng thái | `StatusPill`, `PulseDot`, `EmptyState`, `SparkProgressRing`, `SpeedSparkline` |
@@ -241,7 +265,7 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 | Hội thoại | `ConversationPeerTile`, `IncomingOfferCard` (Nhận/Từ chối inline), `ChatReceiptCard` |
 | Đa phương tiện | `MediaView` (tab) + `MediaStatusBadge` (Còn nguyên/Đã xoá/Đã thay đổi/Chưa xác minh) |
 | Thương hiệu | `SparkLogo`, `SparkWordmark` |
-| Lớp phủ | `AlertDialog` giới hạn `SparkSizes.dialogMax`, `PairDeviceDialog`, `PeerProbeSheet` |
+| Lớp phủ | `AlertDialog` giới hạn `SparkSizes.dialogMax`, `PairDeviceDialog`, `WatchPairSheet`, `PeerProbeSheet` |
 
 Không còn `AuroraBackground`, `GradientButton`, `SparkGradients` hay `RadarView`.
 `ReceiveOfferDialog` vẫn tồn tại nhưng `DesktopLifecycle` không tự mở nữa: yêu

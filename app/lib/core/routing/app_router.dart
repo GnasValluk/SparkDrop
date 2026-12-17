@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sparkdrop/core/layout/watch_layout.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/theme/motion_scope.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
@@ -17,6 +19,7 @@ import 'package:sparkdrop/features/settings/presentation/settings_screen.dart';
 import 'package:sparkdrop/features/shell/app_shell.dart';
 import 'package:sparkdrop/features/shell/sub_page_scaffold.dart';
 import 'package:sparkdrop/features/transfers/presentation/transfers_screen.dart';
+import 'package:sparkdrop/features/watch/presentation/watch_shell.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -39,8 +42,20 @@ final appRouter = GoRouter(
     // in one frame. A page transition here would have to cross-fade two full
     // pages, which is what made the switch look washed out and stutter.
     StatefulShellRoute.indexedStack(
-      builder: (context, state, navigationShell) =>
-          AppShell(navigationShell: navigationShell),
+      builder: (context, state, navigationShell) {
+        final size = MediaQuery.sizeOf(context);
+        if (SparkViewport.isWatchFrame(size)) {
+          return WatchShell(
+            currentIndex: navigationShell.currentIndex,
+            onSelect: (index) => navigationShell.goBranch(
+              index,
+              initialLocation: index == navigationShell.currentIndex,
+            ),
+            roundScreen: PlatformIntegration.isRoundScreen,
+          );
+        }
+        return AppShell(navigationShell: navigationShell);
+      },
       branches: [
         StatefulShellBranch(
           routes: [

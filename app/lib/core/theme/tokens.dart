@@ -340,6 +340,50 @@ abstract final class SparkBreakpoints {
 
   /// Rail gains its labels at this width.
   static const railExpanded = 1120.0;
+
+  /// A frame whose shortest side is this small is a watch or a tiny panel.
+  static const watchShortSide = 300.0;
+
+  /// Narrow/tall or short/wide special frames up to this shortest side.
+  static const specialFrameShortSide = 380.0;
+
+  /// Aspect ratio (long side / short side) that marks a special frame.
+  static const specialFrameAspect = 2.5;
+}
+
+/// Tokens for the compact watch/special-frame surface.
+///
+/// The watch layout uses the same palette and type scale as the rest of the
+/// app, but with tighter spacing and larger relative controls so a 200 px
+/// screen stays readable and every primary action remains tappable.
+abstract final class SparkWatch {
+  /// Bottom (or side) navigation strip extent in logical pixels.
+  static const navExtent = 42.0;
+
+  /// Minimum height of a primary watch action.
+  static const controlHeight = 42.0;
+
+  /// Square numeric keypad key height in the pairing sheet.
+  static const keyHeight = 34.0;
+
+  /// Icon tile size inside a compact watch list row.
+  static const tileIcon = 28.0;
+
+  /// Maximum width of a watch page so wide special frames stay readable.
+  static const pageMaxWidth = 360.0;
+
+  /// Maximum width of a watch sheet.
+  static const sheetMaxWidth = 420.0;
+
+  /// Share of the shortest side inset on each edge of a round display.
+  ///
+  /// Inscribing a square in a circle leaves `1 - 1/sqrt(2)` of the diameter
+  /// split across both edges (~0.146 per edge). That square is the safe area
+  /// inside a round bezel.
+  static const roundInsetRatio = 0.146;
+
+  /// Font size for a 6-digit pairing code on a watch.
+  static const codeSize = 24.0;
 }
 
 abstract final class SparkRadii {

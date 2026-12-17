@@ -80,6 +80,9 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "paths" -> result.success(paths())
+                    "isScreenRound" -> result.success(
+                        resources.configuration.isScreenRound,
+                    )
                     "initialNotificationRoute" -> {
                         result.success(pendingRoute)
                         pendingRoute = null

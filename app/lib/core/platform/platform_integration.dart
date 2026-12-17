@@ -65,6 +65,30 @@ class PlatformIntegration {
 
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
+  static bool _roundScreen = false;
+
+  /// True when the Android configuration reports a round display (`isScreenRound`).
+  ///
+  /// Set once by [detectScreenShape] before the first frame so the shell can
+  /// inset the watch layout away from the round bezel.
+  static bool get isRoundScreen => _roundScreen;
+
+  /// Reads the display shape once at startup. Pure Dart platforms stay square.
+  static Future<void> detectScreenShape() async {
+    if (!isAndroid) return;
+    try {
+      _roundScreen =
+          await _channel.invokeMethod<bool>('isScreenRound') ?? false;
+    } catch (error) {
+      debugPrint('sparkdrop: screen shape unavailable: $error');
+      _roundScreen = false;
+    }
+  }
+
+  /// Test hook for the round-display inset; production reads the platform.
+  @visibleForTesting
+  static set debugRoundScreen(bool value) => _roundScreen = value;
+
   /// Whether this platform can report SSID/band/link rate metadata.
   static bool get supportsNetworkLinks =>
       isAndroid || (!kIsWeb && Platform.isWindows);
