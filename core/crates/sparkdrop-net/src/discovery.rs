@@ -37,25 +37,29 @@ pub const DISCOVERY_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 42, 42);
 /// Fixed UDP port used for announcements. It never changes with the TCP port.
 pub const DISCOVERY_PORT: u16 = 47_201;
 
-/// First announce is repeated every two seconds for ten seconds.
-pub const ANNOUNCE_INTERVAL_EARLY: Duration = Duration::from_secs(2);
+/// First announce is repeated every second for ten seconds so a device that
+/// just opened the app appears immediately on its peers.
+pub const ANNOUNCE_INTERVAL_EARLY: Duration = Duration::from_secs(1);
 pub const ANNOUNCE_EARLY_WINDOW: Duration = Duration::from_secs(10);
 
 /// Steady-state announce interval once the peer has been visible for a while.
 ///
-/// Short enough that a device that wakes or rejoins the network shows up in a
-/// few seconds, while the packet is tiny and cheap on a LAN.
-pub const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(5);
+/// Two seconds keeps online/offline state fresh on both sides while the packet
+/// stays tiny (~100 B, so ~50 B/s per interface). Losing a single multicast
+/// packet is harmless; the receiver tolerates two misses and the node confirms
+/// reachability over TCP before ever flipping a device offline.
+pub const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(2);
 
 /// A peer that has not been seen for this long is dropped from the table.
-pub const PEER_TTL: Duration = Duration::from_secs(30);
+pub const PEER_TTL: Duration = Duration::from_secs(20);
 
-/// How recently a peer must have announced to still be shown as online.
+/// How recently a peer must have announced to be listed as live by discovery.
 ///
-/// Covers two missed announces (`2 * ANNOUNCE_INTERVAL`) plus a little slack,
-/// so one lost UDP packet does not make a device flicker offline while a dead
-/// device is noticed quickly.
-pub const PRESENCE_TTL: Duration = Duration::from_secs(12);
+/// Covers two missed announces plus slack. Once this window passes the node
+/// stops trusting multicast alone and verifies the peer with a short TCP
+/// connect before reporting it offline, so a lossy Wi-Fi link does not make a
+/// running device flicker offline.
+pub const PRESENCE_TTL: Duration = Duration::from_secs(5);
 
 /// Multicast packet magic, wire version and size limits.
 const MAGIC: &[u8; 4] = b"MGD1";
