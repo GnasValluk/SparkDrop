@@ -299,7 +299,7 @@ class PeerDevice {
   final String name;
   final String platform;
 
-  /// Application version advertised by the peer (`0.5.1`), or empty when the
+  /// Application version advertised by the peer (`0.5.2`), or empty when the
   /// peer predates the version trailer.
   final String version;
   final String? address;

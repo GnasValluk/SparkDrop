@@ -38,11 +38,11 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.5.1.exe` | Single file, runs directly; shows setup on first launch |
-| Windows 11 ARM64 | `SparkDrop-0.5.1.exe` | Runs the x64 build under Windows 11 emulation |
-| Android 7.0+ | `SparkDrop-0.5.1-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
-| macOS 11+ | `SparkDrop-0.5.1-macos.zip` | Universal (Apple Silicon + Intel), unsigned and not notarised |
-| iOS Simulator | `SparkDrop-0.5.1-ios-simulator.zip` | `Runner.app` for Appetize.io and the Xcode Simulator |
+| Windows 10/11 x64 | `SparkDrop-0.5.2.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.5.2.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.5.2-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| macOS 11+ | `SparkDrop-0.5.2-macos.zip` | Universal (Apple Silicon + Intel), unsigned and not notarised |
+| iOS Simulator | `SparkDrop-0.5.2-ios-simulator.zip` | `Runner.app` for Appetize.io and the Xcode Simulator |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
@@ -61,6 +61,7 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 - **Built for large transfers:** paged manifests, small-file batching, adaptive streams, resume after network loss, pause, resume and cancel.
 - **Windows:** system tray, notifications, drag and drop, diagnostics, single instance, first-run setup for language, theme, install folder and desktop shortcut.
 - **Android:** foreground service, multicast lock, SAF picker, app-private receive folder.
+- **Smartwatches and special frames:** tiny, square, round and unusually narrow or short screens switch automatically to a dedicated watch shell with three swipeable pages, a compact icon strip, circular safe insets for round displays and a numeric-keypad pairing sheet. Normal phones, tablets and desktops keep the tab/rail shell.
 - **macOS:** the same desktop shell as Windows, with a universal app bundle and a Rust bridge built as a signed-at-link-time dylib.
 - **iOS:** the same Flutter UI and Rust core, linked as a static library; receiving lands in `Documents/SparkDrop`, visible in the Files app.
 - **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
@@ -117,7 +118,11 @@ SparkDrop keeps one visual language across every platform:
   mobile; the Devices tab switches between conversations and received media
   without losing state, and both layouts share the same routes and keyboard
   focus order. The SparkDrop header greets the user by device name and time of
-  day.
+  day. Frames whose shortest side is 300 px or less, or narrow/short frames from
+  380 px with a 2.5:1 aspect ratio, replace the tab shell with the watch shell:
+  swipeable Now / Devices / Settings pages, a compact icon strip (moved to the
+  leading edge on wide frames), circular insets on round displays and a
+  keypad-based pairing sheet.
 - **Routes:** device rows show one chip per known path with the measured speed
   and RTT; the recommended path carries a plain-language label. The Connection
   Center lists every local link and the routes to each peer.
@@ -139,9 +144,10 @@ See [docs/ui-ux-plan.md](docs/ui-ux-plan.md) and [docs/brand.md](docs/brand.md).
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.5.1 |
+| Windows 10/11 x64 | Released 0.5.2 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.5.1, tested on an emulator |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.5.2, tested on an emulator |
+| Wear OS / small frames | Dedicated watch shell; widget-tested at 200×200, 200×400 and 400×200, physical watch testing pending |
 | macOS 11+ (arm64, x86_64) | Preview build in CI and on releases; compile-verified, hardware testing pending |
 | iOS 13+ Simulator | Preview build in CI and on releases; device signing pending |
 | Protocol | v6 · TCP `47200` · UDP discovery `47201` |
@@ -173,8 +179,8 @@ Runner binary and resolves the symbols from the process.
 ```
 SparkDrop/
 ├─ app/                  Flutter (Windows, Android, macOS, iOS)
-│  ├─ lib/core/          theme, tokens, state, bridge, widgets
-│  ├─ lib/features/      onboarding, home, send, transfers, history, devices, settings
+│  ├─ lib/core/          theme, tokens, layout, state, bridge, widgets
+│  ├─ lib/features/      onboarding, home, send, transfers, history, devices, settings, watch
 │  ├─ lib/l10n/          vi + en
 │  ├─ android/           Kotlin shell + Gradle cargoNdk
 │  ├─ ios/               Runner, Podfile, Rust static library build

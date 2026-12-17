@@ -4,6 +4,38 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-17
+
+### Added
+
+- **Giao diện riêng cho đồng hồ thông minh và khung màn hình đặc biệt:** màn
+  hình có cạnh ngắn ≤ 300 px (đồng hồ vuông/tròn, bảng nhỏ) hoặc cạnh ngắn
+  ≤ 380 px với tỉ lệ dài/ngắn ≥ 2.5 (khung rất hẹp hoặc rất thấp) tự chuyển
+  sang `WatchShell` với ba trang vuốt ngang **Hiện tại / Thiết bị / Cài đặt** và
+  dải icon gọn; khung rộng đưa dải icon sang cạnh trái. Màn hình tròn đọc
+  `isScreenRound` từ Android để thụt đều bốn cạnh khỏi viền; mọi trang đều cuộn
+  được nên không tràn ở 200×200, 200×400 hay 400×200. Trang Hiện tại có nút
+  Gửi tệp/Ghép đôi, thẻ nhận/từ chối lời mời và tiến độ truyền có tạm dừng/hủy;
+  trang Thiết bị có danh sách gọn và sheet chi tiết; trang Cài đặt có chọn giao
+  diện, ngôn ngữ, phiên bản và làm mới. Hộp ghép đôi trên đồng hồ dùng mã 6 số
+  cỡ lớn, bàn phím số riêng và nút xác nhận SAS lớn; Android khai báo
+  `android.hardware.type.watch` không bắt buộc. Điện thoại, máy tính bảng và
+  desktop giữ nguyên shell tab/rail.
+
+### Fixed
+
+- **Theo dõi online/offline chính xác và tức thời:** announce multicast tăng
+  lên mỗi 1 s trong 10 s đầu và mỗi 2 s sau đó; danh sách online dùng thời điểm
+  announce thật thay vì làm mới `last_seen` mỗi tick. Khi peer im lặng quá 3 s,
+  node tự kiểm tra bằng một kết nối TCP ngắn tới cổng điều khiển nên mất gói
+  multicast (Wi-Fi power save, IGMP snooping) không còn làm thiết bị online
+  nhảy offline giả; thiết bị tắt/ngủ được báo offline trong tối đa ~8 s thay vì
+  chờ hết cửa sổ discovery. Snapshot tự áp ngưỡng 8 s (không thể kẹt "online"
+  nếu vòng discovery đứng), các lần dựng lại hàng peer được tuần tự hóa để
+  discovery tick và sự kiện ghép đôi/đo đường không ghi đè nhau, và `last_seen`
+  của thiết bị đã ghép đôi được lưu vào trust store nên "thấy lần cuối" đúng
+  cả sau khi khởi động lại.
+
 ## [0.5.1] - 2026-12-17
 
 ### Changed
