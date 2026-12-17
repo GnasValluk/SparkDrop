@@ -469,15 +469,17 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _chooseFolder(BuildContext context, WidgetRef ref) async {
     try {
       if (Platform.isAndroid) {
-        final name = await PlatformIntegration.pickReceiveFolder();
+        final picked = await PlatformIntegration.pickReceiveFolder();
         if (!context.mounted) return;
-        if (name == null) {
+        if (picked.unavailable) {
           _toast(
             context,
             AppLocalizations.of(context).receiveFolderUnavailable,
           );
           return;
         }
+        final name = picked.name;
+        if (name == null) return;
         await ref.read(receiveFolderProvider.notifier).set(name);
         return;
       }

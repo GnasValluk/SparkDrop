@@ -103,8 +103,17 @@ bằng `takePersistableUriPermission` và lưu URI trong
 - Khi phiên nhận hoàn tất, Dart gọi `publishReceived`; `MainActivity` sao nội
   dung vào cây SAF đã chọn qua `DocumentsContract` (không cần đường dẫn
   filesystem), hoặc vào `Download/SparkDrop` công khai khi người dùng chưa chọn.
-- Máy không có `DocumentsUI` (một số Wear OS / Android 7 tuỳ biến) trả `null`
-  thay vì crash; ứng dụng rơi về thư mục mặc định.
+- Cây SAF không cần `WRITE_EXTERNAL_STORAGE`, kể cả trên Android 7–9 (API ≤ 28).
+  Quyền bộ nhớ cũ chỉ được xin khi thực sự ghi vào `Download/SparkDrop` công
+  khai, nên từ chối quyền vẫn không làm mất tệp trong thư mục đã chọn.
+- Quyền ghi cây SAF được giữ lâu dài bằng `takePersistableUriPermission`; nếu
+  picker Android 7 chỉ trả cờ quyền thiếu, ứng dụng thử lại với cả đọc + ghi.
+  Provider không hỗ trợ quyền lâu dài vẫn dùng được grant tạm trong phiên hiện
+  tại; URI con do `createDocument` trả về được chuẩn hoá lại dạng tree để ghi
+  được thư mục lồng nhau.
+- Máy không có `DocumentsUI` (một số Wear OS / Android 7 tuỳ biến) báo
+  `unavailable` thay vì crash; ứng dụng hiện thông báo và giữ thư mục mặc định.
+  Người dùng bấm huỷ picker thì không hiện thông báo này.
 - Nhãn thư mục hiển thị trong onboarding, Cài đặt và chẩn đoán; nút chọn lại
   dùng cùng picker.
 
@@ -132,7 +141,8 @@ dòng nhận đã xong sẽ mở tệp/thư mục đã lưu:
   Không cần quyền bộ nhớ.
 - API ≤ 28: ghi trực tiếp vào `Environment.DIRECTORY_DOWNLOADS/SparkDrop` với
   quyền `WRITE_EXTERNAL_STORAGE` khai `maxSdkVersion="28"`; nếu quyền chưa có,
-  ứng dụng xin một lần rồi mới sao.
+  ứng dụng xin một lần rồi mới sao. Nhánh này chỉ chạy khi không có cây SAF
+  đang dùng được.
 - Thư mục được duyệt đệ quy; tên trùng được đổi hậu tố, bản cũ không bị ghi đè.
 
 ### Nền và tiết kiệm pin

@@ -61,6 +61,14 @@
 - **Thiết bị không còn biến mất sau một nhịp mất kết nối ngắn:** địa chỉ đã lưu
   của thiết bị tin cậy được hợp nhất với địa chỉ discovery, nên vẫn gửi/ghép lại
   được khi mDNS/UDP chậm cập nhật.
+- **Chọn thư mục nhận trên Android 7–9:** không còn yêu cầu quyền bộ nhớ cũ
+  (`WRITE_EXTERNAL_STORAGE`) khi đã chọn thư mục SAF, nên từ chối quyền vẫn lưu
+  đúng vào thư mục đã chọn. Quyền SAF được giữ lại qua lần mở lại ứng dụng kể
+  cả khi picker chỉ trả cờ quyền thiếu; provider không hỗ trợ cấp lâu dài vẫn
+  dùng được trong phiên hiện tại. URI thư mục con được chuẩn hoá theo dạng tree
+  để thư mục lồng nhau ghi được, và MIME được lấy theo bảng của Android để
+  provider không tự thêm đuôi tệp. Bấm huỷ picker không còn hiện thông báo
+  “thiết bị không có trình chọn thư mục”.
 
 ## [0.4.0] - 2026-12-16
 

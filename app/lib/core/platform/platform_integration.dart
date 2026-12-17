@@ -34,6 +34,23 @@ class PlatformPaths {
   );
 }
 
+/// Outcome of opening the Android receive-folder picker.
+class ReceiveFolderPick {
+  const ReceiveFolderPick._({this.name, this.unavailable = false});
+
+  const ReceiveFolderPick.chosen(String name) : this._(name: name);
+
+  const ReceiveFolderPick.cancelled() : this._();
+
+  const ReceiveFolderPick.unavailable() : this._(unavailable: true);
+
+  /// Folder label when the user picked one.
+  final String? name;
+
+  /// True when the device has no document-tree picker at all.
+  final bool unavailable;
+}
+
 /// Small bridge to the Android shell.
 ///
 /// Android needs a few things a pure Dart app cannot do by itself: SAF file
@@ -259,19 +276,27 @@ class PlatformIntegration {
 
   /// Opens the system folder picker for the receive destination.
   ///
-  /// Returns the chosen folder name, or null when the user cancelled or the
-  /// device has no document picker (some Wear OS builds).
-  static Future<String?> pickReceiveFolder() async {
-    if (!isAndroid) return null;
+  /// Cancelling returns [ReceiveFolderPick.cancelled], while a missing picker
+  /// (some Wear OS builds) returns [ReceiveFolderPick.unavailable] so the UI
+  /// can avoid showing the fallback notice on a normal cancel.
+  static Future<ReceiveFolderPick> pickReceiveFolder() async {
+    if (!isAndroid) return const ReceiveFolderPick.cancelled();
     try {
       final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'pickReceiveFolder',
       );
       final name = result?['name'];
-      return name is String && name.isNotEmpty ? name : null;
+      return name is String && name.isNotEmpty
+          ? ReceiveFolderPick.chosen(name)
+          : const ReceiveFolderPick.cancelled();
+    } on PlatformException catch (error) {
+      debugPrint('sparkdrop: receive folder picker failed: $error');
+      return error.code == 'unavailable'
+          ? const ReceiveFolderPick.unavailable()
+          : const ReceiveFolderPick.cancelled();
     } catch (error) {
       debugPrint('sparkdrop: receive folder picker failed: $error');
-      return null;
+      return const ReceiveFolderPick.unavailable();
     }
   }
 

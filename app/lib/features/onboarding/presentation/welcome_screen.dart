@@ -232,12 +232,14 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
   Future<void> _chooseReceiveFolder() async {
     try {
-      final name = await PlatformIntegration.pickReceiveFolder();
+      final picked = await PlatformIntegration.pickReceiveFolder();
       if (!mounted) return;
-      if (name == null) {
+      if (picked.unavailable) {
         _toast(AppLocalizations.of(context).receiveFolderUnavailable);
         return;
       }
+      final name = picked.name;
+      if (name == null) return;
       await ref.read(receiveFolderProvider.notifier).set(name);
     } catch (error) {
       if (mounted) _toast('$error');

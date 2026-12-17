@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -25,6 +26,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 
 /**
  * Android shell for the SparkDrop node.
@@ -41,6 +43,7 @@ class MainActivity : FlutterActivity() {
     private var pendingFolders = false
     private var pendingReceiveFolder: MethodChannel.Result? = null
     private var pendingPublish: PendingPublish? = null
+    private var transientReceiveTree: Uri? = null
     private var pendingRoute: String? = null
     private val wifiDirect by lazy { WifiDirectBridge(this) }
     private val wifiDirectPermissionRequest = 4102
@@ -252,21 +255,86 @@ class MainActivity : FlutterActivity() {
         return File(root, "SparkDrop")
     }
 
-    private fun receiveFolderName(): String =
-        onboardingPrefs().getString("receive_folder_name", null)
+    private fun receiveFolderName(): String {
+        val prefs = onboardingPrefs()
+        val savedTree = prefs.getString("receive_tree", null)
+        if (savedTree != null && storedReceiveTree() == null) {
+            return "Download/SparkDrop"
+        }
+        return prefs.getString("receive_folder_name", null)
             ?.takeIf { it.isNotBlank() }
             ?: "Download/SparkDrop"
+    }
 
-    private fun storedReceiveTree(): Uri? {
+    private fun savedReceiveTreeUri(): Uri? {
         val text = onboardingPrefs().getString("receive_tree", null) ?: return null
-        val uri = runCatching { Uri.parse(text) }.getOrNull() ?: return null
+        return runCatching { Uri.parse(text) }.getOrNull()
+    }
+
+    /**
+     * The chosen SAF tree, either through a persisted grant or through the
+     * temporary grant from the current picker result. Some Android 7+ vendor
+     * providers reject persistable grants; keeping the transient URI lets the
+     * currently running app still publish into the folder the user picked.
+     */
+    private fun storedReceiveTree(): Uri? {
+        val uri = savedReceiveTreeUri() ?: return null
         val persisted = contentResolver.persistedUriPermissions.any {
             it.uri == uri && it.isWritePermission
         }
-        return uri.takeIf { persisted }
+        if (persisted) return uri
+        return uri.takeIf { it == transientReceiveTree }
+    }
+
+    /**
+     * Takes a persistable write grant. Some Android 7 pickers report only a
+     * partial `data.flags`, so retry with both read and write before falling
+     * back to the session-only grant.
+     */
+    private fun persistTreePermission(uri: Uri, grantedFlags: Int): Boolean {
+        val fullFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val candidates = if (grantedFlags == 0 || grantedFlags == fullFlags) {
+            listOf(fullFlags)
+        } else {
+            listOf(grantedFlags, fullFlags)
+        }
+        for (flags in candidates) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, flags)
+                val persisted = contentResolver.persistedUriPermissions.any {
+                    it.uri == uri && it.isWritePermission
+                }
+                if (persisted) return true
+            } catch (_: Exception) {
+                // Try the next flag combination.
+            }
+        }
+        return false
     }
 
     private fun clearReceiveFolder() {
+        savedReceiveTreeUri()?.let { uri ->
+            contentResolver.persistedUriPermissions
+                .firstOrNull { it.uri == uri }
+                ?.let { permission ->
+                    val flags = (if (permission.isReadPermission) {
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    } else {
+                        0
+                    }) or (if (permission.isWritePermission) {
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    } else {
+                        0
+                    })
+                    if (flags != 0) {
+                        runCatching {
+                            contentResolver.releasePersistableUriPermission(uri, flags)
+                        }
+                    }
+                }
+        }
+        transientReceiveTree = null
         onboardingPrefs().edit()
             .remove("receive_tree")
             .remove("receive_folder_name")
@@ -400,9 +468,9 @@ class MainActivity : FlutterActivity() {
         } catch (error: Exception) {
             pendingReceiveFolder = null
             // Wear OS and a few vendor builds ship without DocumentsUI or
-            // reject the tree intent outright. The caller falls back to the
-            // default public Downloads folder instead of crashing.
-            result.success(null)
+            // reject the tree intent outright. The caller shows the fallback
+            // message and keeps using the default public Downloads folder.
+            result.error("unavailable", error.message ?: "no folder picker", null)
         }
     }
 
@@ -421,11 +489,8 @@ class MainActivity : FlutterActivity() {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
-            try {
-                contentResolver.takePersistableUriPermission(uri, flags)
-            } catch (_: Exception) {
-                // Still usable for this session through the returned grant.
-            }
+            val persisted = persistTreePermission(uri, flags)
+            transientReceiveTree = if (persisted) null else uri
             val name = displayName(uri)?.takeIf { it.isNotBlank() }
                 ?: runCatching {
                     DocumentsContract.getTreeDocumentId(uri).substringAfterLast(':')
@@ -600,7 +665,11 @@ class MainActivity : FlutterActivity() {
         useTree: Boolean,
         result: MethodChannel.Result,
     ) {
-        if (needsLegacyStoragePermission()) {
+        val tree = if (useTree) storedReceiveTree() else null
+        // A SAF tree grant is independent from WRITE_EXTERNAL_STORAGE. Asking
+        // for the legacy permission on Android 7-9 while a tree is active made
+        // a denied permission drop files from the folder the user picked.
+        if (tree == null && needsLegacyStoragePermission()) {
             if (pendingPublish != null) {
                 result.success(emptyList<String>())
                 return
@@ -614,7 +683,6 @@ class MainActivity : FlutterActivity() {
         }
         Thread {
             try {
-                val tree = if (useTree) storedReceiveTree() else null
                 val saved = if (tree != null) {
                     paths.flatMap { publishToTree(File(it), tree, "") }
                 } else {
@@ -730,8 +798,7 @@ class MainActivity : FlutterActivity() {
     ): List<String> {
         if (source.isDirectory) {
             val dirName = uniqueDocumentName(treeUri, parent, sanitizeName(source.name, "SparkDrop"))
-            val dir = createDocument(parent, DocumentsContract.Document.MIME_TYPE_DIR, dirName)
-                ?: return emptyList()
+            val dir = createDocument(treeUri, parent, DocumentsContract.Document.MIME_TYPE_DIR, dirName)
             val next = if (relativeDir.isEmpty()) dirName else "$relativeDir/$dirName"
             val saved = mutableListOf<String>()
             source.listFiles()?.sortedBy { it.name }?.forEach { child ->
@@ -740,17 +807,26 @@ class MainActivity : FlutterActivity() {
             return saved
         }
         val name = uniqueDocumentName(treeUri, parent, sanitizeName(source.name, "file"))
-        val doc = createDocument(parent, mimeFor(source), name) ?: return emptyList()
-        contentResolver.openOutputStream(doc)?.use { output ->
-            source.inputStream().use { input -> input.copyTo(output) }
-        } ?: return emptyList()
+        val doc = createDocument(treeUri, parent, mimeFor(source), name)
+        val output = contentResolver.openOutputStream(doc)
+            ?: throw IOException("cannot write $name in the selected folder")
+        output.use { stream ->
+            source.inputStream().use { input -> input.copyTo(stream) }
+        }
         return listOf(if (relativeDir.isEmpty()) name else "$relativeDir/$name")
     }
 
-    private fun createDocument(parent: Uri, mime: String, name: String): Uri? = try {
-        DocumentsContract.createDocument(contentResolver, parent, mime, name)
-    } catch (_: Exception) {
-        null
+    /**
+     * Create a document and normalize the returned URI back to the tree form.
+     * Providers often return a plain `/document/<id>` URI, which loses the tree
+     * grant when it becomes the parent of a nested directory on older Android.
+     */
+    private fun createDocument(treeUri: Uri, parent: Uri, mime: String, name: String): Uri {
+        val created = DocumentsContract.createDocument(contentResolver, parent, mime, name)
+            ?: throw IOException("cannot create $name in the selected folder")
+        val id = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull()
+            ?: return created
+        return DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
     }
 
     private fun uniqueDocumentName(treeUri: Uri, parent: Uri, wanted: String): String {
@@ -792,16 +868,14 @@ class MainActivity : FlutterActivity() {
         return safe.ifBlank { fallback }
     }
 
-    private fun mimeFor(file: File): String = when (file.extension.lowercase()) {
-        "txt", "log", "md" -> "text/plain"
-        "png" -> "image/png"
-        "jpg", "jpeg" -> "image/jpeg"
-        "gif" -> "image/gif"
-        "pdf" -> "application/pdf"
-        "zip" -> "application/zip"
-        "mp4" -> "video/mp4"
-        "mp3" -> "audio/mpeg"
-        else -> "application/octet-stream"
+    private fun mimeFor(file: File): String {
+        val extension = file.extension.lowercase(Locale.ROOT)
+        if (extension.isEmpty()) return "application/octet-stream"
+        // Providers may append an extension when the MIME type does not match
+        // the display name. Use Android's map and keep octet-stream for unknown
+        // extensions so the original filename survives.
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
     }
 
     private companion object {
