@@ -5,9 +5,10 @@ trước khi sửa mã; các quy ước chi tiết nằm trong `docs/` và `CONT
 
 ## Dự án
 
-SparkDrop là ứng dụng truyền file ngang hàng trong LAN, lõi Rust + giao diện
-Flutter. Không có server trung gian; mọi kết nối dùng TLS 1.3 mutual với
-fingerprint pinning. Tên cũ `Meshgate` chỉ còn trong đường dẫn thư mục local
+SparkDrop là không gian chia sẻ riêng ngang hàng trong LAN (truyền file, trò
+chuyện cục bộ, kiểm chứng media), lõi Rust + giao diện Flutter. Không có server
+trung gian; mọi kết nối dùng TLS 1.3 mutual với fingerprint pinning. Tên cũ
+`Meshgate` chỉ còn trong đường dẫn thư mục local
 (`D:\codespace\Meshgate`) — không dùng lại tên này trong mã, tài liệu, UI hay
 gói phát hành.
 

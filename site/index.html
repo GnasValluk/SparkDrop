@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SparkDrop — Truyền file trong LAN, không qua cloud</title>
-<meta name="description" content="SparkDrop truyền file và cả thư mục giữa Windows, Android, macOS và iOS trong cùng mạng nội bộ. TLS 1.3 hai chiều, ghim fingerprint, không server trung gian, không tài khoản, không giới hạn dung lượng.">
+<title>SparkDrop — Gửi file, nhắn tin riêng trong LAN</title>
+<meta name="description" content="SparkDrop là không gian chia sẻ riêng trong mạng nội bộ: gửi file và thư mục có resume, trò chuyện giữa thiết bị đã ghép đôi, kiểm chứng media trên đĩa, tự chọn tuyến và giao diện riêng cho đồng hồ. TLS 1.3 hai chiều, không server trung gian, không tài khoản.">
 <meta name="theme-color" content="#0b0b0c">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SparkDrop">
-<meta property="og:title" content="SparkDrop — Truyền file trong LAN, không qua cloud">
-<meta property="og:description" content="Gửi file và thư mục giữa Windows, Android, macOS và iOS trong cùng mạng LAN. Nhanh, riêng tư, cục bộ.">
+<meta property="og:title" content="SparkDrop — Gửi file, nhắn tin riêng trong LAN">
+<meta property="og:description" content="Gửi file lớn, trò chuyện cục bộ và kiểm chứng media giữa Windows, Android, macOS và iOS trong cùng mạng LAN. Không cloud, không tài khoản.">
 <meta property="og:url" content="https://gnasvalluk.github.io/SparkDrop/">
 <meta property="og:image" content="https://gnasvalluk.github.io/SparkDrop/assets/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="SparkDrop — Truyền file trong LAN, không qua cloud">
-<meta name="twitter:description" content="Gửi file và thư mục trong mạng LAN. TLS 1.3, không server trung gian, không tài khoản.">
+<meta name="twitter:title" content="SparkDrop — Gửi file, nhắn tin riêng trong LAN">
+<meta name="twitter:description" content="Gửi file, nhắn tin và kiểm chứng media trong mạng LAN. TLS 1.3, không server trung gian, không tài khoản, không giới hạn dung lượng.">
 <meta name="twitter:image" content="https://gnasvalluk.github.io/SparkDrop/assets/img/og.png">
 <link rel="canonical" href="https://gnasvalluk.github.io/SparkDrop/">
 <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
@@ -70,8 +70,8 @@
           <span class="dot"></span>
           v0.5.2 <span class="pill__sep">·</span> Protocol v6 <span class="pill__sep">·</span> Apache-2.0
         </span>
-        <h1 class="reveal">Gửi file trong LAN.<br><span class="accent">Không qua cloud.</span></h1>
-        <p class="lede reveal">SparkDrop truyền file và cả thư mục giữa Windows, Android, macOS và iOS trong cùng mạng nội bộ. Không server trung gian, không tài khoản, không giới hạn dung lượng.</p>
+        <h1 class="reveal">Gửi file, nhắn tin.<br><span class="accent">Ngay trong LAN.</span></h1>
+        <p class="lede reveal">SparkDrop không chỉ là công cụ gửi file. Đây là không gian chia sẻ riêng tư giữa Windows, Android, macOS và iOS: truyền file lớn có resume, trò chuyện cục bộ, kiểm chứng media trên đĩa và tự chọn tuyến tốt nhất — không cloud, không tài khoản.</p>
         <div class="hero__cta reveal">
           <a class="btn btn--primary" href="https://github.com/GnasValluk/SparkDrop/releases/latest" target="_blank" rel="noopener">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
@@ -94,17 +94,17 @@
         <div class="glow" aria-hidden="true"></div>
         <figure class="window window--hero">
           <div class="window__bar" aria-hidden="true"><span></span><span></span><span></span></div>
-          <img src="assets/img/desktop-home.png" width="2560" height="1600" alt="Trang chủ SparkDrop trên Windows: trạng thái mạng, thiết bị gần đây và các tệp vừa nhận" fetchpriority="high">
+          <img src="assets/img/desktop-conversations.png" width="2560" height="1600" alt="Hội thoại cục bộ và tiến trình truyền trên Windows" fetchpriority="high">
         </figure>
         <figure class="phone phone--hero">
           <div class="phone__notch" aria-hidden="true"></div>
-          <img src="assets/img/mobile-home.png" width="780" height="1688" alt="Trang chủ SparkDrop trên Android">
+          <img src="assets/img/mobile-conversations.png" width="780" height="1688" alt="Hội thoại SparkDrop trên Android">
         </figure>
         <div class="float float--a">
-          <span class="float__icon float__icon--ok">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
+          <span class="float__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H6l-4 3 1.5-5.2A8 8 0 1 1 21 12Z"/><path d="M8 11h8M8 15h5"/></svg>
           </span>
-          <span><b>Resume sau khi rớt mạng</b><small>không gửi lại từ đầu</small></span>
+          <span><b>Trò chuyện cục bộ</b><small>lưu riêng trên máy này</small></span>
         </div>
         <div class="float float--b">
           <span class="float__icon">
@@ -119,7 +119,7 @@
   <section class="strip" aria-label="Thông số nổi bật">
     <div class="container strip__grid">
       <div class="stat reveal"><span class="stat__value">TLS 1.3</span><span class="stat__label">mTLS hai chiều, ghim fingerprint</span></div>
-      <div class="stat reveal"><span class="stat__value">0</span><span class="stat__label">server trung gian, telemetry</span></div>
+      <div class="stat reveal"><span class="stat__value">0</span><span class="stat__label">server trung gian, telemetry, tài khoản</span></div>
       <div class="stat reveal"><span class="stat__value">6</span><span class="stat__label">kiểu kết nối LAN</span></div>
       <div class="stat reveal"><span class="stat__value">4</span><span class="stat__label">nền tảng: Windows, Android, macOS, iOS</span></div>
     </div>
@@ -129,8 +129,8 @@
     <div class="container">
       <header class="section__head">
         <span class="eyebrow reveal">Tính năng</span>
-        <h2 class="reveal">Mọi thứ bạn cần để thả file</h2>
-        <p class="lede reveal">Từ dò thiết bị đến resume sau khi rớt Wi‑Fi — tất cả nằm trong một luồng, không cần cấu hình router.</p>
+        <h2 class="reveal">Không chỉ là gửi file</h2>
+        <p class="lede reveal">Từ dò thiết bị, chọn tuyến, gửi file lớn đến trò chuyện và kiểm chứng media — tất cả trong một không gian riêng tư, không cần cấu hình router.</p>
       </header>
 
       <div class="cards">
@@ -153,9 +153,15 @@
         </article>
 
         <article class="card reveal">
-          <span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
-          <h3>Gửi trước, ghép sau</h3>
-          <p>Thiết bị trong cùng mạng có thể nhận một lần sau khi chấp nhận lời mời — chưa cần ghép đôi trước.</p>
+          <span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H6l-4 3 1.5-5.2A8 8 0 1 1 21 12Z"/><path d="M8 11h8M8 15h5"/></svg></span>
+          <h3>Trò chuyện cục bộ</h3>
+          <p>Thiết bị đã ghép đôi mở hội thoại với tin nhắn, ảnh, video, tệp đính kèm, trạng thái đã gửi, thử lại, huy hiệu chưa đọc và lịch sử lưu riêng trên máy.</p>
+        </article>
+
+        <article class="card reveal">
+          <span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg></span>
+          <h3>Media kiểm chứng trên đĩa</h3>
+          <p>SparkDrop đối chiếu từng tệp đã nhận với kích thước, mtime và hash đã lưu, rồi báo Còn nguyên, Đã xoá hoặc Đã thay đổi — chỉ mở khi còn nguyên vẹn.</p>
         </article>
 
         <article class="card reveal">
@@ -167,7 +173,19 @@
         <article class="card reveal">
           <span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></span>
           <h3>Ghép đôi an toàn</h3>
-          <p>QR dùng một lần hoặc PIN 6 số, xác nhận SAS. Fingerprint lạ bị từ chối trước cả bước kiểm PIN.</p>
+          <p>QR dùng một lần hoặc PIN 6 số kèm xác nhận SAS. Thiết bị trong mạng có thể nhận một lần trước khi ghép; fingerprint lạ bị từ chối trước cả bước kiểm PIN.</p>
+        </article>
+
+        <article class="card reveal">
+          <span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 5 14 2.5-7H21"/></svg></span>
+          <h3>Trung tâm kết nối &amp; chẩn đoán</h3>
+          <p>Gom mọi tuyến LAN, đề xuất, ghim hoặc đổi đường, đo lại và mở bảng mạng hệ điều hành. Chẩn đoán hiển thị tổng lưu lượng, sparkline 60 giây và link yếu.</p>
+        </article>
+
+        <article class="card reveal">
+          <span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3M12 9v3l2 1"/></svg></span>
+          <h3>Đồng hồ &amp; khung đặc biệt</h3>
+          <p>Màn hình vuông/tròn hoặc khung hẹp tự chuyển sang giao diện gọn ba trang vuốt, dải icon, safe inset cho màn tròn và bàn phím số ghép đôi.</p>
         </article>
       </div>
 
@@ -175,7 +193,7 @@
         <div class="route__copy">
           <span class="eyebrow">Định tuyến thông minh</span>
           <h3>Một thiết bị, nhiều đường đi.</h3>
-          <p>SparkDrop không đoán. Nó đo từng tuyến giữa hai máy, hiển thị tốc độ và RTT, rồi đánh dấu tuyến đề xuất bằng ngôn ngữ dễ hiểu. Rớt Wi‑Fi giữa phiên? Phiên tự chuyển sang tuyến còn sống.</p>
+          <p>SparkDrop không đoán. Nó đo từng tuyến giữa hai máy, hiển thị tốc độ và RTT rồi đánh dấu tuyến đề xuất bằng ngôn ngữ dễ hiểu trong Trung tâm kết nối. Rớt Wi‑Fi giữa phiên? Phiên tự chuyển sang tuyến còn sống — hoặc bạn tự ghim và đổi đường.</p>
           <a class="text-link" href="#screens">Xem trong ảnh chụp <span aria-hidden="true">→</span></a>
         </div>
         <div class="route__panel" aria-hidden="true">
@@ -217,13 +235,13 @@
         </li>
         <li class="step reveal">
           <span class="step__no">02</span>
-          <h3>Chọn người nhận</h3>
-          <p>Quét QR hoặc nhập PIN 6 số. Lần sau hai máy tự nhận ra nhau nhờ khoá tin cậy đã lưu.</p>
+          <h3>Kết nối và ghép đôi</h3>
+          <p>Quét QR hoặc nhập PIN 6 số kèm xác nhận SAS. Thiết bị đã ghép đôi tự mở hội thoại; thiết bị lạ có thể nhận một lần trước khi ghép.</p>
         </li>
         <li class="step reveal">
           <span class="step__no">03</span>
-          <h3>Kéo thả và theo dõi</h3>
-          <p>Chọn file hoặc cả thư mục, xem tiến trình từng tệp, tạm dừng, gửi tiếp hoặc huỷ bất cứ lúc nào.</p>
+          <h3>Gửi, nhắn tin, kiểm chứng</h3>
+          <p>Chọn file hoặc cả thư mục, gửi qua tuyến tốt nhất, trò chuyện ngay trong hội thoại và xem tệp đã nhận còn nguyên vẹn trên đĩa — kể cả trên đồng hồ.</p>
         </li>
       </ol>
     </div>
@@ -233,8 +251,8 @@
     <div class="container">
       <header class="section__head">
         <span class="eyebrow reveal">Giao diện</span>
-        <h2 class="reveal">Một ngôn ngữ, mọi nền tảng</h2>
-        <p class="lede reveal">Ba tab, trạng thái thiết bị rõ ràng, tiến trình từng file và chẩn đoán mạng ngay trong app.</p>
+        <h2 class="reveal">Một ngôn ngữ, mọi màn hình</h2>
+        <p class="lede reveal">Hội thoại cục bộ, media kiểm chứng trên đĩa, trung tâm kết nối, chẩn đoán mạng và giao diện riêng cho đồng hồ — cùng một ngôn ngữ trên desktop, điện thoại và khung đặc biệt.</p>
       </header>
 
       <div class="tabs reveal" role="tablist" aria-label="Ảnh chụp theo nền tảng">
@@ -246,6 +264,10 @@
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
           Android
         </button>
+        <button class="tab" id="tab-watch" role="tab" aria-selected="false" aria-controls="panel-watch" data-tab="watch" type="button" tabindex="-1">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/></svg>
+          Đồng hồ
+        </button>
       </div>
 
       <div class="shots reveal" id="panel-desktop" role="tabpanel" aria-labelledby="tab-desktop">
@@ -253,26 +275,29 @@
           <div class="window window--shot">
             <div class="window__bar" aria-hidden="true"><span></span><span></span><span></span></div>
             <button class="shot-btn" type="button" data-lightbox aria-label="Phóng to ảnh chụp">
-              <img class="shots__image" src="assets/img/desktop-home.png" width="2560" height="1600" alt="Trang chủ SparkDrop trên Windows" loading="lazy">
+              <img class="shots__image" src="assets/img/desktop-conversations.png" width="2560" height="1600" alt="Hội thoại cục bộ và tiến trình truyền trên Windows" loading="lazy">
             </button>
           </div>
-          <figcaption class="shots__caption">Trang chủ — trạng thái mạng, việc đang chạy và thiết bị gần đây</figcaption>
+          <figcaption class="shots__caption">Hội thoại — tin nhắn, tệp đính kèm và tiến trình truyền ngay trong luồng</figcaption>
         </figure>
         <div class="thumbs" role="group" aria-label="Chọn ảnh chụp">
-          <button class="thumb is-active" type="button" data-src="assets/img/desktop-home.png" data-caption="Trang chủ — trạng thái mạng, việc đang chạy và thiết bị gần đây" data-alt="Trang chủ SparkDrop trên Windows" aria-pressed="true">
+          <button class="thumb" type="button" data-src="assets/img/desktop-home.png" data-caption="Trang chủ — trạng thái mạng, việc đang chạy và thiết bị gần đây" data-alt="Trang chủ SparkDrop trên Windows" aria-pressed="false">
             <img src="assets/img/desktop-home.png" width="2560" height="1600" alt="" loading="lazy"><span>Trang chủ</span>
           </button>
           <button class="thumb" type="button" data-src="assets/img/desktop-transfers.png" data-caption="Truyền file — tiến trình từng tệp và tuyến đang dùng" data-alt="Màn hình truyền file của SparkDrop trên Windows" aria-pressed="false">
             <img src="assets/img/desktop-transfers.png" width="2560" height="1600" alt="" loading="lazy"><span>Truyền file</span>
           </button>
-          <button class="thumb" type="button" data-src="assets/img/desktop-conversations.png" data-caption="Thiết bị — hội thoại, lời mời nhận và bong bóng truyền" data-alt="Tab thiết bị và hội thoại của SparkDrop trên Windows" aria-pressed="false">
-            <img src="assets/img/desktop-conversations.png" width="2560" height="1600" alt="" loading="lazy"><span>Thiết bị</span>
+          <button class="thumb is-active" type="button" data-src="assets/img/desktop-conversations.png" data-caption="Hội thoại — tin nhắn, tệp đính kèm và tiến trình truyền ngay trong luồng" data-alt="Hội thoại cục bộ trên Windows" aria-pressed="true">
+            <img src="assets/img/desktop-conversations.png" width="2560" height="1600" alt="" loading="lazy"><span>Hội thoại</span>
+          </button>
+          <button class="thumb" type="button" data-src="assets/img/desktop-connection.png" data-caption="Trung tâm kết nối — tuyến khả dụng, tốc độ đo được và đề xuất cho từng thiết bị" data-alt="Trung tâm kết nối của SparkDrop trên Windows" aria-pressed="false">
+            <img src="assets/img/desktop-connection.png" width="2560" height="1600" alt="" loading="lazy"><span>Kết nối</span>
           </button>
           <button class="thumb" type="button" data-src="assets/img/desktop-diagnostics.png" data-caption="Chẩn đoán — tổng lưu lượng, sparkline và trạng thái link" data-alt="Màn hình chẩn đoán mạng của SparkDrop trên Windows" aria-pressed="false">
             <img src="assets/img/desktop-diagnostics.png" width="2560" height="1600" alt="" loading="lazy"><span>Chẩn đoán</span>
           </button>
           <button class="thumb" type="button" data-src="assets/img/desktop-media.png" data-caption="Đa phương tiện — tệp đã nhận được kiểm chứng trên đĩa" data-alt="Màn hình đa phương tiện của SparkDrop trên Windows" aria-pressed="false">
-            <img src="assets/img/desktop-media.png" width="2560" height="1600" alt="" loading="lazy"><span>Đa phương tiện</span>
+            <img src="assets/img/desktop-media.png" width="2560" height="1600" alt="" loading="lazy"><span>Media</span>
           </button>
         </div>
       </div>
@@ -282,25 +307,55 @@
           <div class="phone phone--shot">
             <div class="phone__notch" aria-hidden="true"></div>
             <button class="shot-btn" type="button" data-lightbox aria-label="Phóng to ảnh chụp">
-              <img class="shots__image" src="assets/img/mobile-home.png" width="780" height="1688" alt="Trang chủ SparkDrop trên Android" loading="lazy">
+              <img class="shots__image" src="assets/img/mobile-conversations.png" width="780" height="1688" alt="Hội thoại SparkDrop trên Android" loading="lazy">
             </button>
           </div>
-          <figcaption class="shots__caption">Trang chủ — bảng điều khiển gọn cho màn hình nhỏ</figcaption>
+          <figcaption class="shots__caption">Hội thoại — bong bóng tin nhắn, tệp đính kèm và tiến trình truyền</figcaption>
         </figure>
         <div class="thumbs" role="group" aria-label="Chọn ảnh chụp">
-          <button class="thumb is-active" type="button" data-src="assets/img/mobile-home.png" data-caption="Trang chủ — bảng điều khiển gọn cho màn hình nhỏ" data-alt="Trang chủ SparkDrop trên Android" aria-pressed="true">
+          <button class="thumb is-active" type="button" data-src="assets/img/mobile-conversations.png" data-caption="Hội thoại — bong bóng tin nhắn, tệp đính kèm và tiến trình truyền" data-alt="Hội thoại SparkDrop trên Android" aria-pressed="true">
+            <img src="assets/img/mobile-conversations.png" width="780" height="1688" alt="" loading="lazy"><span>Hội thoại</span>
+          </button>
+          <button class="thumb" type="button" data-src="assets/img/mobile-conversation-list.png" data-caption="Danh sách hội thoại — trạng thái trực tuyến, xem trước tin nhắn và huy hiệu chưa đọc" data-alt="Danh sách hội thoại SparkDrop trên Android" aria-pressed="false">
+            <img src="assets/img/mobile-conversation-list.png" width="780" height="1688" alt="" loading="lazy"><span>Danh sách</span>
+          </button>
+          <button class="thumb" type="button" data-src="assets/img/mobile-home.png" data-caption="Trang chủ — bảng điều khiển gọn cho màn hình nhỏ" data-alt="Trang chủ SparkDrop trên Android" aria-pressed="false">
             <img src="assets/img/mobile-home.png" width="780" height="1688" alt="" loading="lazy"><span>Trang chủ</span>
+          </button>
+          <button class="thumb" type="button" data-src="assets/img/mobile-media.png" data-caption="Đa phương tiện — tệp còn nguyên, đã xoá hoặc đã thay đổi" data-alt="Màn hình đa phương tiện của SparkDrop trên Android" aria-pressed="false">
+            <img src="assets/img/mobile-media.png" width="780" height="1688" alt="" loading="lazy"><span>Media</span>
+          </button>
+          <button class="thumb" type="button" data-src="assets/img/mobile-pair.png" data-caption="Ghép đôi — quét QR hoặc nhập mã 6 số" data-alt="Màn hình ghép đôi của SparkDrop trên Android" aria-pressed="false">
+            <img src="assets/img/mobile-pair.png" width="780" height="1688" alt="" loading="lazy"><span>Ghép đôi</span>
           </button>
           <button class="thumb" type="button" data-src="assets/img/mobile-transfers.png" data-caption="Truyền file — tiến trình và điều khiển ngay trên điện thoại" data-alt="Màn hình truyền file của SparkDrop trên Android" aria-pressed="false">
             <img src="assets/img/mobile-transfers.png" width="780" height="1688" alt="" loading="lazy"><span>Truyền file</span>
           </button>
-          <button class="thumb" type="button" data-src="assets/img/mobile-pair.png" data-caption="Ghép đôi — quét QR hoặc nhập PIN 6 số" data-alt="Màn hình ghép đôi của SparkDrop trên Android" aria-pressed="false">
-            <img src="assets/img/mobile-pair.png" width="780" height="1688" alt="" loading="lazy"><span>Ghép đôi</span>
-          </button>
-          <button class="thumb" type="button" data-src="assets/img/mobile-conversations.png" data-caption="Thiết bị — dải peer và hội thoại" data-alt="Tab thiết bị của SparkDrop trên Android" aria-pressed="false">
-            <img src="assets/img/mobile-conversations.png" width="780" height="1688" alt="" loading="lazy"><span>Thiết bị</span>
-          </button>
         </div>
+      </div>
+
+      <div class="shots" id="panel-watch" role="tabpanel" aria-labelledby="tab-watch" hidden>
+        <figure class="shots__stage">
+          <div class="watch-grid">
+            <button class="watch-card" type="button" data-lightbox aria-label="Phóng to giao diện đồng hồ: Hiện tại">
+              <img src="assets/img/watch-now.png" width="600" height="600" alt="Trang Hiện tại trên đồng hồ" loading="lazy">
+              <span><b>Hiện tại</b><small>Tiến trình truyền, tạm dừng và huỷ</small></span>
+            </button>
+            <button class="watch-card" type="button" data-lightbox aria-label="Phóng to giao diện đồng hồ: Thiết bị">
+              <img src="assets/img/watch-devices.png" width="600" height="600" alt="Trang Thiết bị trên đồng hồ" loading="lazy">
+              <span><b>Thiết bị</b><small>Danh sách gọn, trạng thái trực tuyến</small></span>
+            </button>
+            <button class="watch-card" type="button" data-lightbox aria-label="Phóng to giao diện đồng hồ: Cài đặt">
+              <img src="assets/img/watch-settings.png" width="600" height="600" alt="Trang Cài đặt trên đồng hồ" loading="lazy">
+              <span><b>Cài đặt</b><small>Giao diện và ngôn ngữ</small></span>
+            </button>
+            <button class="watch-card watch-card--wide" type="button" data-lightbox aria-label="Phóng to giao diện khung đặc biệt 400×200">
+              <img src="assets/img/watch-wide.png" width="800" height="400" alt="Trang Hiện tại trên khung đặc biệt 400×200" loading="lazy">
+              <span><b>Khung rộng 400×200</b><small>Dải icon chuyển sang cạnh trái</small></span>
+            </button>
+          </div>
+          <figcaption class="shots__caption">Giao diện đồng hồ &amp; khung đặc biệt — ba trang vuốt, dải icon gọn, safe inset cho màn tròn và bàn phím số ghép đôi. Đã widget-test ở 200×200, 200×400 và 400×200; chưa kiểm thử trên đồng hồ thật.</figcaption>
+        </figure>
       </div>
     </div>
   </section>
@@ -309,19 +364,19 @@
     <div class="container security">
       <div class="security__copy">
         <span class="eyebrow reveal">Bảo mật</span>
-        <h2 class="reveal">Dữ liệu không rời khỏi LAN.</h2>
-        <p class="lede reveal">Không upload, không relay, không telemetry. File đi thẳng từ máy này sang máy kia qua TLS 1.3 hai chiều.</p>
+        <h2 class="reveal">File và tin nhắn không rời khỏi LAN.</h2>
+        <p class="lede reveal">Không upload, không relay, không telemetry. File, media và tin nhắn đi thẳng từ máy này sang máy kia qua TLS 1.3 hai chiều.</p>
         <ul class="checklist reveal">
           <li><b>TLS 1.3 mutual</b> — khoá phiên chỉ tồn tại giữa hai thiết bị.</li>
           <li><b>Ghim fingerprint</b> — fingerprint thay đổi bị từ chối trước khi kiểm PIN.</li>
           <li><b>QR dùng một lần</b> — token 32 byte mới cho mỗi phiên ghép đôi.</li>
-          <li><b>Không tài khoản</b> — không đăng ký, không email, không dữ liệu người dùng.</li>
+          <li><b>Lưu cục bộ</b> — tin nhắn, lịch sử và media nằm trong SQLite/thư mục riêng trên máy, không có tài khoản hay dữ liệu người dùng.</li>
         </ul>
         <a class="text-link" href="https://github.com/GnasValluk/SparkDrop/blob/main/SECURITY.md" target="_blank" rel="noopener">Đọc chính sách bảo mật <span aria-hidden="true">→</span></a>
       </div>
 
       <div class="net reveal" aria-label="Sơ đồ: hai thiết bị trong LAN kết nối TLS, không qua cloud">
-        <div class="net__head"><span>MẠNG LAN CỦA BẠN</span><span class="mono">sparkdrop://v5</span></div>
+        <div class="net__head"><span>MẠNG LAN CỦA BẠN</span><span class="mono">sparkdrop://v6</span></div>
         <div class="net__cloud">
           <span class="net__cross">Không dùng</span>
           <svg viewBox="0 0 96 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 52h46a15 15 0 0 0 2-29.8A23 23 0 0 0 27 24 14 14 0 0 0 26 52Z"/></svg>
@@ -419,7 +474,7 @@
                                      ├─ proto   frame / manifest
                                      ├─ net     discovery / TLS
                                      ├─ engine  chunk / resume / hash
-                                     ├─ store   SQLite trust &amp; history
+                                     ├─ store   SQLite trust, chat &amp; history
                                      ├─ node    runtime + JSON API
                                      ├─ bridge  cdylib / staticlib
                                      └─ cli     nettest / harness</code></pre>
@@ -459,6 +514,18 @@ cargo run -p sparkdrop-cli -- send 192.168.1.20:47200 ./photos \
           <p>Không. Thiết bị được tìm qua mDNS và UDP multicast trong cùng mạng LAN. Nếu mạng chặn multicast, bạn vẫn ghép đôi được bằng IP thủ công hoặc QR.</p>
         </details>
         <details class="reveal">
+          <summary>SparkDrop có phải chỉ để gửi file?</summary>
+          <p>Không. Thiết bị đã ghép đôi có hội thoại riêng với tin nhắn, ảnh, video, tệp đính kèm và lịch sử lưu trên máy; tab Đa phương tiện kiểm chứng tệp nhận được trên đĩa; Trung tâm kết nối cùng Chẩn đoán giúp hiểu đường mạng đang dùng; còn đồng hồ và khung màn hình đặc biệt có giao diện gọn riêng.</p>
+        </details>
+        <details class="reveal">
+          <summary>Media nhận về được kiểm chứng thế nào?</summary>
+          <p>Khi nhận xong, SparkDrop ghi tên, kích thước, mtime và hash vào SQLite cục bộ. Tab Đa phương tiện hỏi lại lõi Rust kiểm tra trên đĩa rồi báo <b>Còn nguyên</b>, <b>Đã xoá</b> hoặc <b>Đã thay đổi</b> — Flutter không tự đọc byte tệp.</p>
+        </details>
+        <details class="reveal">
+          <summary>Đồng hồ thông minh đã được kiểm thử trên máy thật chưa?</summary>
+          <p>Giao diện đồng hồ và khung đặc biệt đã được widget-test ở 200×200, 200×400 và 400×200; chưa kiểm thử trên đồng hồ Wear OS thật. Màn hình có cạnh ngắn ≤ 300 px hoặc tỉ lệ dài/ngắn ≥ 2.5 với cạnh ngắn ≤ 380 px tự chuyển sang giao diện này.</p>
+        </details>
+        <details class="reveal">
           <summary>File lớn nhất có thể gửi là bao nhiêu?</summary>
           <p>Không có giới hạn cứng. File được chia thành chunk 4 MiB trên desktop và 2 MiB trên mobile, tối đa 64 MiB mỗi frame. Phiên bị ngắt sẽ resume từ journal thay vì gửi lại từ đầu.</p>
         </details>
@@ -481,8 +548,8 @@ cargo run -p sparkdrop-cli -- send 192.168.1.20:47200 ./photos \
   <section class="cta-final">
     <div class="container cta-final__inner reveal">
       <img class="cta-final__mark" src="assets/img/logo.svg" width="88" height="88" alt="">
-      <h2>Sẵn sàng thả file?</h2>
-      <p>Tải SparkDrop và gửi thứ đầu tiên trong vòng một phút.</p>
+      <h2>Sẵn sàng chia sẻ riêng tư?</h2>
+      <p>Tải SparkDrop, ghép đôi rồi gửi thứ đầu tiên — hoặc bắt đầu trò chuyện — trong vòng một phút.</p>
       <div class="cta-final__actions">
         <a class="btn btn--primary" href="https://github.com/GnasValluk/SparkDrop/releases/latest" target="_blank" rel="noopener">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
@@ -505,7 +572,7 @@ cargo run -p sparkdrop-cli -- send 192.168.1.20:47200 ./photos \
         <img class="brand__mark" src="assets/img/logo.svg" width="28" height="28" alt="">
         <span class="brand__name">SparkDrop</span>
       </a>
-      <p>Nhanh · Riêng tư · Cục bộ.<br>Truyền file trong LAN, theo cách đơn giản nhất.</p>
+      <p>Nhanh · Riêng tư · Cục bộ.<br>Không gian chia sẻ riêng trong LAN: file, trò chuyện, media.</p>
       <p class="footer__fine">Rust + Flutter · Apache-2.0</p>
     </div>
     <nav class="footer__col" aria-label="Sản phẩm">

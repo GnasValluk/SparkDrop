@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sparkdrop/app.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/routing/app_router.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
@@ -36,18 +37,24 @@ const _desktop = Size(1280, 800);
 const _mobile = Size(390, 844);
 
 class _FakeNode extends NodeController {
-  _FakeNode(this.snapshot, this.historyEntries, this.pairing);
+  _FakeNode(
+    this.snapshot,
+    this.historyEntries,
+    this.pairing,
+    this.chatMessages,
+  );
 
   final NodeSnapshot snapshot;
   final List<HistoryEntry> historyEntries;
+  final List<ChatMessageInfo> chatMessages;
   PairingState? pairing;
 
   @override
   NodeState build() => NodeState(
     snapshot: snapshot,
     loading: false,
-    bridgeVersion: '0.2.1',
-    protocolVersion: 5,
+    bridgeVersion: '0.5.2',
+    protocolVersion: 6,
   );
 
   @override
@@ -61,6 +68,17 @@ class _FakeNode extends NodeController {
 
   @override
   Future<List<HistoryEntry>> history() async => historyEntries;
+
+  @override
+  Future<ChatListResult> chatList({String? peer, int? limit}) async {
+    return ChatListResult(
+      messages: [
+        for (final message in chatMessages)
+          if (peer == null || message.peerId == peer) message,
+      ],
+      revision: 1,
+    );
+  }
 
   @override
   Future<List<MediaEntry>> mediaList() async => _media();
@@ -119,6 +137,8 @@ class _FakeNode extends NodeController {
     warnings: snapshot.warnings,
     pairing: value,
     probe: snapshot.probe,
+    chatRevision: snapshot.chatRevision,
+    chatUnread: snapshot.chatUnread,
   );
 
   void setProbe(ProbeInfo? value) {
@@ -133,6 +153,8 @@ class _FakeNode extends NodeController {
         warnings: current.warnings,
         pairing: current.pairing,
         probe: value,
+        chatRevision: current.chatRevision,
+        chatUnread: current.chatUnread,
       ),
     );
   }
@@ -143,7 +165,7 @@ PairingState _pairingWaiting() => const PairingState(
   state: 'waiting',
   pin: '418203',
   qr:
-      'sparkdrop://pair?v=5&id=8f3c1a7d9e2b4056&fp='
+      'sparkdrop://pair?v=6&id=8f3c1a7d9e2b4056&fp='
       '8f3c1a7d9e2b4056a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718'
       '&ip=192.168.1.10&port=47200&name=Gnas-PC&secret='
       'b7c1e9f0a2d34c56e7f8091a2b3c4d5e',
@@ -354,6 +376,8 @@ NodeSnapshot _snapshot() {
     ],
     offers: const [],
     warnings: const [],
+    chatRevision: 1,
+    chatUnread: const {'77f0e1d2c3b4a596': 2},
     probe: const ProbeInfo(
       state: 'done',
       peerId: '3d5e7f9012345678',
@@ -363,6 +387,71 @@ NodeSnapshot _snapshot() {
       bytesPerSecond: 79891504,
     ),
   );
+}
+
+/// Local conversation history shown in the Devices tab and chat bubbles.
+List<ChatMessageInfo> _chatMessages() {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final nowSeconds = now ~/ 1000;
+  return [
+    ChatMessageInfo(
+      messageId: 'a1b2c3d4e5f607180000000000000001',
+      peerId: '3d5e7f9012345678',
+      direction: 'incoming',
+      sentAt: now - 360000,
+      receivedAt: nowSeconds - 360,
+      text: 'Bộ ảnh chuyến đi đã có chưa? Gửi mình với nhé.',
+      status: 'read',
+    ),
+    ChatMessageInfo(
+      messageId: 'a1b2c3d4e5f607180000000000000002',
+      peerId: '3d5e7f9012345678',
+      direction: 'outgoing',
+      sentAt: now - 300000,
+      receivedAt: nowSeconds - 300,
+      text: 'Có ngay! Mình gửi cả thư mục Holiday Photos.',
+      status: 'delivered',
+    ),
+    ChatMessageInfo(
+      messageId: 'a1b2c3d4e5f607180000000000000003',
+      peerId: '3d5e7f9012345678',
+      direction: 'outgoing',
+      sentAt: now - 240000,
+      receivedAt: nowSeconds - 240,
+      text: '',
+      status: 'delivered',
+      attachments: const [
+        ChatAttachmentInfo(name: 'IMG_4821.jpg', size: 8421376, kind: 'image'),
+      ],
+    ),
+    ChatMessageInfo(
+      messageId: 'a1b2c3d4e5f607180000000000000004',
+      peerId: '3d5e7f9012345678',
+      direction: 'incoming',
+      sentAt: now - 90000,
+      receivedAt: nowSeconds - 90,
+      text: 'Nhận rồi, ảnh nét lắm. Cảm ơn bạn!',
+      status: 'delivered',
+    ),
+    ChatMessageInfo(
+      messageId: 'a1b2c3d4e5f607180000000000000011',
+      peerId: '77f0e1d2c3b4a596',
+      direction: 'incoming',
+      sentAt: now - 60000,
+      receivedAt: nowSeconds - 60,
+      text: 'Bản thiết kế mới đã xong chưa?',
+      status: 'delivered',
+    ),
+    ChatMessageInfo(
+      messageId: 'a1b2c3d4e5f607180000000000000021',
+      peerId: '9a8b7c6d5e4f3021',
+      direction: 'incoming',
+      sentAt: now - 1200000,
+      receivedAt: nowSeconds - 1200,
+      text: 'Đã nhận ảnh, cảm ơn!',
+      status: 'delivered',
+    ),
+  ];
 }
 
 List<HistoryEntry> _history() {
@@ -537,7 +626,12 @@ void main() {
   });
 
   testWidgets('capture every screen on desktop and mobile', (tester) async {
-    final fake = _FakeNode(_snapshot(), _history(), _pairingWaiting());
+    final fake = _FakeNode(
+      _snapshot(),
+      _history(),
+      _pairingWaiting(),
+      _chatMessages(),
+    );
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -546,6 +640,7 @@ void main() {
     await _shootShell(tester, fake);
     await _shootLightTheme(tester);
     await _shootDialogs(tester, fake);
+    await _shootWatch(tester);
     await _shootLogos(tester);
     debugDefaultTargetPlatformOverride = null;
 
@@ -649,22 +744,34 @@ Future<void> _shootShell(WidgetTester tester, _FakeNode fake) async {
     (multiSendRoute, 'send-multi'),
   ];
 
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(SparkDropApp)),
+  );
+
   for (final size in const [
     ('desktop', _desktop, TargetPlatform.windows),
     ('mobile', _mobile, TargetPlatform.android),
   ]) {
     debugDefaultTargetPlatformOverride = size.$3;
     await _resize(tester, size.$2, pixelRatio: 2);
+    // Open the thread with bubbles and a file message on both form factors.
+    container.read(selectedPeerProvider.notifier).select('3d5e7f9012345678');
     for (final route in routes) {
       appRouter.go(route.$1);
       await _settle(tester);
       await _capture(tester, '${size.$1}-${route.$2}');
     }
 
+    // Also keep the phone's full-width conversation list.
+    if (size.$1 == 'mobile') {
+      container.read(selectedPeerProvider.notifier).select(null);
+      appRouter.go('/devices');
+      await _settle(tester);
+      await _capture(tester, 'mobile-conversation-list');
+      container.read(selectedPeerProvider.notifier).select('3d5e7f9012345678');
+    }
+
     // The Devices tab keeps two segments; capture the media one too.
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(SparkDropApp)),
-    );
     appRouter.go('/devices');
     await _settle(tester);
     container.read(devicesViewProvider.notifier).show(DevicesView.media);
@@ -769,6 +876,39 @@ Future<void> _shootDialogs(WidgetTester tester, _FakeNode fake) async {
     await _capture(tester, '${size.$1}-probe-done');
     Navigator.of(context).pop();
     await _settle(tester);
+  }
+}
+
+Future<void> _shootWatch(WidgetTester tester) async {
+  debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  // ignore: invalid_use_of_visible_for_testing_member
+  PlatformIntegration.debugRoundScreen = true;
+  try {
+    await _resize(tester, const Size(300, 300), pixelRatio: 3);
+    appRouter.go('/');
+    await _settle(tester);
+    await tester.pump(const Duration(milliseconds: 350));
+    await _capture(tester, 'watch-now');
+
+    await tester.tap(find.byKey(const ValueKey('watch-nav-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await _capture(tester, 'watch-devices');
+
+    await tester.tap(find.byKey(const ValueKey('watch-nav-2')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await _capture(tester, 'watch-settings');
+
+    // A wide special frame moves the nav strip to the leading edge.
+    await _resize(tester, const Size(400, 200), pixelRatio: 3);
+    appRouter.go('/');
+    await _settle(tester);
+    await tester.pump(const Duration(milliseconds: 350));
+    await _capture(tester, 'watch-wide');
+  } finally {
+    // ignore: invalid_use_of_visible_for_testing_member
+    PlatformIntegration.debugRoundScreen = false;
   }
 }
 

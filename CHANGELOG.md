@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Định vị lại SparkDrop là không gian chia sẻ riêng trong LAN, không chỉ
+  truyền file:** README, mô tả ứng dụng (`app/pubspec.yaml`),
+  `docs/ui-ux-plan.md` và landing page (`site/`) nhấn mạnh trò chuyện cục bộ,
+  media kiểm chứng trên đĩa, Trung tâm kết nối/chẩn đoán và giao diện đồng
+  hồ/khung đặc biệt bên cạnh truyền file lớn có resume. Landing page thêm tab
+  ảnh đồng hồ, ảnh minh hoạ hội thoại và media mới, sửa nhãn `sparkdrop://v6`,
+  bổ sung FAQ và làm mới ảnh OG.
+- **Ảnh chụp mới:** harness `app/tool/screenshots` nạp hội thoại giả để ảnh
+  Devices hiển thị bong bóng tin nhắn/tệp đính kèm, thêm ảnh danh sách hội
+  thoại mobile và bốn ảnh watch/special-frame (`watch-now`, `watch-devices`,
+  `watch-settings`, `watch-wide`); toàn bộ ảnh được render lại.
+
 ## [0.5.2] - 2026-12-17
 
 ### Added

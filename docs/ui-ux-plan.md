@@ -11,7 +11,9 @@
 
 ## 1. Định hướng
 
-SparkDrop truyền file trực tiếp trong mạng nội bộ: **Nhanh · Riêng tư · Cục bộ**.
+SparkDrop là không gian chia sẻ riêng trong mạng nội bộ: gửi file và thư mục,
+trò chuyện giữa thiết bị đã ghép đôi, kiểm chứng media trên đĩa, tự chọn tuyến
+và giao diện riêng cho đồng hồ — **Nhanh · Riêng tư · Cục bộ**.
 
 Giao diện v2 được thiết kế lại từ phản hồi thực tế: bố cục cũ dùng hero radar
 lớn, lưới thiết bị cố định chiều cao, nhiều gradient và logo raster bị răng cưa.

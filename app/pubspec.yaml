@@ -1,5 +1,5 @@
 name: sparkdrop
-description: "SparkDrop — fast, private local-network file transfer."
+description: "SparkDrop — private local-network sharing for files, chat and media."
 publish_to: "none"
 version: 0.5.2+17
 

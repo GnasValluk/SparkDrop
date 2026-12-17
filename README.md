@@ -4,8 +4,8 @@
 
 <h1 align="center">SparkDrop</h1>
 
-<p align="center"><strong>Fast, private file transfer over your local network</strong><br/>
-Windows · Android · macOS · iOS · mutual TLS 1.3 · no account · no size limit.</p>
+<p align="center"><strong>Fast, private local-network space for files, chat and media</strong><br/>
+Windows · Android · macOS · iOS · mutual TLS 1.3 · no account · no cloud.</p>
 
 <p align="center">
   <a href="https://github.com/GnasValluk/SparkDrop/actions/workflows/ci.yml"><img src="https://github.com/GnasValluk/SparkDrop/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -53,32 +53,44 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 ## Features
 
+SparkDrop is more than a one-off file sender: it is a private sharing space
+for the devices on your local network.
+
 - **Local network only:** mDNS and UDP multicast discovery, PIN/QR pairing with SAS confirmation, no relay server.
+- **Local conversations:** paired devices open a thread with text, photos, videos, voice notes and file attachments. Messages show sending, delivered and failed states with retry, unread badges on the device list, local notifications and SQLite-backed history stored on each device; they ride the control channel inside mutual TLS 1.3.
+- **Verified received media:** the Media segment reads each completed receive from SQLite, asks Rust to re-check it on disk (size, mtime and content hash) and labels it intact, missing or modified. Opening a file is only offered while it is intact; Flutter never reads file bytes.
 - **Six links, one flow:** Wi-Fi LAN, Ethernet, USB tethering, hotspot, Android ↔ Android Wi-Fi Direct and manual IP/QR. Every path uses the same TLS 1.3 mutual + pinned fingerprint handshake; manual IP and Wi-Fi Direct still require PIN/SAS when pairing.
 - **Automatic route choice:** every peer advertises all known addresses; SparkDrop measures the routes, labels the recommended/fastest/most stable one with a plain-language reason, and fails over when a route drops.
+- **Connection Center:** one screen for every local link, the routes and recommendation for each peer, pin/unpin a route, re-probe, send over a specific path, and open the OS network/hotspot panel.
 - **Send first, pair later:** devices on the same network can receive a one-off transfer after accepting the prompt, without pairing first.
 - **Secure by default:** mutual TLS 1.3, pinned fingerprints, and changed fingerprints are rejected before the PIN check.
 - **Built for large transfers:** paged manifests, small-file batching, adaptive streams, resume after network loss, pause, resume and cancel.
+- **Diagnostics that make sense:** a live combined throughput gauge for the whole node, a 60-second sparkline, live link chips (SSID, band, channel, adapter rate), a single-device local network test for loopback and each local link kind, and a per-device TLS link test with 8, 32 or 128 MiB payloads.
+- **Send to several devices:** independent sessions to up to three peers on desktop (two on mobile), each with its own progress and cancel controls.
+- **Smartwatches and special frames:** tiny, square, round and unusually narrow or short screens switch automatically to a dedicated watch shell with three swipeable pages, a compact icon strip, circular safe insets for round displays and a numeric-keypad pairing sheet. Normal phones, tablets and desktops keep the tab/rail shell.
+- **Clear device state:** online and offline devices are separated, with an explicit status pill and last-seen time; sending and link tests are disabled while a device is offline.
+- **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
 - **Windows:** system tray, notifications, drag and drop, diagnostics, single instance, first-run setup for language, theme, install folder and desktop shortcut.
 - **Android:** foreground service, multicast lock, SAF picker, app-private receive folder.
-- **Smartwatches and special frames:** tiny, square, round and unusually narrow or short screens switch automatically to a dedicated watch shell with three swipeable pages, a compact icon strip, circular safe insets for round displays and a numeric-keypad pairing sheet. Normal phones, tablets and desktops keep the tab/rail shell.
 - **macOS:** the same desktop shell as Windows, with a universal app bundle and a Rust bridge built as a signed-at-link-time dylib.
 - **iOS:** the same Flutter UI and Rust core, linked as a static library; receiving lands in `Documents/SparkDrop`, visible in the Files app.
-- **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
-- **Clear device state:** online and offline devices are separated, with an explicit status pill and last-seen time; sending and link tests are disabled while a device is offline.
-- **Send to several devices:** independent sessions to up to three peers on desktop (two on mobile), each with its own progress and cancel controls.
-- **Diagnostics that make sense:** a live combined throughput gauge for the whole node, a 60-second sparkline, live link chips (SSID, band, channel, adapter rate), a single-device local network test for loopback and each local link kind, and a per-device TLS link test with 8, 32 or 128 MiB payloads.
-- **Connection Center:** one screen for every local link, the routes and recommendation for each peer, pin/unpin a route, re-probe, and open the OS network/hotspot panel.
 - **Maintenance:** reset the app or uninstall it from Settings.
 
 ## Screenshots
 
 | Desktop | Mobile |
 |---|---|
-| ![Home dashboard](docs/screenshots/desktop-home.png)<br/><sub>Home — status, live work, recent devices and files</sub> | ![Home dashboard on a phone](docs/screenshots/mobile-home.png)<br/><sub>Home — compact dashboard</sub> |
-| ![Devices and conversations](docs/screenshots/desktop-conversations.png)<br/><sub>Devices — conversations, inline offers and transfer bubbles</sub> | ![Conversations on a phone](docs/screenshots/mobile-conversations.png)<br/><sub>Devices — peer strip and conversation</sub> |
-| ![Received media checked on disk](docs/screenshots/desktop-media.png)<br/><sub>Media — received files verified on disk</sub> | ![Received media on a phone](docs/screenshots/mobile-media.png)<br/><sub>Media — intact, missing and modified files</sub> |
-| ![Settings](docs/screenshots/desktop-settings.png)<br/><sub>Settings — language, theme, motion and notifications</sub> | ![Send screen on a phone](docs/screenshots/mobile-send.png)<br/><sub>Send — review items and recipients before sending</sub> |
+| ![Home dashboard](docs/screenshots/desktop-home.png)<br/><sub>Home — device status, live work, recent devices and received files</sub> | ![Home dashboard on a phone](docs/screenshots/mobile-home.png)<br/><sub>Home — compact dashboard</sub> |
+| ![Local conversation](docs/screenshots/desktop-conversations.png)<br/><sub>Devices — local conversation with delivery state, attachments and inline transfers</sub> | ![Conversation list on a phone](docs/screenshots/mobile-conversation-list.png)<br/><sub>Devices — full-width conversation list with unread badges</sub> |
+| ![Received media checked on disk](docs/screenshots/desktop-media.png)<br/><sub>Media — received files verified on disk (intact, missing, modified)</sub> | ![Conversation thread on a phone](docs/screenshots/mobile-conversations.png)<br/><sub>Devices — chat bubbles and inline transfer progress</sub> |
+| ![Connection Center](docs/screenshots/desktop-connection.png)<br/><sub>Connection Center — local links, measured routes and per-device recommendations</sub> | ![Received media on a phone](docs/screenshots/mobile-media.png)<br/><sub>Media — intact, missing and modified files</sub> |
+| ![Settings](docs/screenshots/desktop-settings.png)<br/><sub>Settings — language, theme, motion and notifications</sub> | ![Pairing on a phone](docs/screenshots/mobile-pair.png)<br/><sub>Pairing — QR or six-digit PIN with SAS confirmation</sub> |
+
+Watch and special-frame layouts (widget-tested; physical watch testing pending):
+
+| Now | Devices | Settings | Wide special frame |
+|---|---|---|---|
+| <img src="docs/screenshots/watch-now.png" width="180" alt="Watch Now page"><br/><sub>Now — live transfer with pause and cancel</sub> | <img src="docs/screenshots/watch-devices.png" width="180" alt="Watch Devices page"><br/><sub>Devices — compact peer list</sub> | <img src="docs/screenshots/watch-settings.png" width="180" alt="Watch Settings page"><br/><sub>Settings — theme and language</sub> | <img src="docs/screenshots/watch-wide.png" width="220" alt="Wide special frame"><br/><sub>400×200 wide frame — icon strip on the leading edge</sub> |
 
 The logo animation is rendered from the same vector painter used in the app:
 
@@ -113,6 +125,9 @@ SparkDrop keeps one visual language across every platform:
   gap tag plus an inline pair action. Online devices use a green status pill and
   a solid card; offline devices use a grey pill, dimmed avatar and a "last seen"
   line. The state is never carried by colour alone.
+- **Verified media:** the Media segment lists received files from SQLite and asks
+  Rust to re-check them on disk; each entry is marked intact, missing or
+  modified, and opening is only offered while intact.
 - **Navigation:** three tabs — SparkDrop (send/receive), Devices/Media and
   Settings — as a rail on wide windows and a bottom bar on compact windows and
   mobile; the Devices tab switches between conversations and received media
