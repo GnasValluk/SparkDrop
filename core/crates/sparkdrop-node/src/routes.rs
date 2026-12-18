@@ -156,6 +156,22 @@ impl RouteBook {
         self.entry(&route_key(route)).last_probe = Some(now);
     }
 
+    /// Drop measurements and failure history for routes that no longer belong
+    /// to a live peer address.
+    ///
+    /// Learning is keyed by `kind|host|port` and lives for the whole process.
+    /// After a peer leaves and rejoins on a new DHCP lease, an old successful
+    /// measurement would otherwise outrank the freshly announced route and
+    /// keep trying the stale address (which can even belong to another host
+    /// now, failing TLS pinning). Forgetting old routes on offline transitions
+    /// and primary-address changes keeps fresh discovery order authoritative
+    /// until the new paths are measured themselves.
+    pub(crate) fn forget(&mut self, routes: &[RouteCandidate]) {
+        for route in routes {
+            self.learning.remove(&route_key(route));
+        }
+    }
+
     #[must_use]
     pub(crate) fn cooling(&self, route: &RouteCandidate, now: Instant) -> bool {
         self.learning
@@ -412,6 +428,28 @@ mod tests {
         assert_eq!(ordered.len(), 2);
         let later = now + ROUTE_COOLDOWN + Duration::from_secs(1);
         assert_eq!(book.ordered("peer", &routes, later)[0].kind, LinkKind::Usb);
+    }
+
+    #[test]
+    fn forgetting_route_learning_restores_fresh_discovery_order() {
+        let mut book = RouteBook::default();
+        let now = Instant::now();
+        let old = route("192.168.1.20", LinkKind::WifiLan, "192.168.1.5");
+        let fresh = route("192.168.1.21", LinkKind::WifiLan, "192.168.1.5");
+        book.observe(&old, 2, Some(80_000_000), now);
+        // With stale learning intact the old address wins even when the fresh
+        // discovery address is listed first.
+        assert_eq!(
+            book.ordered("peer", &[fresh.clone(), old.clone()], now)[0]
+                .peer
+                .host,
+            "192.168.1.20"
+        );
+        book.forget(std::slice::from_ref(&old));
+        assert_eq!(
+            book.ordered("peer", &[fresh, old], now)[0].peer.host,
+            "192.168.1.21"
+        );
     }
 
     #[test]

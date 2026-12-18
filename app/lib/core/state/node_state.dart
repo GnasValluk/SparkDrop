@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
@@ -94,12 +96,72 @@ class NodeState {
   }
 }
 
+/// A completed receive whose staging files have not yet been confirmed in the
+/// visible destination. Persisted in SharedPreferences on Android so a failed
+/// SAF copy or denied legacy permission is retried across restarts instead of
+/// silently leaving the files under `Android/data/...`.
+class _PendingReceivePublish {
+  _PendingReceivePublish(this.sessionId, this.sources);
+
+  final String sessionId;
+  List<String> sources;
+
+  Map<String, dynamic> toJson() => {
+    'session_id': sessionId,
+    'sources': sources,
+  };
+
+  static _PendingReceivePublish? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final sessionId = raw['session_id'];
+    if (sessionId is! String || sessionId.isEmpty) return null;
+    final sources = <String>[
+      if (raw['sources'] is List)
+        for (final item in raw['sources'] as List)
+          if (item is String && item.isNotEmpty) item,
+    ];
+    if (sources.isEmpty) return null;
+    return _PendingReceivePublish(sessionId, sources);
+  }
+}
+
+/// Resolve the staged source paths a completed receive wrote.
+///
+/// Rust stores the single-root path already joined into `savePath`; for
+/// multi-root transfers `savePath` is the shared receive root and `roots`
+/// names the top-level entries. Joining a single root a second time yields
+/// `<root>/<root>` (nonexistent), which used to leave every single-file or
+/// single-folder receive stuck in app-private staging.
+@visibleForTesting
+List<String> publishSourcesFor(ActiveTransfer transfer) {
+  final path = transfer.savePath;
+  if (path == null || path.isEmpty) return const [];
+  final separator = Platform.pathSeparator;
+  final roots = transfer.roots;
+  if (roots.length == 1) {
+    final root = roots.first;
+    final alreadyJoined =
+        path == root ||
+        path.endsWith('$separator$root') ||
+        path.endsWith('/$root') ||
+        path.endsWith('\\$root');
+    return [alreadyJoined ? path : '$path$separator$root'];
+  }
+  if (roots.length > 1) {
+    return [for (final root in roots) '$path$separator$root'];
+  }
+  return [path];
+}
+
 final nodeProvider = NotifierProvider<NodeController, NodeState>(
   NodeController.new,
 );
 
 class NodeController extends Notifier<NodeState> {
   static const _pollInterval = Duration(milliseconds: 500);
+  static const _pendingPublishesKey = 'pending_receives';
+  static const _publishedReceivesKey = 'published_receives';
+  static const _maxPublishedReceives = 500;
 
   Timer? _timer;
   bool _polling = false;
@@ -109,6 +171,15 @@ class NodeController extends Notifier<NodeState> {
   final Map<String, String> _transferStates = <String, String>{};
   final Map<String, String> _transferRouteKinds = <String, String>{};
   final Set<String> _publishedReceives = <String>{};
+  final List<String> _publishedOrder = <String>[];
+  final Map<String, _PendingReceivePublish> _pendingPublishes =
+      <String, _PendingReceivePublish>{};
+  bool _publishesLoaded = false;
+  bool _publishPumpRunning = false;
+  int _publishNextAttemptAt = 0;
+  int _publishFailures = 0;
+  String? _lastPublishError;
+  Future<void> _publishWriteChain = Future<void>.value();
   final StreamController<String> _routeSwitches =
       StreamController<String>.broadcast();
   final StreamController<NodeAlert> _alerts =
@@ -155,6 +226,9 @@ class NodeController extends Notifier<NodeState> {
       final config = <String, dynamic>{};
       if (PlatformIntegration.isAndroid) {
         await PlatformIntegration.requestNotificationPermission();
+        // Take the multicast lock before starting the Rust node so its first
+        // discovery packets are not filtered while Wi-Fi power save is active.
+        await PlatformIntegration.acquireMulticast();
         final paths = await PlatformIntegration.paths();
         if (paths != null) {
           config['receive_dir'] = paths.receiveDir;
@@ -180,6 +254,9 @@ class NodeController extends Notifier<NodeState> {
           config['store'] = '$support/sparkdrop.sqlite3';
         }
       }
+      if (PlatformIntegration.isAndroid) {
+        await _loadPublishState();
+      }
       final snapshot = await service.start(config: config);
       final version = await service.bridgeVersion();
       final protocol = await service.protocolVersion();
@@ -191,12 +268,13 @@ class NodeController extends Notifier<NodeState> {
         protocolVersion: protocol,
       );
       if (PlatformIntegration.isAndroid) {
-        await PlatformIntegration.acquireMulticast();
         _lastForegroundText = _foregroundText(snapshot);
         await PlatformIntegration.startForeground(
           title: 'SparkDrop',
           text: _lastForegroundText!,
         );
+        unawaited(PlatformIntegration.prepareReceiveDestination());
+        unawaited(_pumpPublishes());
       }
       _timer?.cancel();
       _timer = Timer.periodic(_pollInterval, (_) => _poll());
@@ -226,7 +304,10 @@ class NodeController extends Notifier<NodeState> {
           clearError: true,
         );
       }
-      if (PlatformIntegration.isAndroid) _updateForeground(snapshot);
+      if (PlatformIntegration.isAndroid) {
+        _updateForeground(snapshot);
+        unawaited(_pumpPublishes());
+      }
       _pollTick += 1;
       if (_pollTick % 4 == 0) unawaited(_refreshPlatformLinks());
     } catch (error) {
@@ -311,6 +392,7 @@ class NodeController extends Notifier<NodeState> {
 
   void _track(NodeSnapshot snapshot) {
     final previous = Map<String, String>.of(_transferRouteKinds);
+    final previousStates = Map<String, String>.of(_transferStates);
     _transferStates
       ..clear()
       ..addEntries(
@@ -318,6 +400,20 @@ class NodeController extends Notifier<NodeState> {
           (transfer) => MapEntry(transfer.sessionId, transfer.state),
         ),
       );
+    // A receive that completed while Flutter was detached from the activity
+    // (or between polls during launch) is already in "completed" state here;
+    // enqueue it explicitly instead of relying on a state transition. Do not
+    // enqueue the same completed row on every later poll: the process keeps
+    // live transfer rows for its whole lifetime, so re-queuing an old session
+    // after its id ages out of the bounded published-id cache would duplicate
+    // it in the visible destination.
+    for (final transfer in snapshot.transfers) {
+      if (transfer.complete &&
+          transfer.direction != 'send' &&
+          previousStates[transfer.sessionId] != 'completed') {
+        _queuePublish(transfer);
+      }
+    }
     _transferRouteKinds.clear();
     for (final transfer in snapshot.transfers) {
       final kind = transfer.route?.kind;
@@ -395,7 +491,7 @@ class NodeController extends Notifier<NodeState> {
       }
       if (transfer.complete) {
         if (transfer.direction != 'send') {
-          unawaited(_publishReceive(transfer));
+          _queuePublish(transfer);
         }
         final title = transfer.direction == 'send'
             ? (vietnamese ? 'Đã gửi xong' : 'Transfer sent')
@@ -574,26 +670,181 @@ class NodeController extends Notifier<NodeState> {
     }
   }
 
-  /// Publish a completed receive into the folder the user chose.
+  /// Queue a completed receive for publishing into the visible destination.
   ///
   /// Rust always receives into app-private external storage. Without this copy
   /// the files live under `Android/data/...`, which most file managers hide.
   /// Only the entries this session wrote are copied: `savePath` is the shared
   /// receive root, so publishing it wholesale would duplicate older sessions.
-  Future<void> _publishReceive(ActiveTransfer transfer) async {
+  /// A session is only marked published after the shell confirms the copy;
+  /// failures stay queued (and persisted) for retry.
+  void _queuePublish(ActiveTransfer transfer) {
     if (!PlatformIntegration.isAndroid) return;
     final path = transfer.savePath;
     if (path == null || path.isEmpty) return;
-    if (!_publishedReceives.add(transfer.sessionId)) return;
-    final sources = transfer.roots.isEmpty
-        ? <String>[path]
-        : [
-            for (final root in transfer.roots)
-              '$path${Platform.pathSeparator}$root',
-          ];
-    // Best effort: History keeps the manual "Save to Downloads" action as a
-    // fallback when a legacy permission prompt was declined.
-    await PlatformIntegration.publishReceived(sources);
+    final sessionId = transfer.sessionId;
+    if (sessionId.isEmpty) return;
+    if (_publishedReceives.contains(sessionId)) return;
+    if (_pendingPublishes.containsKey(sessionId)) return;
+    final sources = publishSourcesFor(transfer);
+    if (sources.isEmpty) return;
+    _pendingPublishes[sessionId] = _PendingReceivePublish(sessionId, sources);
+    _publishNextAttemptAt = 0;
+    _persistPublishState();
+    unawaited(_pumpPublishes());
+  }
+
+  /// Retry pending publishes immediately, e.g. after the user picks a folder.
+  void retryPublishes() {
+    if (!PlatformIntegration.isAndroid) return;
+    _publishFailures = 0;
+    _publishNextAttemptAt = 0;
+    unawaited(_pumpPublishes());
+  }
+
+  Future<void> _loadPublishState() async {
+    if (_publishesLoaded) return;
+    _publishesLoaded = true;
+    try {
+      final published = await PlatformIntegration.readPreference(
+        _publishedReceivesKey,
+      );
+      if (published != null && published.isNotEmpty) {
+        final decoded = jsonDecode(published);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is String && item.isNotEmpty) {
+              if (_publishedReceives.add(item)) {
+                _publishedOrder.add(item);
+              }
+            }
+          }
+        }
+      }
+      final pending = await PlatformIntegration.readPreference(
+        _pendingPublishesKey,
+      );
+      if (pending != null && pending.isNotEmpty) {
+        final decoded = jsonDecode(pending);
+        if (decoded is List) {
+          for (final item in decoded) {
+            final entry = _PendingReceivePublish.fromJson(item);
+            if (entry != null &&
+                !_publishedReceives.contains(entry.sessionId)) {
+              _pendingPublishes[entry.sessionId] = entry;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      debugPrint('sparkdrop: publish state unavailable: $error');
+    }
+  }
+
+  void _markPublished(String sessionId) {
+    if (!_publishedReceives.add(sessionId)) return;
+    _publishedOrder.add(sessionId);
+    final overflow = _publishedOrder.length - _maxPublishedReceives;
+    if (overflow > 0) {
+      for (final old in _publishedOrder.take(overflow)) {
+        _publishedReceives.remove(old);
+      }
+      _publishedOrder.removeRange(0, overflow);
+    }
+  }
+
+  void _persistPublishState() {
+    if (!PlatformIntegration.isAndroid) return;
+    final pending = jsonEncode([
+      for (final entry in _pendingPublishes.values) entry.toJson(),
+    ]);
+    final published = jsonEncode(_publishedOrder);
+    _publishWriteChain = _publishWriteChain
+        .then((_) async {
+          await PlatformIntegration.writePreference(
+            _pendingPublishesKey,
+            pending,
+          );
+          await PlatformIntegration.writePreference(
+            _publishedReceivesKey,
+            published,
+          );
+        })
+        .catchError((Object error) {
+          debugPrint('sparkdrop: publish state save failed: $error');
+        });
+  }
+
+  /// Publish queued receives one at a time, retrying failures with backoff.
+  ///
+  /// The shell returns which source roots still failed, so a partial copy is
+  /// retried without duplicating the roots that already landed.
+  Future<void> _pumpPublishes() async {
+    if (!PlatformIntegration.isAndroid) return;
+    if (_publishPumpRunning || _pendingPublishes.isEmpty || _disposed) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (nowMs < _publishNextAttemptAt) return;
+    _publishPumpRunning = true;
+    try {
+      while (!_disposed && _pendingPublishes.isNotEmpty) {
+        if (DateTime.now().millisecondsSinceEpoch < _publishNextAttemptAt) {
+          break;
+        }
+        final pending = _pendingPublishes.values.first;
+        final result = await PlatformIntegration.publishReceived(
+          pending.sources,
+        );
+        if (_disposed) return;
+        if (result.warning == 'folder_permission_lost') {
+          // The shell dropped the stale SAF selection and wrote to public
+          // Downloads; refresh the label so settings matches reality. Label
+          // sync is best-effort and must not turn a completed publish into a
+          // retry that copies the files twice.
+          try {
+            final label = await PlatformIntegration.receiveFolderName();
+            if (!_disposed && label.isNotEmpty) {
+              await ref.read(receiveFolderProvider.notifier).set(label);
+            }
+          } catch (error) {
+            debugPrint('sparkdrop: receive folder label sync failed: $error');
+          }
+        }
+        if (result.complete) {
+          _pendingPublishes.remove(pending.sessionId);
+          _markPublished(pending.sessionId);
+          _publishFailures = 0;
+          _publishNextAttemptAt = 0;
+          _lastPublishError = null;
+          _persistPublishState();
+          continue;
+        }
+        // Only retry the roots the shell could not write. If it reported no
+        // specific failure (unexpected empty result), retry the whole set.
+        if (result.failed.isNotEmpty) {
+          pending.sources = List<String>.of(result.failed);
+        }
+        _publishFailures += 1;
+        final error = result.error ?? 'publish_failed';
+        if (error != _lastPublishError) {
+          _lastPublishError = error;
+          debugPrint('sparkdrop: receive publish pending: $error');
+        }
+        final baseSeconds = result.permissionDenied ? 30 : 3;
+        final shift = (_publishFailures - 1).clamp(0, 3);
+        final delaySeconds = (baseSeconds * (1 << shift)).clamp(1, 120);
+        _publishNextAttemptAt =
+            DateTime.now().millisecondsSinceEpoch + delaySeconds * 1000;
+        _persistPublishState();
+        break;
+      }
+    } catch (error) {
+      _publishFailures += 1;
+      _lastPublishError = error.toString();
+      _publishNextAttemptAt = DateTime.now().millisecondsSinceEpoch + 15000;
+      debugPrint('sparkdrop: publish pump failed: $error');
+    } finally {
+      _publishPumpRunning = false;
+    }
   }
 
   void _emitAlert(NodeAlert alert) {

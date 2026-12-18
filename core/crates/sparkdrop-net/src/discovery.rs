@@ -53,6 +53,17 @@ pub const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(2);
 /// A peer that has not been seen for this long is dropped from the table.
 pub const PEER_TTL: Duration = Duration::from_secs(20);
 
+/// How often the multicast sockets and mDNS advertisement are reconciled with
+/// the host's current interface list. Wi-Fi reconnects, hotspots and USB
+/// tethering can replace the address after startup; sockets bound to the old
+/// interface never see or reach the new network.
+const NETWORK_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Upper bound on addresses remembered for one peer. The freshest address is
+/// always first; older addresses remain as fallback routes until they age out
+/// of the discovery table.
+const MAX_PEER_ADDRESSES: usize = 8;
+
 /// How recently a peer must have announced to be listed as live by discovery.
 ///
 /// Covers two missed announces plus slack. Once this window passes the node
@@ -456,7 +467,8 @@ impl DiscoveredPeer {
         if self.fingerprint.is_none() {
             self.fingerprint = other.fingerprint;
         }
-        if other.last_seen > self.last_seen {
+        let fresh = other.last_seen > self.last_seen;
+        if fresh {
             self.last_seen = other.last_seen;
             self.name = other.name;
             self.platform = other.platform;
@@ -468,9 +480,24 @@ impl DiscoveredPeer {
         } else if self.app_version.is_empty() && !other.app_version.is_empty() {
             self.app_version = other.app_version;
         }
-        for addr in other.addresses {
-            if !self.addresses.contains(&addr) {
-                self.addresses.push(addr);
+        if fresh {
+            // The address a device just announced from is its current path.
+            // Keep old addresses only as fallback routes, never ahead of the
+            // freshest one, so a reassigned DHCP lease cannot starve probing of
+            // the address the peer actually uses now.
+            let mut merged = other.addresses;
+            for addr in self.addresses.drain(..) {
+                if !merged.contains(&addr) && merged.len() < MAX_PEER_ADDRESSES {
+                    merged.push(addr);
+                }
+            }
+            merged.truncate(MAX_PEER_ADDRESSES);
+            self.addresses = merged;
+        } else {
+            for addr in other.addresses {
+                if !self.addresses.contains(&addr) && self.addresses.len() < MAX_PEER_ADDRESSES {
+                    self.addresses.push(addr);
+                }
             }
         }
         self.sources |= other.sources;
@@ -763,19 +790,26 @@ pub struct DiscoverySession {
     warnings: Vec<String>,
     started: Instant,
     next_announce: Instant,
+    /// IPv4 interface list the multicast listener/senders are currently bound to.
+    ipv4_interfaces: Vec<Ipv4Addr>,
+    /// Addresses included in the current mDNS advertisement.
+    advertised_addresses: Vec<IpAddr>,
+    last_network_check: Instant,
 }
 
 impl DiscoverySession {
     /// Start every mechanism that the host allows.
     pub async fn start(announcement: Option<Announcement>) -> Self {
         let mut warnings = Vec::new();
-        let multicast = match MulticastDiscovery::bind().await {
-            Ok(socket) => Some(socket),
-            Err(error) => {
-                warnings.push(format!("UDP multicast discovery disabled: {error}"));
-                None
-            }
-        };
+        let ipv4_interfaces = local_ipv4_interfaces();
+        let multicast =
+            match MulticastDiscovery::bind_port_with(DISCOVERY_PORT, &ipv4_interfaces).await {
+                Ok(socket) => Some(socket),
+                Err(error) => {
+                    warnings.push(format!("UDP multicast discovery disabled: {error}"));
+                    None
+                }
+            };
         let browser = match MdnsBrowser::start() {
             Ok(browser) => Some(browser),
             Err(error) => {
@@ -783,10 +817,14 @@ impl DiscoverySession {
                 None
             }
         };
+        let mut advertised_addresses = Vec::new();
         let advertiser = if let Some(announcement) = &announcement {
             let addresses = local_addresses();
             match MdnsAdvertiser::start(announcement, &addresses) {
-                Ok(advertiser) => Some(advertiser),
+                Ok(advertiser) => {
+                    advertised_addresses = addresses;
+                    Some(advertiser)
+                }
                 Err(error) => {
                     warnings.push(format!("mDNS advertisement disabled: {error}"));
                     None
@@ -795,6 +833,7 @@ impl DiscoverySession {
         } else {
             None
         };
+        let now = Instant::now();
         Self {
             multicast,
             browser,
@@ -802,8 +841,101 @@ impl DiscoverySession {
             table: DiscoveryTable::new(),
             announcement,
             warnings,
-            started: Instant::now(),
-            next_announce: Instant::now(),
+            started: now,
+            next_announce: now,
+            ipv4_interfaces,
+            advertised_addresses,
+            last_network_check: now,
+        }
+    }
+
+    fn push_warning(&mut self, message: String) {
+        // Interface refreshes retry every two seconds; do not fill the warning
+        // list with the same failure text over and over.
+        if self
+            .warnings
+            .iter()
+            .rev()
+            .take(8)
+            .any(|item| item == &message)
+        {
+            return;
+        }
+        if self.warnings.len() >= 50 {
+            self.warnings.remove(0);
+        }
+        self.warnings.push(message);
+    }
+
+    /// Reconcile discovery sockets and the mDNS advertisement with the host's
+    /// current interfaces. Runs at most every [`NETWORK_REFRESH_INTERVAL`].
+    async fn refresh_network(&mut self) {
+        let now = Instant::now();
+        if now.saturating_duration_since(self.last_network_check) < NETWORK_REFRESH_INTERVAL {
+            return;
+        }
+        self.last_network_check = now;
+
+        let interfaces = local_ipv4_interfaces();
+        let interfaces_changed = interfaces != self.ipv4_interfaces;
+        if interfaces_changed {
+            self.ipv4_interfaces.clone_from(&interfaces);
+        }
+        if self.multicast.is_none() || interfaces_changed {
+            // Drop the old listener first: the fixed discovery port must be
+            // free again before rebinding, especially on Windows where
+            // SO_REUSEADDR does not permit a second exclusive bind cleanly.
+            self.multicast = None;
+            match MulticastDiscovery::bind_port_with(DISCOVERY_PORT, &interfaces).await {
+                Ok(socket) => {
+                    self.multicast = Some(socket);
+                    // Announce immediately on the new network instead of waiting
+                    // for the steady-state interval.
+                    self.next_announce = Instant::now();
+                    self.started = Instant::now();
+                }
+                Err(error) => {
+                    self.push_warning(format!("UDP multicast discovery disabled: {error}"));
+                }
+            }
+        }
+
+        if interfaces_changed || self.browser.is_none() {
+            // mdns-sd owns its own sockets and caches interface addresses. A
+            // daemon started on the old Wi-Fi address would keep answering
+            // queries with a stale route, so restart the browser when the
+            // host interface list changes. Also retry a browser that failed to
+            // start on a host where multicast became available later.
+            if let Some(existing) = self.browser.take() {
+                existing.shutdown();
+            }
+            match MdnsBrowser::start() {
+                Ok(browser) => self.browser = Some(browser),
+                Err(error) => {
+                    self.push_warning(format!("mDNS discovery disabled: {error}"));
+                }
+            }
+        }
+
+        if let Some(announcement) = self.announcement.clone() {
+            let addresses = local_addresses();
+            let changed = addresses != self.advertised_addresses;
+            let missing = self.advertiser.is_none();
+            if changed || missing {
+                if let Some(existing) = self.advertiser.take() {
+                    existing.shutdown();
+                }
+                match MdnsAdvertiser::start(&announcement, &addresses) {
+                    Ok(advertiser) => {
+                        self.advertiser = Some(advertiser);
+                        self.advertised_addresses = addresses;
+                    }
+                    Err(error) => {
+                        self.advertised_addresses.clear();
+                        self.push_warning(format!("mDNS advertisement disabled: {error}"));
+                    }
+                }
+            }
         }
     }
 
@@ -883,6 +1015,7 @@ impl DiscoverySession {
     /// peers stop hearing us after the initial announcement and eventually
     /// expire, which looked like random online/offline flicker.
     pub async fn tick(&mut self) -> usize {
+        self.refresh_network().await;
         let now = Instant::now();
         if self.announcement.is_some() && now >= self.next_announce {
             self.send_announce().await;
@@ -903,6 +1036,7 @@ impl DiscoverySession {
         let started = Instant::now();
         let deadline = started + duration;
         loop {
+            self.refresh_network().await;
             let now = Instant::now();
             if now >= deadline {
                 break;
@@ -1017,6 +1151,7 @@ pub fn local_ipv4_interfaces() -> Vec<Ipv4Addr> {
             }
         }
     }
+    out.sort_by_key(|ip| (address_rank(&IpAddr::V4(*ip)), *ip));
     out
 }
 
@@ -1035,7 +1170,7 @@ pub fn local_addresses() -> Vec<IpAddr> {
             }
         }
     }
-    out.sort_by_key(address_rank);
+    out.sort_by_key(|addr| (address_rank(addr), *addr));
     if out.is_empty() {
         out.push(IpAddr::V4(Ipv4Addr::LOCALHOST));
     }
@@ -1258,6 +1393,26 @@ mod tests {
     }
 
     #[test]
+    fn fresh_announcement_moves_current_address_ahead_of_stale_routes() {
+        let now = Instant::now();
+        let announcement = announcement();
+        let mut table = DiscoveryTable::new();
+        let old = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20));
+        let current = IpAddr::V4(Ipv4Addr::new(10, 0, 5, 9));
+        table.observe(DiscoveredPeer::from_announcement(&announcement, old, now));
+        table.observe(DiscoveredPeer::from_announcement(
+            &announcement,
+            current,
+            now + Duration::from_secs(2),
+        ));
+
+        let peer = table.list().remove(0);
+        assert_eq!(peer.addresses[0], current);
+        assert!(peer.addresses.contains(&old));
+        assert_eq!(peer.addr().expect("addr").host, "10.0.5.9");
+    }
+
+    #[test]
     fn fresh_list_hides_peers_that_stopped_announcing_before_the_table_ttl() {
         let now = Instant::now();
         let announcement = announcement();
@@ -1295,6 +1450,29 @@ mod tests {
         assert_eq!(table.prune(now + Duration::from_secs(4)), 0);
         assert_eq!(table.prune(now + Duration::from_secs(6)), 1);
         assert!(table.is_empty());
+    }
+
+    #[test]
+    fn local_address_lists_are_sorted_deterministically() {
+        let interfaces_a = local_ipv4_interfaces();
+        let interfaces_b = local_ipv4_interfaces();
+        assert_eq!(interfaces_a, interfaces_b);
+        assert!(
+            interfaces_a
+                .windows(2)
+                .all(|pair| (address_rank(&IpAddr::V4(pair[0])), pair[0])
+                    <= (address_rank(&IpAddr::V4(pair[1])), pair[1])),
+            "local_ipv4_interfaces must be stably ordered: {interfaces_a:?}"
+        );
+        let addresses_a = local_addresses();
+        let addresses_b = local_addresses();
+        assert_eq!(addresses_a, addresses_b);
+        assert!(
+            addresses_a
+                .windows(2)
+                .all(|pair| (address_rank(&pair[0]), pair[0]) <= (address_rank(&pair[1]), pair[1])),
+            "local_addresses must be stably ordered: {addresses_a:?}"
+        );
     }
 
     #[test]

@@ -54,10 +54,12 @@ bộ. `PROTOCOL_VERSION = 6`; peer v5 bị từ chối trước `OFFER`. Máy nh
 chung một listener mutual TLS cho nhiều phiên chuyển tệp và chat đồng thời, định
 tuyến các kết nối data theo `session_token`. Thiết bị được coi là online khi
 còn announce trong 5 s gần nhất; nếu im lặng quá 3 s node kiểm tra thêm bằng một
-kết nối TCP ngắn tới cổng điều khiển của peer, và chỉ báo offline sau 8 s không
-có bằng chứng sống hoặc khi kiểm tra thất bại (mất gói multicast đơn lẻ không
-làm thiết bị nhảy offline). Sau đó thiết bị đã ghép đôi chuyển sang offline kèm
-địa chỉ đã nhớ thay vì biến mất.
+probe TLS mutual ghim fingerprint tới cổng điều khiển của peer kèm `PING`/`PONG`
+để xác nhận đúng danh tính, và chỉ báo offline sau 8 s không có bằng chứng sống
+hoặc khi probe thất bại (mất gói multicast đơn lẻ không làm thiết bị nhảy
+offline). Bản ghi discovery cũ hơn thời điểm probe thất bại bị bỏ qua. Sau đó
+thiết bị đã ghép đôi chuyển sang offline kèm địa chỉ đã nhớ thay vì biến mất.
+Không có thay đổi wire protocol cho các hành vi discovery/probe này.
 
 ## 1. Tổng quan
 

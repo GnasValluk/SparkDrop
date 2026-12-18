@@ -1388,7 +1388,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String pairToChatBody(String name) {
-    return 'Chỉ thiết bị tin cậy mới gửi được tin nhắn và tệp. Ghép đôi với $name bằng mã PIN hoặc QR.';
+    return 'Trò chuyện yêu cầu ghép đôi. Bạn vẫn có thể gửi tệp tới $name mà không cần ghép đôi — máy nhận sẽ hỏi chấp nhận. Ghép đôi bằng mã PIN hoặc QR để bật trò chuyện.';
   }
 
   @override

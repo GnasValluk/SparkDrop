@@ -616,7 +616,7 @@
     }
   },
   "pairToChatTitle": "Pair to chat",
-  "pairToChatBody": "Only trusted devices can exchange messages and files. Pair with {name} using a PIN or QR code.",
+  "pairToChatBody": "Chat requires a paired device. You can still send files to {name} without pairing — the receiver will be asked to accept. Pair with a PIN or QR code to enable chat.",
   "@pairToChatBody": {
     "placeholders": {
       "name": { "type": "String" }

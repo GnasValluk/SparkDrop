@@ -25,9 +25,11 @@ enum _ComposeAction { files, folder, path, paste }
 /// The conversation surface of the Devices tab: a list of machines and a
 /// chat-like thread per device backed by locally persisted messages.
 ///
-/// Chat and file sending require a paired (trusted) device. Unpaired devices
-/// stay visible with an inline pairing prompt. Text and file sends are stored
-/// as local messages like a messaging app; several sends can run concurrently.
+/// Sending files works with unpaired nearby devices (the receiver confirms the
+/// offer). Chat requires a paired (trusted) device; unpaired devices keep an
+/// inline prompt with both "Send files" and "Pair now". Text and file sends are
+/// stored as local messages like a messaging app; several sends can run
+/// concurrently.
 class ConversationsView extends ConsumerStatefulWidget {
   const ConversationsView({super.key});
 
@@ -391,27 +393,21 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
   }
 
   Future<void> _sendPaths(PeerDevice peer, List<String> paths) async {
-    if (!peer.trusted) {
-      if (mounted) {
-        showSparkNotice(
-          context,
-          message: AppLocalizations.of(context).pairToChatTitle,
-          kind: SparkNoticeKind.warning,
-        );
-      }
-      return;
-    }
     try {
-      final attachments = <Map<String, dynamic>>[];
-      for (final path in paths) {
-        attachments.add(await _attachmentForPath(path));
-      }
       final notifier = ref.read(nodeProvider.notifier);
       await notifier.send(peer: peer.id, paths: paths);
-      try {
-        await notifier.chatSend(peer: peer.id, attachments: attachments);
-      } catch (_) {
-        // The transfer is already running; transfer history still records it.
+      // Unpaired receivers get the offer prompt and have no chat thread; only
+      // paired peers get a local chat record alongside the transfer.
+      if (peer.trusted) {
+        final attachments = <Map<String, dynamic>>[];
+        for (final path in paths) {
+          attachments.add(await _attachmentForPath(path));
+        }
+        try {
+          await notifier.chatSend(peer: peer.id, attachments: attachments);
+        } catch (_) {
+          // The transfer is already running; transfer history still records it.
+        }
       }
       _scheduleHistoryRefresh(delayMs: 150);
       _scheduleMessagesRefresh(delayMs: 50);
@@ -1105,7 +1101,13 @@ class _ThreadPane extends StatelessWidget {
           ),
         ),
         if (!peer.trusted)
-          _PairGate(peer: peer, enabled: !ending, onPair: onPair)
+          _PairGate(
+            peer: peer,
+            enabled: !ending,
+            online: online,
+            onSendFiles: onCompose,
+            onPair: onPair,
+          )
         else
           _Composer(
             peer: peer,
@@ -1550,11 +1552,15 @@ class _PairGate extends StatelessWidget {
   const _PairGate({
     required this.peer,
     required this.enabled,
+    required this.online,
+    required this.onSendFiles,
     required this.onPair,
   });
 
   final PeerDevice peer;
   final bool enabled;
+  final bool online;
+  final VoidCallback onSendFiles;
   final VoidCallback onPair;
 
   @override
@@ -1562,6 +1568,7 @@ class _PairGate extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
+    final canSendFiles = enabled && online;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         SparkSpacing.lg,
@@ -1579,34 +1586,55 @@ class _PairGate extends StatelessWidget {
               borderRadius: BorderRadius.circular(SparkRadii.md),
               border: Border.all(color: palette.border),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.link_rounded,
-                  size: SparkSizes.iconMd,
-                  color: palette.textTertiary,
-                ),
-                const SizedBox(width: SparkSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l10n.pairToChatTitle, style: text.titleSmall),
-                      const SizedBox(height: 2),
-                      Text(
-                        l10n.pairToChatBody(peer.name),
-                        style: text.bodySmall?.copyWith(
-                          color: palette.textTertiary,
-                        ),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.link_rounded,
+                      size: SparkSizes.iconMd,
+                      color: palette.textTertiary,
+                    ),
+                    const SizedBox(width: SparkSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(l10n.pairToChatTitle, style: text.titleSmall),
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n.pairToChatBody(peer.name),
+                            style: text.bodySmall?.copyWith(
+                              color: palette.textTertiary,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: SparkSpacing.sm),
-                FilledButton(
-                  onPressed: enabled ? onPair : null,
-                  child: Text(l10n.pairNow),
+                const SizedBox(height: SparkSpacing.sm),
+                Wrap(
+                  spacing: SparkSpacing.sm,
+                  runSpacing: SparkSpacing.xs,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: enabled ? onPair : null,
+                      child: Text(l10n.pairNow),
+                    ),
+                    FilledButton.icon(
+                      onPressed: canSendFiles ? onSendFiles : null,
+                      icon: const Icon(
+                        Icons.send_rounded,
+                        size: SparkSizes.iconSm,
+                      ),
+                      label: Text(l10n.sendFilesTitle),
+                    ),
+                  ],
                 ),
               ],
             ),

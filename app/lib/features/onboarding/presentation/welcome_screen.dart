@@ -8,6 +8,7 @@ import 'package:sparkdrop/core/desktop/app_installer.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/app_preferences.dart';
 import 'package:sparkdrop/core/state/app_state.dart';
+import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_logo.dart';
@@ -241,6 +242,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       final name = picked.name;
       if (name == null) return;
       await ref.read(receiveFolderProvider.notifier).set(name);
+      ref.read(nodeProvider.notifier).retryPublishes();
     } catch (error) {
       if (mounted) _toast('$error');
     }

@@ -117,7 +117,11 @@ discovery::DiscoverySession
 - Discovery chỉ gợi ý địa chỉ và fingerprint; quyết định tin cậy nằm ở SAS + trust store.
 - Gửi một lần: peer đang online nhưng chưa ghép đôi vẫn dùng được; TLS ghim vào
   fingerprint discovery và bên nhận quyết định qua hộp thoại OFFER. Chỉ thiết bị
-  đã ghép đôi mới có thể bật `auto_accept`.
+  đã ghép đôi mới có thể bật `auto_accept`. Trò chuyện vẫn yêu cầu ghép đôi.
+- Khi lưu kết quả ghép đôi, node lấy địa chỉ từ dòng discovery đang online (nếu
+  có), giữ `paired_at`/`auto_accept` cũ, đánh dấu dòng live là trusted và làm
+  mới bảng peer ngay trong cùng bước tuần tự hoá với tick discovery; dòng offline
+  không ghi đè địa chỉ đã nhớ trong trust store.
 - Hộp thoại ghép đôi luôn cho đổi giữa **Máy này hiện mã** (QR + mã 6 số) và
   **Nhập mã máy kia** (quét QR, chọn thiết bị gần đây hoặc nhập địa chỉ + mã),
   nên không cần biết trước máy nào quét máy nào. Mobile quét QR bằng
@@ -125,20 +129,26 @@ discovery::DiscoverySession
 - Announce phát trên mọi interface IPv4 (mỗi 1 s trong 10 s đầu, sau đó mỗi
   2 s); bản ghi trùng `device_id` chỉ hiện một lần. Node đánh dấu online theo
   thời điểm announce thật (`last_seen` không bị làm mới theo nhịp tick): nghe
-  trong 5 s gần nhất là online; im lặng từ 3 s thì node tự mở một kết nối TCP
-  ngắn tới địa chỉ của peer để xác nhận thiết bị còn sống (mất gói multicast
-  không còn làm peer nhảy offline), và chỉ chuyển offline khi quá 8 s không có
-  bằng chứng sống hoặc kết nối xác nhận thất bại. Snapshot cũng tự áp ngưỡng 8 s
-  nên không thể kẹt trạng thái online nếu vòng discovery đứng. `last_seen` của
-  thiết bị đã ghép đôi được ghi vào trust store (tối đa mỗi 30 s và khi chuyển
-  offline) để "thấy lần cuối" đúng sau khi khởi động lại.
+  trong 5 s gần nhất là online; im lặng từ 3 s thì node tự mở một probe TLS
+  mutual ghim fingerprint tới địa chỉ của peer và kiểm tra `PING`/`PONG` để xác
+  nhận đúng thiết bị còn sống (mất gói multicast không còn làm peer nhảy
+  offline; IP cũ bị máy khác chiếm sẽ trượt fingerprint), và chỉ chuyển offline
+  khi quá 8 s không có bằng chứng sống hoặc probe thất bại. Bản ghi discovery
+  cũ hơn thời điểm probe thất bại bị bỏ qua để không làm peer “sống lại”.
+  Snapshot cũng tự áp ngưỡng 8 s nên không thể kẹt trạng thái online nếu vòng
+  discovery đứng. `last_seen` của thiết bị đã ghép đôi được ghi vào trust store
+  (tối đa mỗi 30 s và khi chuyển offline) để "thấy lần cuối" đúng sau khi khởi
+  động lại.
 - Bảng discovery giữ mọi địa chỉ nguồn của một `device_id`; `PeerView.addresses[]`
   dedup theo `host:port` rồi ghép với `LocalLink` cùng subnet thành
-  `RouteCandidate` (USB, hotspot, Wi-Fi Direct, Wi-Fi/Ethernet). Đường có ưu tiên
-  cold-start cao hơn đứng đầu và vẫn giữ `address` cho client cũ.
+  `RouteCandidate` (USB, hotspot, Wi-Fi Direct, Wi-Fi/Ethernet). Đường mới nhất
+  và ưu tiên cold-start đứng đầu, vẫn giữ `address` cho client cũ.
 - Khi discovery im lặng (USB, hotspot, Wi-Fi Direct), node thử các địa chỉ đã lưu
   trong `trusted_devices.addresses`. Send và probe đi lần lượt qua route set;
-  lỗi TLS/pinning dừng failover thay vì che mất sai lệch danh tính.
+  lỗi TLS/pinning dừng failover thay vì che mất sai lệch danh tính. Khi thiết bị
+  chuyển offline hoặc đổi địa chỉ chính, học tuyến đo được của địa chỉ cũ bị
+  quên (`RouteBook::forget`) để đường mới thắng; gửi tới thiết bị đã ghép đang
+  online chỉ dùng địa chỉ live, còn offline báo rõ thay vì thử đường đã nhớ.
 
 ### Link provider và chọn đường
 

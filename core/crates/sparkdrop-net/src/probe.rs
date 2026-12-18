@@ -245,6 +245,64 @@ pub async fn probe_routes(
     Err(last_error.unwrap_or_else(|| NetError::Protocol("no route candidates".into())))
 }
 
+/// Verify that the SparkDrop control plane at `host:port` still holds the
+/// pinned identity.
+///
+/// A plain TCP connect proves only that *something* listens on an address. A
+/// stale DHCP lease reassigned to another host, or a port reused by another
+/// service, would otherwise keep a departed device "online". This probe
+/// completes a mutual TLS handshake pinned to `expected`, checks the
+/// `HELLO`/`HELLO_ACK` fingerprint, and finishes with a cheap `PING`/`PONG`
+/// round trip plus the clean `CANCEL` teardown the receiver recognises.
+pub async fn verify_peer_identity(
+    host: &str,
+    port: u16,
+    identity: &Identity,
+    expected: [u8; 32],
+    budget: Duration,
+) -> bool {
+    let Ok(config) = identity.client_config(Some(expected)) else {
+        return false;
+    };
+    let connector = TlsConnector::from(config);
+    let addr = PeerAddr::new(host.to_owned(), port);
+    let attempt = async {
+        let mut stream = connect_tls_via(&connector, &addr, None).await?;
+        let peer = peer_fingerprint(stream.get_ref().1.peer_certificates())?;
+        if peer != expected {
+            return Ok::<bool, NetError>(false);
+        }
+        write_control(
+            &mut stream,
+            &ControlMessage::Hello(hello_for(identity, "SparkDrop")),
+        )
+        .await?;
+        let ack = read_control(&mut stream).await?;
+        let ControlMessage::HelloAck(hello) = ack else {
+            return Ok(false);
+        };
+        check_version(&hello)?;
+        if hello.fingerprint != expected {
+            return Ok(false);
+        }
+        let nonce = rand_nonce();
+        write_control(&mut stream, &ControlMessage::Ping { nonce }).await?;
+        let reply = read_control(&mut stream).await?;
+        let verified = matches!(reply, ControlMessage::Pong { nonce: echoed } if echoed == nonce);
+        if verified {
+            let _ = write_control(
+                &mut stream,
+                &ControlMessage::Cancel {
+                    reason: "probe complete".to_owned(),
+                },
+            )
+            .await;
+        }
+        Ok(verified)
+    };
+    matches!(timeout(budget, attempt).await, Ok(Ok(true)))
+}
+
 fn rand_nonce() -> u64 {
     let mut bytes = [0_u8; 8];
     if rustls::crypto::ring::default_provider()
@@ -255,4 +313,67 @@ fn rand_nonce() -> u64 {
         return 0;
     }
     u64::from_le_bytes(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, atomic::AtomicBool};
+
+    use sparkdrop_proto::ConflictPolicy;
+    use tokio::net::TcpListener;
+
+    use super::*;
+    use crate::{AcceptSessionFn, Identity, InboundOptions, serve_incoming};
+
+    #[tokio::test]
+    async fn identity_probe_accepts_only_the_pinned_peer() {
+        let server_identity = Identity::generate().expect("server identity");
+        let server_fp = server_identity.fingerprint();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let accept: AcceptSessionFn = Arc::new(|_: &sparkdrop_proto::Offer, _: [u8; 32]| None);
+        let options = Arc::new(InboundOptions {
+            device_name: "probe-target".to_owned(),
+            out_dir: dir.path().join("received"),
+            conflict: ConflictPolicy::Rename,
+            max_bytes: crate::DEFAULT_MAX_BYTES,
+            max_items: crate::DEFAULT_MAX_ITEMS,
+            limiter: None,
+            accept,
+            on_outcome: Arc::new(|_| {}),
+            on_chat: None,
+        });
+        let running = Arc::new(AtomicBool::new(true));
+        let task = tokio::spawn(async move {
+            serve_incoming(&listener, &server_identity, options, running).await;
+        });
+
+        let client_identity = Identity::generate().expect("client identity");
+        assert!(
+            verify_peer_identity(
+                "127.0.0.1",
+                port,
+                &client_identity,
+                server_fp,
+                Duration::from_secs(3),
+            )
+            .await,
+            "the pinned identity must verify"
+        );
+
+        let wrong = Identity::generate().expect("wrong identity").fingerprint();
+        assert!(
+            !verify_peer_identity(
+                "127.0.0.1",
+                port,
+                &client_identity,
+                wrong,
+                Duration::from_secs(3),
+            )
+            .await,
+            "a different certificate fingerprint must be rejected"
+        );
+        task.abort();
+    }
 }

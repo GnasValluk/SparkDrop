@@ -36,6 +36,7 @@ use sparkdrop_net::{
     SessionCommand, TrustLookup, format_sas, hex_fingerprint, hex_session, local_addresses,
     local_links, pair_connect_timeout, pair_listen_timeout, parse_fingerprint, parse_session,
     probe_route, random_pairing_secret, random_session, send_chat, send_path, serve_incoming,
+    verify_peer_identity,
 };
 use sparkdrop_net::{FileEvent, FileStatus, diag_error, diag_info, diag_warn};
 use sparkdrop_proto::{
@@ -356,23 +357,27 @@ const MULTI_PATH_STREAMS: usize = 2;
 /// Chat text and attachment limits validated on both sides.
 const MAX_CHAT_TEXT_BYTES: usize = 16 * 1024;
 const MAX_CHAT_ATTACHMENTS: usize = 16;
-/// Silence after which a peer is actively verified over TCP instead of being
-/// trusted to the (possibly lossy) multicast stream.
+/// Silence after which a peer is actively verified with a pinned TLS identity
+/// probe instead of being trusted to the (possibly lossy) multicast stream.
 ///
 /// Discovery drops a peer at `PRESENCE_TTL` (~5 s), so the check normally
 /// starts right when the announce stream stops. A device that is still up but
-/// on a Wi-Fi link that dropped a few multicasts answers the connect and stays
-/// online; a device that was shut down fails the connect and goes offline in
-/// ~1 s instead of lingering.
+/// on a Wi-Fi link that dropped a few multicasts answers the probe and stays
+/// online; a device that was shut down, or an address that was reassigned to a
+/// different host, fails the probe and goes offline promptly instead of
+/// lingering.
 const PRESENCE_VERIFY_AFTER_SECS: i64 = 3;
 /// Hard cutoff: without any evidence of life (a fresh announce or a successful
-/// TCP presence check) for this long, the row is shown offline.
+/// identity probe) for this long, the row is shown offline.
 ///
 /// Also applied when building the snapshot, so a stalled discovery thread can
 /// never leave a device stuck on "online" forever.
 const PRESENCE_OFFLINE_SECS: i64 = 8;
-/// How long one TCP presence check may take across all candidate addresses.
+/// How long one identity presence check may take across all candidate addresses.
 const PRESENCE_CHECK_TIMEOUT: Duration = Duration::from_millis(1200);
+/// Keep failed-probe markers longer than the discovery table TTL so a stale
+/// discovery record cannot revive a guest after its offline row was dropped.
+const PRESENCE_FAILURE_RETENTION: Duration = Duration::from_secs(60);
 /// Persist `last_seen` at most this often while a paired peer stays online.
 const LAST_SEEN_PERSIST_SECS: i64 = 30;
 /// Smallest chat/layout limits shared with the node tests.
@@ -393,8 +398,17 @@ struct Shared {
     /// refreshes (trust changes, probe completion) cannot lose each other's
     /// updates.
     refresh_lock: Mutex<()>,
-    /// Peers with an in-flight TCP presence check, at most one per device.
+    /// Peers with an in-flight presence check, at most one per device.
     presence_checks: Mutex<HashSet<String>>,
+    /// Monotonic instant of the last evidence of life for each peer id: a
+    /// discovery announcement or a successful identity-checked TLS probe.
+    /// Keeping sub-second monotonic evidence avoids the timestamp rounding and
+    /// stale-update races that made online/offline state flap.
+    presence_evidence: Mutex<HashMap<String, Instant>>,
+    /// Monotonic instant when the last identity-checked probe for a peer
+    /// failed. Discovery entries received at or before that instant are stale
+    /// and must not flip the row back online until a genuinely new announce.
+    presence_failures: Mutex<HashMap<String, Instant>>,
     /// Handle used to run route probes without blocking the UI thread.
     runtime: tokio::runtime::Handle,
     probe_running: AtomicBool,
@@ -747,6 +761,8 @@ impl NodeService {
             routes: Mutex::new(book),
             refresh_lock: Mutex::new(()),
             presence_checks: Mutex::new(HashSet::new()),
+            presence_evidence: Mutex::new(HashMap::new()),
+            presence_failures: Mutex::new(HashMap::new()),
             runtime: self.runtime.handle().clone(),
             probe_running: AtomicBool::new(false),
             bench_running: AtomicBool::new(false),
@@ -1482,29 +1498,32 @@ impl NodeService {
             .iter()
             .find(|item| bytes_hex(&item.device_id).starts_with(peer))
         {
-            let live_addresses = {
+            let record_id = bytes_hex(&record.device_id);
+            let live_row = {
                 let live = shared.live.lock().map_err(|_| "live state".to_owned())?;
-                live.peers
-                    .iter()
-                    .find(|item| item.id == bytes_hex(&record.device_id))
-                    .map_or_else(Vec::new, |item| item.addresses.clone())
+                live.peers.iter().find(|item| item.id == record_id).cloned()
             };
-            let links = local_links();
-            // Discovery may be blocked on USB/hotspot/P2P networks or a peer
-            // may have just moved between networks. Keep remembered paths as
-            // fallbacks even while live discovery has a (possibly stale) row.
-            let mut merged = live_addresses;
-            for address in record.addresses.iter().map(stored_address_view) {
-                if !merged
-                    .iter()
-                    .any(|existing| existing.host == address.host && existing.port == address.port)
-                {
-                    merged.push(address);
-                }
-            }
-            let routes = routes_from_views(&merged, &links);
-            if routes.is_empty() {
+            let Some(live_row) = live_row else {
                 return Err(format!("peer {} is offline", record.name));
+            };
+            if !live_row.online {
+                return Err(format!("peer {} is offline", record.name));
+            }
+            let links = local_links();
+            // While a peer is online, discovery (validated by identity probes)
+            // is the address authority. Remembered store addresses are only a
+            // fallback when the live row has no addresses at all; merging them
+            // unconditionally kept sending to stale DHCP leases after a
+            // leave/rejoin instead of reporting the fresh live path.
+            let routes = if !live_row.addresses.is_empty() {
+                routes_from_views(&live_row.addresses, &links)
+            } else {
+                let base: Vec<PeerAddressView> =
+                    record.addresses.iter().map(stored_address_view).collect();
+                routes_from_views(&base, &links)
+            };
+            if routes.is_empty() {
+                return Err(format!("peer {} has no usable address", record.name));
             }
             return resolved_target(
                 routes,
@@ -2588,35 +2607,72 @@ fn sas_confirm(shared: Arc<Shared>) -> sparkdrop_net::SasConfirm {
 }
 
 fn save_paired(shared: &Arc<Shared>, peer: &sparkdrop_net::PairedPeer) {
-    let Ok(store) = shared.store.lock() else {
+    // Serialize the whole trust + address + row update with discovery ticks so
+    // a tick cannot rebuild rows from the old store between the two steps.
+    let Ok(_refresh_guard) = shared.refresh_lock.lock() else {
         return;
     };
+    save_paired_locked(shared, peer);
+}
+
+/// Inner pairing save; the caller holds `Shared::refresh_lock`.
+fn save_paired_locked(shared: &Arc<Shared>, peer: &sparkdrop_net::PairedPeer) {
+    let id = bytes_hex(&peer.device_id);
+    // If discovery already sees the peer, keep its current addresses and mark
+    // the live row trusted in the same step. Pairing itself runs on an
+    // ephemeral port, so discovery is the source of transfer addresses; doing
+    // this immediately (and refreshing rows before returning) avoids a window
+    // where the trusted row exists without a usable address.
+    let live_row = shared
+        .live
+        .lock()
+        .ok()
+        .and_then(|live| live.peers.iter().find(|item| item.id == id).cloned());
+    let live_addresses: Vec<StoredAddress> = live_row
+        .as_ref()
+        .filter(|row| row.online)
+        .map(|row| row.addresses.iter().map(stored_from_view).collect())
+        .unwrap_or_default();
     let now = now_unix();
-    let mut device = TrustedDevice::new(
-        peer.device_id,
-        peer.name.clone(),
-        platform_str(peer.platform),
-        peer.fingerprint,
-        now,
-    );
-    if let Ok(Some(existing)) = store.get(peer.device_id) {
-        device.paired_at = existing.paired_at;
-        device.auto_accept = existing.auto_accept;
+    {
+        let Ok(store) = shared.store.lock() else {
+            return;
+        };
+        let mut device = TrustedDevice::new(
+            peer.device_id,
+            peer.name.clone(),
+            platform_str(peer.platform),
+            peer.fingerprint,
+            now,
+        );
+        if let Ok(Some(existing)) = store.get(peer.device_id) {
+            device.paired_at = existing.paired_at;
+            device.auto_accept = existing.auto_accept;
+        }
+        device.last_seen = Some(now);
+        if !live_addresses.is_empty() {
+            device.addresses = live_addresses.clone();
+        }
+        if let Err(error) = store.upsert(&device) {
+            shared.push_warning(format!("trust store: {error}"));
+        }
+        if !live_addresses.is_empty() {
+            if let Err(error) = store.set_addresses(peer.device_id, &live_addresses) {
+                shared.push_warning(format!("trust store addresses: {error}"));
+            }
+        }
     }
-    device.last_seen = Some(now);
-    if let Err(error) = store.upsert(&device) {
-        shared.push_warning(format!("trust store: {error}"));
-    }
-    drop(store);
     shared.update(|live| {
-        if let Some(view) = live
-            .peers
-            .iter_mut()
-            .find(|item| item.id == bytes_hex(&peer.device_id))
-        {
+        if let Some(view) = live.peers.iter_mut().find(|item| item.id == id) {
             view.trusted = true;
+            view.name = peer.name.clone();
+            view.platform = platform_str(peer.platform).to_owned();
+            view.fingerprint = Some(hex_fingerprint(peer.fingerprint));
         }
     });
+    // Rebuild rows from the updated trust store immediately so the UI and
+    // send resolution see the paired state without waiting for the next tick.
+    refresh_from_discovery_locked(shared, None);
 }
 
 fn spawn_discovery(shared: Arc<Shared>, identity: Identity) {
@@ -2646,32 +2702,62 @@ fn spawn_discovery(shared: Arc<Shared>, identity: Identity) {
                     session.tick().await;
                     let peers = session.peers();
                     refresh_from_discovery(&shared, Some(&peers));
-                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    tokio::time::sleep(Duration::from_millis(500)).await;
                 }
             });
         })
         .ok();
 }
 
-/// How many seconds since the last evidence of life for this peer row.
-fn presence_age(peer: &PeerView, now: i64) -> i64 {
-    peer.last_seen
-        .map_or(i64::MAX, |seen| now.saturating_sub(seen))
+/// Resolve the monotonic instant of the last evidence of life for `id`.
+///
+/// Discovery/probe code records real evidence in `presence_evidence`. Rows
+/// restored from persisted state or placed by tests may only have a unix
+/// timestamp; derive a monotonic fallback from it without caching it.
+fn evidence_for(
+    shared: &Shared,
+    id: &str,
+    row_last_seen: Option<i64>,
+    now: i64,
+    now_instant: Instant,
+) -> Option<Instant> {
+    if let Ok(map) = shared.presence_evidence.lock() {
+        if let Some(instant) = map.get(id) {
+            return Some(*instant);
+        }
+    }
+    row_last_seen.map(|seen| {
+        let age = u64::try_from(now.saturating_sub(seen)).unwrap_or(0);
+        now_instant
+            .checked_sub(Duration::from_secs(age))
+            .unwrap_or(now_instant)
+    })
+}
+
+fn evidence_age_secs(evidence: Option<Instant>, now_instant: Instant) -> i64 {
+    evidence.map_or(i64::MAX, |instant| {
+        i64::try_from(now_instant.saturating_duration_since(instant).as_secs()).unwrap_or(i64::MAX)
+    })
+}
+
+fn unix_from_age(now: i64, age: i64) -> i64 {
+    now.saturating_sub(age)
 }
 
 /// Rebuild the peer rows from a discovery snapshot.
 ///
 /// `discovered == None` means "refresh without a snapshot" (startup, trust
 /// changes, probe completion). Existing rows are preserved so devices do not
-/// blink offline until the next 1 s discovery tick.
+/// blink offline until the next discovery tick.
 ///
 /// Presence is driven by the *actual* last announce time of each peer, not by
 /// when the row was last refreshed:
 ///
 /// * heard within `PRESENCE_TTL` -> `online`, `last_seen` = last announce;
-/// * silent for `PRESENCE_VERIFY_AFTER_SECS` -> a short TCP connect confirms
-///   the device is still reachable (multicast loss no longer flips it offline);
-/// * silent for `PRESENCE_OFFLINE_SECS` (or a failed check) -> offline.
+/// * silent for `PRESENCE_VERIFY_AFTER_SECS` -> a pinned TLS + PING/PONG probe
+///   confirms the exact device is still alive (multicast loss and stale IPs no
+///   longer flip it online or offline incorrectly);
+/// * silent for `PRESENCE_OFFLINE_SECS` (or a failed probe) -> offline.
 ///
 /// Unpaired guests are never persisted; once they fail the cutoff they are
 /// dropped from the list.
@@ -2696,27 +2782,73 @@ fn refresh_from_discovery_locked(shared: &Arc<Shared>, discovered: Option<&[Disc
         .lock()
         .map(|store| store.list().unwrap_or_default())
         .unwrap_or_default();
+    let now_instant = Instant::now();
     let now = now_unix();
     let links = local_links();
-    let clock = Instant::now();
+    let clock = now_instant;
     let mut persist: Vec<([u8; 16], Vec<StoredAddress>)> = Vec::new();
     let mut seen_updates: Vec<([u8; 16], i64)> = Vec::new();
     let mut peers: Vec<PeerView> = Vec::new();
     {
-        let Ok(book) = shared.routes.lock() else {
+        let Ok(mut book) = shared.routes.lock() else {
             return;
         };
         for peer in discovered {
             let record = trusted.iter().find(|item| item.device_id == peer.device_id);
             let id = bytes_hex(&peer.device_id);
+            // A failed identity probe taints every discovery record that was
+            // observed up to the start of that probe. Without this, the
+            // discovery table's 5 s freshness window could revive the row for
+            // a second or two after the device already left.
+            let failed_at = shared
+                .presence_failures
+                .lock()
+                .ok()
+                .and_then(|map| map.get(&id).copied());
+            if let Some(failed_at) = failed_at {
+                if peer.last_seen <= failed_at {
+                    continue;
+                }
+                if let Ok(mut map) = shared.presence_failures.lock() {
+                    map.remove(&id);
+                }
+            }
             let base = peer_address_views(peer, &links);
             let route_list = routes_from_views(&base, &links);
+            let existing = previous_peers.iter().find(|item| item.id == id);
+            // A fresh announcement whose primary address changed means the
+            // peer may have re-joined on a new DHCP lease (or restarted its
+            // listener). Measurements for the old address must not outrank
+            // the newly announced route and send to a stale host.
+            if let Some(existing) = existing {
+                let old_primary = existing
+                    .addresses
+                    .first()
+                    .map(|address| (address.host.as_str(), address.port));
+                let new_primary = base
+                    .first()
+                    .map(|address| (address.host.as_str(), address.port));
+                if old_primary.is_some() && old_primary != new_primary {
+                    book.forget(&routes_from_views(&existing.addresses, &links));
+                }
+            }
             let addresses = apply_ranked(base, &book.ranked(&id, &route_list, clock));
             let recommendation = book.recommendation(&id, &route_list, clock);
+            // Record monotonic evidence and never move it backwards when a
+            // delayed duplicate announce or mDNS resolve arrives after a probe.
+            let evidence = if let Ok(mut map) = shared.presence_evidence.lock() {
+                let entry = map.entry(id.clone()).or_insert(peer.last_seen);
+                if peer.last_seen > *entry {
+                    *entry = peer.last_seen;
+                }
+                *entry
+            } else {
+                peer.last_seen
+            };
             // Report the real last-announce time instead of "now" on every
             // tick, so "seen X ago" stays truthful even for online rows.
-            let age = clock.saturating_duration_since(peer.last_seen);
-            let seen = now - i64::try_from(age.as_secs()).unwrap_or(i64::MAX);
+            let age = evidence_age_secs(Some(evidence), now_instant);
+            let seen = unix_from_age(now, age);
             if let Some(record) = record {
                 let stored = addresses.iter().map(stored_from_view).collect::<Vec<_>>();
                 if !stored.is_empty() && stored != record.addresses {
@@ -2757,7 +2889,8 @@ fn refresh_from_discovery_locked(shared: &Arc<Shared>, discovered: Option<&[Disc
             }
             let existing = previous_peers.iter().find(|peer| peer.id == id);
             if let Some(existing) = existing {
-                let age = presence_age(existing, now);
+                let evidence = evidence_for(shared, &id, existing.last_seen, now, now_instant);
+                let age = evidence_age_secs(evidence, now_instant);
                 let alive = existing.online && age <= PRESENCE_OFFLINE_SECS;
                 if !snapshot_provided {
                     let mut kept = existing.clone();
@@ -2770,26 +2903,35 @@ fn refresh_from_discovery_locked(shared: &Arc<Shared>, discovered: Option<&[Disc
                     let mut kept = existing.clone();
                     kept.trusted = true;
                     kept.name = record.name.clone();
+                    if evidence.is_some() {
+                        kept.last_seen = Some(unix_from_age(now, age));
+                    }
                     if age >= PRESENCE_VERIFY_AFTER_SECS {
                         schedule_presence_check(shared, &kept);
                     }
                     peers.push(kept);
                     continue;
                 }
+                let evidence_unix = evidence.map(|_| unix_from_age(now, age));
+                let offline_last = match (evidence_unix.or(existing.last_seen), record.last_seen) {
+                    (Some(left), Some(right)) => Some(left.max(right)),
+                    (Some(left), None) => Some(left),
+                    (None, right) => right,
+                };
                 if existing.online {
                     // Report the moment the device was really last heard,
                     // and persist it so "last seen" survives a restart.
-                    seen_updates.push((record.device_id, existing.last_seen.unwrap_or(now)));
+                    seen_updates.push((record.device_id, offline_last.unwrap_or(now)));
+                    // Old measurements belong to a connection that is gone;
+                    // keep them from pulling a re-joined peer back to a stale
+                    // (possibly reassigned) address.
+                    book.forget(&routes_from_views(&existing.addresses, &links));
                 }
                 let mut offline = existing.clone();
                 offline.trusted = true;
                 offline.name = record.name.clone();
                 offline.online = false;
-                offline.last_seen = match (existing.last_seen, record.last_seen) {
-                    (Some(left), Some(right)) => Some(left.max(right)),
-                    (Some(left), None) => Some(left),
-                    (None, right) => right,
-                };
+                offline.last_seen = offline_last;
                 // Keep the stored address list usable even while offline.
                 if offline.addresses.is_empty() {
                     let base: Vec<PeerAddressView> =
@@ -2836,12 +2978,19 @@ fn refresh_from_discovery_locked(shared: &Arc<Shared>, discovered: Option<&[Disc
                 peers.push(peer.clone());
                 continue;
             }
-            let age = presence_age(peer, now);
+            let evidence = evidence_for(shared, &peer.id, peer.last_seen, now, now_instant);
+            let age = evidence_age_secs(evidence, now_instant);
             if age <= PRESENCE_OFFLINE_SECS {
-                if age >= PRESENCE_VERIFY_AFTER_SECS {
-                    schedule_presence_check(shared, peer);
+                let mut kept = peer.clone();
+                if evidence.is_some() {
+                    kept.last_seen = Some(unix_from_age(now, age));
                 }
-                peers.push(peer.clone());
+                if age >= PRESENCE_VERIFY_AFTER_SECS {
+                    schedule_presence_check(shared, &kept);
+                }
+                peers.push(kept);
+            } else {
+                book.forget(&routes_from_views(&peer.addresses, &links));
             }
         }
     }
@@ -2852,6 +3001,18 @@ fn refresh_from_discovery_locked(shared: &Arc<Shared>, discovered: Option<&[Disc
             .then(right.trusted.cmp(&left.trusted))
             .then(left.name.to_lowercase().cmp(&right.name.to_lowercase()))
     });
+    // Bound the monotonic evidence maps: drop evidence for rows that no longer
+    // exist, and expire failed-probe markers once every stale discovery record
+    // they suppressed must already have aged out of the discovery table.
+    let active_ids: HashSet<&str> = peers.iter().map(|peer| peer.id.as_str()).collect();
+    if let Ok(mut evidence) = shared.presence_evidence.lock() {
+        evidence.retain(|id, _| active_ids.contains(id.as_str()));
+    }
+    if let Ok(mut failures) = shared.presence_failures.lock() {
+        failures.retain(|_, failed_at| {
+            now_instant.saturating_duration_since(*failed_at) <= PRESENCE_FAILURE_RETENTION
+        });
+    }
     shared.update(|live| live.peers = peers);
     if !persist.is_empty() {
         if let Ok(store) = shared.store.lock() {
@@ -2870,15 +3031,25 @@ fn refresh_from_discovery_locked(shared: &Arc<Shared>, discovered: Option<&[Disc
     maybe_probe(shared);
 }
 
-/// Confirm that a peer that stopped announcing is still reachable.
+/// Confirm that a peer that stopped announcing is still the same live device.
 ///
-/// One short TCP connect per candidate address: the control plane accepts on
-/// the advertised port, so a connection proves the device is up even when
-/// multicast packets are being dropped by Wi-Fi power save or IGMP snooping.
+/// Probes run concurrently against every candidate address within one shared
+/// budget. Each probe completes a mutual TLS handshake pinned to the expected
+/// fingerprint and a `PING`/`PONG` round trip: a stale IP reassigned to another
+/// host fails the fingerprint check instead of keeping a departed device online.
 fn schedule_presence_check(shared: &Arc<Shared>, peer: &PeerView) {
     if peer.addresses.is_empty() {
         return;
     }
+    let Some(expected) = peer
+        .fingerprint
+        .as_deref()
+        .and_then(|text| parse_fingerprint(text).ok())
+    else {
+        // Without a pinned identity a reachable port proves nothing about
+        // which device is listening. Let the row age out honestly.
+        return;
+    };
     let Ok(mut checks) = shared.presence_checks.lock() else {
         return;
     };
@@ -2889,31 +3060,69 @@ fn schedule_presence_check(shared: &Arc<Shared>, peer: &PeerView) {
     let runtime = shared.runtime.clone();
     let shared = Arc::clone(shared);
     let id = peer.id.clone();
+    let identity = shared.identity.clone();
     let addresses: Vec<(String, u16)> = peer
         .addresses
         .iter()
         .map(|address| (address.host.clone(), address.port))
         .collect();
-    let started_at = now_unix();
+    let address_views = peer.addresses.clone();
+    let started = Instant::now();
     runtime.spawn(async move {
-        let reachable = any_address_reachable(&addresses).await;
+        let reachable = any_address_verified(&addresses, &identity, expected).await;
+        let finished = Instant::now();
         let now = now_unix();
+        if reachable {
+            if let Ok(mut map) = shared.presence_evidence.lock() {
+                let entry = map.entry(id.clone()).or_insert(finished);
+                if finished > *entry {
+                    *entry = finished;
+                }
+            }
+            if let Ok(mut failures) = shared.presence_failures.lock() {
+                failures.remove(&id);
+            }
+        }
         let mut evidence = None;
+        let mut became_offline = false;
         shared.update(|live| {
+            // Re-check evidence under the same update so a discovery announce
+            // that landed while the probe was finishing cannot be overwritten
+            // by a stale failure result.
+            let newer_evidence = shared
+                .presence_evidence
+                .lock()
+                .ok()
+                .and_then(|map| map.get(&id).copied())
+                .is_some_and(|instant| instant > started);
             if let Some(row) = live.peers.iter_mut().find(|item| item.id == id) {
                 if reachable {
                     row.online = true;
                     row.last_seen = Some(row.last_seen.map_or(now, |seen| seen.max(now)));
                     evidence = row.last_seen;
-                } else if row.online && row.last_seen.is_some_and(|seen| seen < started_at) {
-                    // Still no evidence of life since the check began: offline.
-                    row.online = false;
-                    evidence = row.last_seen;
+                } else if !newer_evidence {
+                    if let Ok(mut failures) = shared.presence_failures.lock() {
+                        failures.insert(id.clone(), started);
+                    }
+                    if row.online {
+                        // No announce or successful probe arrived while this
+                        // check was running: the device is gone.
+                        row.online = false;
+                        became_offline = true;
+                        evidence = row.last_seen;
+                    }
+                }
+            } else if !reachable && !newer_evidence {
+                if let Ok(mut failures) = shared.presence_failures.lock() {
+                    failures.insert(id.clone(), started);
                 }
             }
         });
+        if became_offline {
+            forget_route_learning(&shared, &address_views);
+        }
         // Keep "last seen" accurate across restarts even when the last
-        // evidence came from the TCP check instead of an announce.
+        // evidence came from the probe instead of an announce.
         if let (Some(seen), Ok(device_id)) = (evidence, parse_device_id(&id)) {
             if let Ok(store) = shared.store.lock() {
                 let _ = store.mark_seen(device_id, seen);
@@ -2925,22 +3134,46 @@ fn schedule_presence_check(shared: &Arc<Shared>, peer: &PeerView) {
     });
 }
 
-/// Try a TCP connection to each address within one shared time budget.
-async fn any_address_reachable(addresses: &[(String, u16)]) -> bool {
-    let start = tokio::time::Instant::now();
-    for (host, port) in addresses {
-        let elapsed = start.elapsed();
-        let Some(remaining) = PRESENCE_CHECK_TIMEOUT.checked_sub(elapsed) else {
+/// Forget route measurements for addresses that are no longer live.
+fn forget_route_learning(shared: &Arc<Shared>, addresses: &[PeerAddressView]) {
+    if addresses.is_empty() {
+        return;
+    }
+    let routes = routes_from_views(addresses, &local_links());
+    if let Ok(mut book) = shared.routes.lock() {
+        book.forget(&routes);
+    }
+}
+
+/// Probe every candidate address concurrently within one shared budget.
+async fn any_address_verified(
+    addresses: &[(String, u16)],
+    identity: &Identity,
+    expected: [u8; 32],
+) -> bool {
+    if addresses.is_empty() {
+        return false;
+    }
+    let mut probes = tokio::task::JoinSet::new();
+    for (host, port) in addresses.iter().cloned() {
+        let identity = identity.clone();
+        probes.spawn(async move {
+            verify_peer_identity(&host, port, &identity, expected, PRESENCE_CHECK_TIMEOUT).await
+        });
+    }
+    let deadline = tokio::time::Instant::now() + PRESENCE_CHECK_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
             break;
-        };
-        let per_address = remaining.min(Duration::from_millis(800));
-        let attempt =
-            tokio::time::timeout(per_address, TcpStream::connect((host.as_str(), *port))).await;
-        if attempt.map(|result| result.is_ok()).unwrap_or(false) {
-            return true;
         }
-        if start.elapsed() >= PRESENCE_CHECK_TIMEOUT {
-            break;
+        match tokio::time::timeout(remaining, probes.join_next()).await {
+            Ok(Some(Ok(true))) => {
+                probes.abort_all();
+                return true;
+            }
+            Ok(Some(_)) => {}
+            Ok(None) | Err(_) => break,
         }
     }
     false
@@ -4774,6 +5007,549 @@ mod tests {
         assert_eq!(trusted_row.addresses.len(), 1);
         assert!(trusted_row.address.is_some());
         assert!(live.iter().all(|peer| peer.id != guest_key));
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn failed_identity_probe_marks_peer_offline_and_blocks_stale_snapshot() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "probe-failure");
+        let _guard = shared.refresh_lock.lock().expect("refresh lock");
+        // Grab a free loopback port, then close it so the pinned identity
+        // probe is refused immediately.
+        let listener =
+            std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind unused loopback port");
+        let port = listener.local_addr().expect("addr").port();
+        drop(listener);
+        let fingerprint = [0x55_u8; 32];
+        let id = device_id_from_fp(fingerprint);
+        let key = bytes_hex(&id);
+        let now = now_unix();
+        let mut row = grace_peer(id, fingerprint, false, now);
+        row.address = Some(format!("127.0.0.1:{port}"));
+        row.addresses[0].host = "127.0.0.1".to_owned();
+        row.addresses[0].port = port;
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![row.clone()];
+        });
+
+        schedule_presence_check(&shared, &row);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let failed_at = loop {
+            let failed_at = shared
+                .presence_failures
+                .lock()
+                .expect("failures")
+                .get(&key)
+                .copied();
+            let offline = shared
+                .live
+                .lock()
+                .expect("live")
+                .peers
+                .iter()
+                .find(|peer| peer.id == key)
+                .is_some_and(|peer| !peer.online);
+            if let Some(failed_at) = failed_at {
+                if offline {
+                    break failed_at;
+                }
+            }
+            assert!(Instant::now() < deadline, "probe did not fail promptly");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+
+        let peer_at = |seen: Instant| DiscoveredPeer {
+            device_id: id,
+            name: "Phone".to_owned(),
+            platform: Platform::Android,
+            version: PROTOCOL_VERSION,
+            app_version: "0.5.3".to_owned(),
+            port: 47_200,
+            fingerprint: Some(fingerprint),
+            addresses: vec!["192.168.1.50".parse().expect("ip")],
+            sources: DiscoverySource::MULTICAST,
+            last_seen: seen,
+        };
+
+        // The discovery table retains a record for 20 s, so a packet observed
+        // shortly *before* the failed probe must not revive the offline row.
+        refresh_from_discovery_locked(
+            &shared,
+            Some(&[peer_at(failed_at - Duration::from_millis(200))]),
+        );
+        assert!(
+            !shared
+                .live
+                .lock()
+                .expect("live")
+                .peers
+                .iter()
+                .find(|peer| peer.id == key)
+                .is_some_and(|peer| peer.online),
+            "stale discovery record revived a peer after probe failure"
+        );
+
+        // A genuinely newer announce lifts the suppression.
+        refresh_from_discovery_locked(
+            &shared,
+            Some(&[peer_at(failed_at + Duration::from_millis(50))]),
+        );
+        assert!(
+            shared
+                .live
+                .lock()
+                .expect("live")
+                .peers
+                .iter()
+                .find(|peer| peer.id == key)
+                .is_some_and(|peer| peer.online),
+            "fresh announce should bring the peer back online"
+        );
+        assert!(
+            !shared
+                .presence_failures
+                .lock()
+                .expect("failures")
+                .contains_key(&key)
+        );
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn successful_identity_probe_keeps_peer_online_without_announces() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "probe-success");
+        let _guard = shared.refresh_lock.lock().expect("refresh lock");
+        let server_identity = Identity::generate().expect("server identity");
+        let fingerprint = server_identity.fingerprint();
+        let id = device_id_from_fp(fingerprint);
+        let key = bytes_hex(&id);
+        let out_dir = dir.path().join("probe-received");
+        let listener = service.runtime.block_on(async {
+            TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .expect("bind probe target")
+        });
+        let port = listener.local_addr().expect("probe addr").port();
+        let accept: AcceptSessionFn = Arc::new(|_: &Offer, _: [u8; 32]| None);
+        let options = Arc::new(InboundOptions {
+            device_name: "probe-target".into(),
+            out_dir,
+            conflict: ConflictPolicy::Rename,
+            max_bytes: DEFAULT_MAX_BYTES,
+            max_items: DEFAULT_MAX_ITEMS,
+            limiter: None,
+            accept,
+            on_outcome: Arc::new(|_| {}),
+            on_chat: None,
+        });
+        let task = service.runtime.spawn(async move {
+            serve_incoming(
+                &listener,
+                &server_identity,
+                options,
+                Arc::new(AtomicBool::new(true)),
+            )
+            .await;
+        });
+
+        let now = now_unix();
+        let mut row = grace_peer(id, fingerprint, false, now - 4);
+        row.address = Some(format!("127.0.0.1:{port}"));
+        row.addresses[0].host = "127.0.0.1".to_owned();
+        row.addresses[0].port = port;
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![row.clone()];
+        });
+
+        schedule_presence_check(&shared, &row);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let evidence = shared
+                .presence_evidence
+                .lock()
+                .expect("evidence")
+                .get(&key)
+                .copied();
+            let state = shared
+                .live
+                .lock()
+                .expect("live")
+                .peers
+                .iter()
+                .find(|peer| peer.id == key)
+                .cloned();
+            if evidence.is_some()
+                && state.as_ref().is_some_and(|peer| {
+                    peer.online && peer.last_seen.is_some_and(|seen| seen >= now)
+                })
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "probe did not verify: evidence={evidence:?} row={state:?}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            !shared
+                .presence_failures
+                .lock()
+                .expect("failures")
+                .contains_key(&key)
+        );
+        task.abort();
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn trusted_offline_peer_reports_offline_instead_of_stale_routes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "offline-target");
+        let _guard = shared.refresh_lock.lock().expect("refresh lock");
+        let fingerprint = [0x71_u8; 32];
+        let id = device_id_from_fp(fingerprint);
+        let key = bytes_hex(&id);
+        let now = now_unix();
+        let mut device = TrustedDevice::new(id, "Phone", "android", fingerprint, now);
+        device.addresses = vec![StoredAddress::new(
+            "192.168.1.50",
+            47_200,
+            Some("wifi".into()),
+        )];
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .upsert(&device)
+            .expect("trust");
+        let mut row = grace_peer(id, fingerprint, true, now);
+        row.online = false;
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![row];
+        });
+        let source = dir.path().join("payload.bin");
+        std::fs::write(&source, b"offline should not start").expect("write source");
+
+        let reply: Value = serde_json::from_str(
+            &service.call(
+                &json!({
+                    "cmd": "send",
+                    "peer": &key[..8],
+                    "paths": [source.display().to_string()],
+                })
+                .to_string(),
+            ),
+        )
+        .expect("send reply");
+        assert_eq!(reply["ok"], false, "{reply}");
+        assert!(
+            reply["error"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("offline"),
+            "{reply}"
+        );
+        let poll = call_ok(&service, json!({"cmd": "poll"}));
+        assert!(
+            poll["transfers"].as_array().expect("transfers").is_empty(),
+            "offline peer must not create a transfer row"
+        );
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn trusted_online_peer_uses_live_address_not_stale_stored_path() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "live-address-first");
+        let _guard = shared.refresh_lock.lock().expect("refresh lock");
+        let fingerprint = [0x72_u8; 32];
+        let id = device_id_from_fp(fingerprint);
+        let key = bytes_hex(&id);
+        let now = now_unix();
+        let mut device = TrustedDevice::new(id, "Phone", "android", fingerprint, now);
+        device.addresses = vec![StoredAddress::new(
+            "192.168.1.50",
+            47_200,
+            Some("wifi".into()),
+        )];
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .upsert(&device)
+            .expect("trust");
+        let mut row = grace_peer(id, fingerprint, true, now);
+        row.address = Some("192.168.1.77:47200".to_owned());
+        let address = &mut row.addresses[0];
+        address.host = "192.168.1.77".to_owned();
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![row];
+        });
+
+        let target = service
+            .resolve_target(&shared, &json!({"peer": &key[..8]}))
+            .expect("online trusted target");
+        assert!(
+            target
+                .routes
+                .iter()
+                .all(|route| route.peer.host != "192.168.1.50"),
+            "stale stored address leaked into routes: {:?}",
+            target.routes
+        );
+        assert!(
+            target
+                .routes
+                .iter()
+                .any(|route| route.peer.host == "192.168.1.77")
+        );
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn rejoin_with_new_address_forgets_stale_route_learning() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "rejoin-node");
+        let _guard = shared.refresh_lock.lock().expect("refresh lock");
+        let fingerprint = [0x73_u8; 32];
+        let id = device_id_from_fp(fingerprint);
+        let key = bytes_hex(&id);
+        let now = now_unix();
+        let mut device = TrustedDevice::new(id, "Phone", "android", fingerprint, now);
+        device.addresses = vec![StoredAddress::new(
+            "192.168.1.50",
+            47_200,
+            Some("wifi".into()),
+        )];
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .upsert(&device)
+            .expect("trust");
+        let mut row = grace_peer(id, fingerprint, true, now);
+        row.address = Some("192.168.1.50:47200".to_owned());
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![row];
+        });
+        let old_route = RouteCandidate::new(
+            PeerAddr::new("192.168.1.50", 47_200),
+            "192.168.1.5".parse().expect("ip"),
+            LinkKind::WifiLan,
+            DiscoverySource::MULTICAST,
+        );
+        shared.routes.lock().expect("routes").observe(
+            &old_route,
+            2,
+            Some(80_000_000),
+            Instant::now(),
+        );
+
+        // The peer leaves and ages out. Its successful measurement belongs to
+        // the previous session and must not stay ahead of a fresh lease.
+        shared.update(|live| {
+            live.peers[0].last_seen = Some(now - PRESENCE_OFFLINE_SECS - 5);
+        });
+        refresh_from_discovery_locked(&shared, Some(&[]));
+        let live = shared.live.lock().expect("live").peers.clone();
+        let offline = live.iter().find(|peer| peer.id == key).expect("row");
+        assert!(!offline.online);
+        let fresh_route = RouteCandidate::new(
+            PeerAddr::new("192.168.1.77", 47_200),
+            "192.168.1.5".parse().expect("ip"),
+            LinkKind::WifiLan,
+            DiscoverySource::MULTICAST,
+        );
+        {
+            let book = shared.routes.lock().expect("routes");
+            let ordered = book.ordered(
+                &key,
+                &[fresh_route.clone(), old_route.clone()],
+                Instant::now(),
+            );
+            assert_eq!(
+                ordered[0].peer.host, "192.168.1.77",
+                "offline transition must forget stale measurements"
+            );
+        }
+
+        // The peer comes back with a new DHCP lease.
+        let discovered = DiscoveredPeer {
+            device_id: id,
+            name: "Phone".to_owned(),
+            platform: Platform::Android,
+            version: PROTOCOL_VERSION,
+            app_version: "0.5.3".to_owned(),
+            port: 47_200,
+            fingerprint: Some(fingerprint),
+            addresses: vec!["192.168.1.77".parse().expect("ip")],
+            sources: DiscoverySource::MULTICAST,
+            last_seen: Instant::now(),
+        };
+        refresh_from_discovery_locked(&shared, Some(&[discovered]));
+        let live = shared.live.lock().expect("live").peers.clone();
+        let online = live.iter().find(|peer| peer.id == key).expect("row");
+        assert!(online.online && online.trusted);
+        assert_eq!(online.addresses[0].host, "192.168.1.77");
+        let stored = shared
+            .store
+            .lock()
+            .expect("store")
+            .get(id)
+            .expect("get")
+            .expect("trusted");
+        assert_eq!(stored.addresses.len(), 1);
+        assert_eq!(stored.addresses[0].host, "192.168.1.77");
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn fresh_primary_change_drops_stale_learning_without_offline_gap() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "lease-change");
+        let _guard = shared.refresh_lock.lock().expect("refresh lock");
+        let fingerprint = [0x74_u8; 32];
+        let id = device_id_from_fp(fingerprint);
+        let key = bytes_hex(&id);
+        let now = now_unix();
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .upsert(&TrustedDevice::new(
+                id,
+                "Phone",
+                "android",
+                fingerprint,
+                now,
+            ))
+            .expect("trust");
+        let mut row = grace_peer(id, fingerprint, true, now);
+        row.address = Some("192.168.1.50:47200".to_owned());
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![row];
+        });
+        let old_route = RouteCandidate::new(
+            PeerAddr::new("192.168.1.50", 47_200),
+            "192.168.1.5".parse().expect("ip"),
+            LinkKind::WifiLan,
+            DiscoverySource::MULTICAST,
+        );
+        shared.routes.lock().expect("routes").observe(
+            &old_route,
+            2,
+            Some(80_000_000),
+            Instant::now(),
+        );
+
+        let discovered = DiscoveredPeer {
+            device_id: id,
+            name: "Phone".to_owned(),
+            platform: Platform::Android,
+            version: PROTOCOL_VERSION,
+            app_version: "0.5.3".to_owned(),
+            port: 47_200,
+            fingerprint: Some(fingerprint),
+            addresses: vec!["192.168.1.77".parse().expect("ip")],
+            sources: DiscoverySource::MULTICAST,
+            last_seen: Instant::now(),
+        };
+        refresh_from_discovery_locked(&shared, Some(&[discovered]));
+        let live = shared.live.lock().expect("live").peers.clone();
+        let row = live.iter().find(|peer| peer.id == key).expect("row");
+        assert!(row.online);
+        assert_eq!(row.addresses[0].host, "192.168.1.77");
+        let fresh_route = RouteCandidate::new(
+            PeerAddr::new("192.168.1.77", 47_200),
+            "192.168.1.5".parse().expect("ip"),
+            LinkKind::WifiLan,
+            DiscoverySource::MULTICAST,
+        );
+        {
+            let book = shared.routes.lock().expect("routes");
+            let ordered = book.ordered(&key, &[fresh_route, old_route], Instant::now());
+            assert_eq!(
+                ordered[0].peer.host, "192.168.1.77",
+                "a fresh primary address must outrank stale measured routes"
+            );
+        }
+        let _ = service.call(r#"{"cmd":"stop"}"#);
+    }
+
+    #[test]
+    fn save_paired_updates_trust_and_persists_live_addresses() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "pair-save");
+        let _guard = shared.refresh_lock.lock().expect("refresh lock");
+        let fingerprint = [0x75_u8; 32];
+        let id = device_id_from_fp(fingerprint);
+        let key = bytes_hex(&id);
+        let now = now_unix();
+        let row = grace_peer(id, fingerprint, false, now);
+        shared.update(|live| {
+            live.transfers.clear();
+            live.peers = vec![row];
+        });
+        let peer = sparkdrop_net::PairedPeer {
+            fingerprint,
+            device_id: id,
+            name: "Phone".to_owned(),
+            platform: Platform::Android,
+            sas: 123_456,
+            trust: PairTrust::New,
+        };
+        save_paired_locked(&shared, &peer);
+        let stored = shared
+            .store
+            .lock()
+            .expect("store")
+            .get(id)
+            .expect("get")
+            .expect("trusted");
+        assert_eq!(stored.name, "Phone");
+        assert_eq!(stored.addresses.len(), 1);
+        assert_eq!(stored.addresses[0].host, "192.168.1.50");
+        let live = shared.live.lock().expect("live").peers.clone();
+        let row = live.iter().find(|peer| peer.id == key).expect("row");
+        assert!(row.trusted);
+
+        // An offline live row is not an address authority: re-pairing must
+        // keep the last good stored path rather than overwrite it with a
+        // stale row from the previous session.
+        let remembered = vec![StoredAddress::new(
+            "192.168.1.10",
+            47_200,
+            Some("wifi".into()),
+        )];
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .set_addresses(id, &remembered)
+            .expect("set addresses");
+        shared.update(|live| {
+            if let Some(row) = live.peers.iter_mut().find(|item| item.id == key) {
+                row.online = false;
+            }
+        });
+        save_paired_locked(&shared, &peer);
+        let stored = shared
+            .store
+            .lock()
+            .expect("store")
+            .get(id)
+            .expect("get")
+            .expect("trusted");
+        assert_eq!(stored.addresses, remembered);
         let _ = service.call(r#"{"cmd":"stop"}"#);
     }
 

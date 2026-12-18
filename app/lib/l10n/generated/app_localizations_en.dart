@@ -1398,7 +1398,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pairToChatBody(String name) {
-    return 'Only trusted devices can exchange messages and files. Pair with $name using a PIN or QR code.';
+    return 'Chat requires a paired device. You can still send files to $name without pairing — the receiver will be asked to accept. Pair with a PIN or QR code to enable chat.';
   }
 
   @override

@@ -2609,7 +2609,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairToChatBody.
   ///
   /// In en, this message translates to:
-  /// **'Only trusted devices can exchange messages and files. Pair with {name} using a PIN or QR code.'**
+  /// **'Chat requires a paired device. You can still send files to {name} without pairing — the receiver will be asked to accept. Pair with a PIN or QR code to enable chat.'**
   String pairToChatBody(String name);
 
   /// No description provided for @pairNow.

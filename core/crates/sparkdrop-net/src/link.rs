@@ -432,12 +432,15 @@ impl RouteSet {
 }
 
 fn compare_routes(left: &RouteCandidate, right: &RouteCandidate) -> Ordering {
+    // Keep the caller's order for equal link priorities: discovery lists the
+    // address a device announced from most recently first, and that freshness
+    // must survive cold-start sorting when a DHCP lease moved inside the same
+    // link kind.
     right
         .kind
         .prior()
         .total_cmp(&left.kind.prior())
         .then_with(|| right.bind_addr().is_some().cmp(&left.bind_addr().is_some()))
-        .then_with(|| left.peer.host.cmp(&right.peer.host))
 }
 
 fn unspecified(address: IpAddr) -> IpAddr {
@@ -645,10 +648,13 @@ pub fn rank_routes(
     } else if let Some(best) = scored
         .iter()
         .enumerate()
-        .max_by(|(_, left), (_, right)| {
+        .max_by(|(left_index, left), (right_index, right)| {
             left.score
                 .total_cmp(&right.score)
                 .then_with(|| left.route.kind.prior().total_cmp(&right.route.kind.prior()))
+                // `max_by` returns the last item on ties; prefer the earlier
+                // route so the freshest discovered address wins equal scores.
+                .then_with(|| right_index.cmp(left_index))
         })
         .map(|(index, _)| index)
     {
@@ -656,13 +662,15 @@ pub fn rank_routes(
     }
 
     scored.sort_by(|left, right| {
+        // `sort_by` is stable, so routes with the same score keep the input
+        // order. Callers put the freshest discovered address first; replacing
+        // that with a host-string tie-breaker let stale leases jump ahead.
         right
             .pinned
             .cmp(&left.pinned)
             .then_with(|| right.recommended.cmp(&left.recommended))
             .then_with(|| right.score.total_cmp(&left.score))
             .then_with(|| right.route.kind.prior().total_cmp(&left.route.kind.prior()))
-            .then_with(|| left.route.peer.host.cmp(&right.route.peer.host))
     });
     scored
 }
@@ -948,6 +956,39 @@ mod tests {
         assert_eq!(best.bind_addr(), Some("192.168.42.5".parse().expect("ip")));
         let second = set.sorted()[1];
         assert_eq!(second.kind, LinkKind::WifiLan);
+    }
+
+    #[test]
+    fn route_set_preserves_fresh_order_within_one_link_kind() {
+        let links = vec![
+            link(LinkKind::WifiLan, "wlan0", "192.168.1.5", 24),
+            link(LinkKind::WifiLan, "wlan2", "10.0.0.2", 24),
+        ];
+        let fresh: IpAddr = "192.168.1.20".parse().expect("ip");
+        let stale: IpAddr = "10.0.0.5".parse().expect("ip");
+        let set =
+            RouteSet::from_addresses([fresh, stale], 47_200, &links, DiscoverySource::MULTICAST);
+        assert_eq!(set.routes()[0].peer.host, "192.168.1.20");
+        assert_eq!(set.routes()[1].peer.host, "10.0.0.5");
+    }
+
+    #[test]
+    fn rank_routes_keeps_input_order_when_scores_tie() {
+        let fresh = RouteCandidate::new(
+            PeerAddr::new("192.168.1.20", 47_200),
+            "192.168.1.5".parse().expect("ip"),
+            LinkKind::WifiLan,
+            DiscoverySource::MULTICAST,
+        );
+        let stale = RouteCandidate::new(
+            PeerAddr::new("10.0.0.5", 47_200),
+            "192.168.1.5".parse().expect("ip"),
+            LinkKind::WifiLan,
+            DiscoverySource::MULTICAST,
+        );
+        let ranked = rank_routes(&[fresh.clone(), stale.clone()], &HashMap::new(), None);
+        assert_eq!(ranked[0].route, fresh);
+        assert_eq!(ranked[1].route, stale);
     }
 
     #[test]

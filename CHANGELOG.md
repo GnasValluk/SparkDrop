@@ -4,8 +4,15 @@
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-18
+
 ### Changed
 
+- **Gửi file một lần không cần ghép đôi từ giao diện:** hội thoại với thiết bị
+  chưa ghép đôi có nút **Gửi tệp** bên cạnh **Ghép đôi ngay**; tệp gửi qua
+  discovery + TLS ghim fingerprint và máy nhận quyết định qua hộp thoại OFFER.
+  Trò chuyện vẫn yêu cầu ghép đôi; tệp gửi tới thiết bị chưa ghép không tạo
+  bản ghi chat cục bộ.
 - **Định vị lại SparkDrop là không gian chia sẻ riêng trong LAN, không chỉ
   truyền file:** README, mô tả ứng dụng (`app/pubspec.yaml`),
   `docs/ui-ux-plan.md` và landing page (`site/`) nhấn mạnh trò chuyện cục bộ,
@@ -17,6 +24,28 @@
   Devices hiển thị bong bóng tin nhắn/tệp đính kèm, thêm ảnh danh sách hội
   thoại mobile và bốn ảnh watch/special-frame (`watch-now`, `watch-devices`,
   `watch-settings`, `watch-wide`); toàn bộ ảnh được render lại.
+
+### Fixed
+
+- **Hiện diện thiết bị ổn định hơn:** discovery đối chiếu lại interface định
+  kỳ, giữ thứ tự địa chỉ mới nhất trước và gộp nguồn theo `device_id`; sau 3 s
+  im lặng node xác minh bằng probe TLS mutual ghim fingerprint + `PING`/`PONG`
+  thay vì chỉ mở cổng TCP. Kết quả probe thất bại đánh dấu offline và chặn bản
+  ghi discovery cũ làm thiết bị “sống lại”; bằng chứng sống dùng mốc đơn điệu,
+  snapshot tự áp ngưỡng offline 8 s. Khi thiết bị offline hoặc đổi địa chỉ
+  chính, học tuyến cũ bị quên để địa chỉ mới không bị đo cũ đè lên.
+- **Ghép đôi rồi rời/nhập lại mạng:** lưu ghép đôi lấy địa chỉ từ discovery
+  đang online, giữ `paired_at`/`auto_accept`, không để dòng offline ghi đè địa
+  chỉ đã nhớ; gửi tới thiết bị đã ghép dùng địa chỉ live khi online và báo rõ
+  offline thay vì gửi nhầm đường cũ.
+- **Android xuất bản ghi nhận xong ra thư mục người dùng thấy được:** kết quả
+  `publishReceived` có cấu trúc (`saved`/`failed`/`error`/`permissionDenied`/
+  `warning`), chỉ tính hoàn tất khi xác nhận đủ; Dart giữ hàng đợi bền
+  (`pending_receives`/`published_receives`) tự thử lại có backoff kể cả sau
+  khởi động lại, chỉ gửi lại root còn thiếu, hỗ trợ đường dẫn một root, cây SAF
+  `file://`, quyền lưu trữ cũ Android 7–9 xin sớm và làm mới nhãn thư mục khi
+  grant SAF hết hiệu lực. Sao chép một phần được cuộn lại khi lỗi; kết quả
+  MethodChannel đang chờ được hoàn tất khi Activity bị huỷ thay vì treo.
 
 ## [0.5.2] - 2026-12-17
 

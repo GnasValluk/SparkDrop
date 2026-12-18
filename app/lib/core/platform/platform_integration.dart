@@ -36,9 +36,14 @@ class PlatformPaths {
 
 /// Outcome of opening the Android receive-folder picker.
 class ReceiveFolderPick {
-  const ReceiveFolderPick._({this.name, this.unavailable = false});
+  const ReceiveFolderPick._({
+    this.name,
+    this.unavailable = false,
+    this.persisted = true,
+  });
 
-  const ReceiveFolderPick.chosen(String name) : this._(name: name);
+  const ReceiveFolderPick.chosen(String name, {bool persisted = true})
+    : this._(name: name, persisted: persisted);
 
   const ReceiveFolderPick.cancelled() : this._();
 
@@ -49,6 +54,41 @@ class ReceiveFolderPick {
 
   /// True when the device has no document-tree picker at all.
   final bool unavailable;
+
+  /// False when the provider rejected a persistable grant (some Android 7
+  /// OEMs); the folder still works for this process but must be re-picked
+  /// after the app is restarted.
+  final bool persisted;
+}
+
+/// Structured result of publishing a completed receive into a visible folder.
+class ReceivePublishResult {
+  const ReceivePublishResult({
+    this.saved = const [],
+    this.failed = const [],
+    this.error,
+    this.permissionDenied = false,
+    this.warning,
+  });
+
+  /// Destination labels/paths that were written.
+  final List<String> saved;
+
+  /// Source paths that are still not in the destination and must be retried.
+  final List<String> failed;
+
+  final String? error;
+
+  /// The legacy storage permission was denied or a SAF grant was revoked.
+  final bool permissionDenied;
+
+  /// Non-fatal note, e.g. `folder_permission_lost` when the chosen SAF folder
+  /// could not be opened and the public Downloads fallback was used instead.
+  final String? warning;
+
+  bool get complete => failed.isEmpty && error == null;
+
+  bool get ok => complete && saved.isNotEmpty;
 }
 
 /// Small bridge to the Android shell.
@@ -311,7 +351,10 @@ class PlatformIntegration {
       );
       final name = result?['name'];
       return name is String && name.isNotEmpty
-          ? ReceiveFolderPick.chosen(name)
+          ? ReceiveFolderPick.chosen(
+              name,
+              persisted: result?['persisted'] as bool? ?? true,
+            )
           : const ReceiveFolderPick.cancelled();
     } on PlatformException catch (error) {
       debugPrint('sparkdrop: receive folder picker failed: $error');
@@ -346,24 +389,53 @@ class PlatformIntegration {
     }
   }
 
+  /// Requests legacy storage access early on Android 7-9 when the default
+  /// public Downloads destination is active, so the first receive does not
+  /// trigger a permission prompt while the app is in the background.
+  static Future<void> prepareReceiveDestination() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('prepareReceiveDestination');
+    } catch (error) {
+      debugPrint('sparkdrop: prepare receive destination failed: $error');
+    }
+  }
+
   /// Publishes completed receive output into the chosen destination.
   ///
-  /// Returns the written locations. The caller can use the list length to
-  /// confirm that at least one file became visible outside app storage.
-  static Future<List<String>> publishReceived(List<String> paths) async {
-    if (!isAndroid || paths.isEmpty) return const [];
+  /// The structured result distinguishes a real copy from a denied legacy
+  /// permission or a revoked SAF grant, and reports which source paths still
+  /// need retrying.
+  static Future<ReceivePublishResult> publishReceived(
+    List<String> paths,
+  ) async {
+    if (!isAndroid || paths.isEmpty) {
+      return const ReceivePublishResult();
+    }
     try {
-      final result = await _channel.invokeMethod<List<dynamic>>(
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'publishReceived',
         {'paths': paths},
       );
-      return [
-        for (final item in result ?? const [])
-          if (item is String && item.isNotEmpty) item,
+      final map = raw ?? const <dynamic, dynamic>{};
+      List<String> strings(Object? value) => [
+        if (value is List)
+          for (final item in value)
+            if (item is String && item.isNotEmpty) item,
       ];
+      return ReceivePublishResult(
+        saved: strings(map['saved']),
+        failed: strings(map['failed']),
+        error: map['error'] as String?,
+        permissionDenied: map['permissionDenied'] as bool? ?? false,
+        warning: map['warning'] as String?,
+      );
     } catch (error) {
       debugPrint('sparkdrop: publish receive failed: $error');
-      return const [];
+      return ReceivePublishResult(
+        failed: List<String>.of(paths),
+        error: error.toString(),
+      );
     }
   }
 

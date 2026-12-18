@@ -100,9 +100,14 @@ class AppPreferences {
           await PlatformIntegration.readPreference('notifyOnlyBackground'),
           fallback: true,
         );
-        receiveFolderLabel =
-            await PlatformIntegration.readPreference('receive_folder_name') ??
-            kAndroidReceiveFolderLabel;
+        // Ask the shell rather than reading the raw preference: it validates
+        // that a chosen SAF tree still has a live write grant and drops a
+        // stale selection (common after Android 7 restarts) so the label
+        // always matches the folder publishReceived actually writes into.
+        final folderName = await PlatformIntegration.receiveFolderName();
+        receiveFolderLabel = folderName.isEmpty
+            ? kAndroidReceiveFolderLabel
+            : folderName;
       } catch (_) {}
       try {
         var state = await PlatformIntegration.onboardingState();

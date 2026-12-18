@@ -114,10 +114,28 @@ bằng `takePersistableUriPermission` và lưu URI trong
   nhớ và không làm hỏng bản ghi khi ứng dụng bị kill.
 - Khi phiên nhận hoàn tất, Dart gọi `publishReceived`; `MainActivity` sao nội
   dung vào cây SAF đã chọn qua `DocumentsContract` (không cần đường dẫn
-  filesystem), hoặc vào `Download/SparkDrop` công khai khi người dùng chưa chọn.
+  filesystem), hoặc vào `Download/SparkDrop` công khai khi người dùng chưa chọn
+  hay grant SAF đã hết hiệu lực.
+- Kết quả trả về có cấu trúc: `saved`, `failed`, `error`, `permissionDenied` và
+  `warning`; Dart chỉ đánh dấu phiên đã xuất bản khi không còn đường dẫn lỗi.
+  Hàng đợi `pending_receives` và danh sách `published_receives` được lưu trong
+  `SharedPreferences`, tự thử lại theo backoff (30 s khi bị từ chối quyền) kể
+  cả sau khởi động lại, và chỉ gửi lại các root còn thiếu khi một phần đã
+  thành công. Chỉ root của phiên vừa xong được sao (đường dẫn một root không bị
+  ghép lặp thành `<root>/<root>`), nên phiên cũ trong vùng đệm không bị nhân
+  bản. Khi chọn thư mục mới trong onboarding/Cài đặt, hàng đợi được thử lại
+  ngay.
 - Cây SAF không cần `WRITE_EXTERNAL_STORAGE`, kể cả trên Android 7–9 (API ≤ 28).
   Quyền bộ nhớ cũ chỉ được xin khi thực sự ghi vào `Download/SparkDrop` công
-  khai, nên từ chối quyền vẫn không làm mất tệp trong thư mục đã chọn.
+  khai, nên từ chối quyền vẫn không làm mất tệp trong thư mục đã chọn. Khi
+  đang dùng đường mặc định, Android 7–9 được hỏi quyền sớm lúc khởi động thay
+  vì chờ tới lúc phiên nhận đã xong.
+- Grant SAF đã lưu nhưng không còn hiệu lực bị xoá khỏi pref; lần xuất bản đó
+  ghi vào `Download/SparkDrop` kèm cảnh báo `folder_permission_lost` và nhãn
+  thư mục được đồng bộ lại theo đích thực tế. Nhánh ghi `file://` của một số
+  picker Android 7 cũng được hỗ trợ. Mọi lời gọi kênh còn chờ (picker, hàng đợi
+  quyền, tác vụ xuất bản nền) được hoàn tất với lỗi có cấu trúc khi Activity bị
+  huỷ, nên Future phía Dart không bị treo.
 - Quyền ghi cây SAF được giữ lâu dài bằng `takePersistableUriPermission`; nếu
   picker Android 7 chỉ trả cờ quyền thiếu, ứng dụng thử lại với cả đọc + ghi.
   Provider không hỗ trợ quyền lâu dài vẫn dùng được grant tạm trong phiên hiện
@@ -156,6 +174,15 @@ dòng nhận đã xong sẽ mở tệp/thư mục đã lưu:
   ứng dụng xin một lần rồi mới sao. Nhánh này chỉ chạy khi không có cây SAF
   đang dùng được.
 - Thư mục được duyệt đệ quy; tên trùng được đổi hậu tố, bản cũ không bị ghi đè.
+  Nếu một lần sao chép lỗi giữa đường, các URI/tệp vừa tạo trong lần đó được
+  xoá lại trước khi báo đường dẫn lỗi để lần thử sau không nhân bản.
+- Thư mục rỗng trên API 29+: `MediaStore` không có dòng cho thư mục nên shell
+  thử tạo trực tiếp dưới `Download/SparkDrop`; nếu provider chặn, lỗi được báo
+  thật và phiên vẫn nằm trong hàng đợi thử lại, không bị tính là đã xuất bản.
+- Nút “Lưu vào Downloads” thủ công trong lịch sử vẫn sao theo `savePath` của bản
+  ghi; với phiên nhiều root, `savePath` là root chung nên thao tác thủ công này
+  có thể sao cả root chứ không riêng các root của phiên. Đường tự động sau khi
+  nhận mới là đường chính xác theo từng root.
 
 ### Nền và tiết kiệm pin
 

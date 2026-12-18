@@ -38,11 +38,11 @@ The latest builds are published on [GitHub Releases](https://github.com/GnasVall
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `SparkDrop-0.5.2.exe` | Single file, runs directly; shows setup on first launch |
-| Windows 11 ARM64 | `SparkDrop-0.5.2.exe` | Runs the x64 build under Windows 11 emulation |
-| Android 7.0+ | `SparkDrop-0.5.2-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
-| macOS 11+ | `SparkDrop-0.5.2-macos.zip` | Universal (Apple Silicon + Intel), unsigned and not notarised |
-| iOS Simulator | `SparkDrop-0.5.2-ios-simulator.zip` | `Runner.app` for Appetize.io and the Xcode Simulator |
+| Windows 10/11 x64 | `SparkDrop-0.5.3.exe` | Single file, runs directly; shows setup on first launch |
+| Windows 11 ARM64 | `SparkDrop-0.5.3.exe` | Runs the x64 build under Windows 11 emulation |
+| Android 7.0+ | `SparkDrop-0.5.3-android.apk` | ARMv7, ARM64 and x86_64; debug-signed |
+| macOS 11+ | `SparkDrop-0.5.3-macos.zip` | Universal (Apple Silicon + Intel), unsigned and not notarised |
+| iOS Simulator | `SparkDrop-0.5.3-ios-simulator.zip` | `Runner.app` for Appetize.io and the Xcode Simulator |
 
 - **Windows:** run the `.exe`; running a newer release upgrades the installed copy. Close SparkDrop first so the launcher can replace the installed files. The build is unsigned, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
 - **Android:** allow installs from unknown sources, open the APK and grant notification permission.
@@ -71,7 +71,7 @@ for the devices on your local network.
 - **Clear device state:** online and offline devices are separated, with an explicit status pill and last-seen time; sending and link tests are disabled while a device is offline.
 - **Quick send:** pick files or folders, type paths in a dialog, or paste paths directly from the clipboard.
 - **Windows:** system tray, notifications, drag and drop, diagnostics, single instance, first-run setup for language, theme, install folder and desktop shortcut.
-- **Android:** foreground service, multicast lock, SAF picker, app-private receive folder.
+- **Android:** foreground service, multicast lock, SAF picker, và xuất bản ghi nhận xong vào thư mục SAF đã chọn hoặc `Download/SparkDrop` với hàng đợi thử lại bền.
 - **macOS:** the same desktop shell as Windows, with a universal app bundle and a Rust bridge built as a signed-at-link-time dylib.
 - **iOS:** the same Flutter UI and Rust core, linked as a static library; receiving lands in `Documents/SparkDrop`, visible in the Files app.
 - **Maintenance:** reset the app or uninstall it from Settings.
@@ -122,9 +122,10 @@ SparkDrop keeps one visual language across every platform:
 
 - **Device state:** paired devices carry a trusted tag and open a local chat
   thread with history, attachments and unread badges; unpaired devices show a
-  gap tag plus an inline pair action. Online devices use a green status pill and
-  a solid card; offline devices use a grey pill, dimmed avatar and a "last seen"
-  line. The state is never carried by colour alone.
+  gap tag plus inline pair and "Send files" actions (one-off transfers work
+  without pairing). Online devices use a green status pill and a solid card;
+  offline devices use a grey pill, dimmed avatar and a "last seen" line. The
+  state is never carried by colour alone.
 - **Verified media:** the Media segment lists received files from SQLite and asks
   Rust to re-check them on disk; each entry is marked intact, missing or
   modified, and opening is only offered while intact.
@@ -159,9 +160,9 @@ See [docs/ui-ux-plan.md](docs/ui-ux-plan.md) and [docs/brand.md](docs/brand.md).
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.5.2 |
+| Windows 10/11 x64 | Released 0.5.3 |
 | Windows 11 ARM64 | Runs the x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.5.2, tested on an emulator |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.5.3, tested on an emulator |
 | Wear OS / small frames | Dedicated watch shell; widget-tested at 200×200, 200×400 and 400×200, physical watch testing pending |
 | macOS 11+ (arm64, x86_64) | Preview build in CI and on releases; compile-verified, hardware testing pending |
 | iOS 13+ Simulator | Preview build in CI and on releases; device signing pending |
