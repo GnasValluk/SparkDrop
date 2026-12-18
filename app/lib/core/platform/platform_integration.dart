@@ -61,6 +61,18 @@ class ReceiveFolderPick {
   final bool persisted;
 }
 
+/// Raised when a visible-storage publish fails; [code] is the shell error
+/// (`permission_denied`, `folder_permission_lost`, `source_missing`, ...).
+class PublishException implements Exception {
+  const PublishException(this.code, {this.warning});
+
+  final String code;
+  final String? warning;
+
+  @override
+  String toString() => code;
+}
+
 /// Structured result of publishing a completed receive into a visible folder.
 class ReceivePublishResult {
   const ReceivePublishResult({
@@ -89,6 +101,25 @@ class ReceivePublishResult {
   bool get complete => failed.isEmpty && error == null;
 
   bool get ok => complete && saved.isNotEmpty;
+}
+
+/// Resolve the location shown to the user after a visible-storage publish.
+///
+/// MediaStore and legacy public-Downloads results already carry a visible
+/// relative or absolute path. SAF tree results return only the name created
+/// inside the selected folder, so join that name with [folderLabel] instead of
+/// ever exposing the app-private source path.
+String resolvePublishedLocation({
+  required List<String> saved,
+  required String folderLabel,
+}) {
+  final first = saved.isNotEmpty ? saved.first : '';
+  if (first.isEmpty) return '';
+  if (first.startsWith('/') || first.startsWith(r'\')) return first;
+  if (first.startsWith('Download/') || first.contains('/')) return first;
+  final folder = folderLabel.trim().replaceAll(RegExp(r'[\\/]+$'), '');
+  final base = folder.isEmpty ? 'Download/SparkDrop' : folder;
+  return '$base/$first';
 }
 
 /// Small bridge to the Android shell.
@@ -367,6 +398,17 @@ class PlatformIntegration {
     }
   }
 
+  /// Opens the chosen receive folder (or public `Download/SparkDrop`).
+  static Future<bool> openReceiveFolder() async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openReceiveFolder') ?? false;
+    } catch (error) {
+      debugPrint('sparkdrop: open receive folder failed: $error');
+      return false;
+    }
+  }
+
   /// Current receive destination label, e.g. `Download/SparkDrop`.
   static Future<String> receiveFolderName() async {
     if (!isAndroid) return '';
@@ -407,15 +449,16 @@ class PlatformIntegration {
   /// permission or a revoked SAF grant, and reports which source paths still
   /// need retrying.
   static Future<ReceivePublishResult> publishReceived(
-    List<String> paths,
-  ) async {
+    List<String> paths, {
+    bool manual = false,
+  }) async {
     if (!isAndroid || paths.isEmpty) {
       return const ReceivePublishResult();
     }
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'publishReceived',
-        {'paths': paths},
+        {'paths': paths, 'manual': manual},
       );
       final map = raw ?? const <dynamic, dynamic>{};
       List<String> strings(Object? value) => [

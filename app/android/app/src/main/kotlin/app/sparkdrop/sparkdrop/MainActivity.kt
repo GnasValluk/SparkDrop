@@ -56,6 +56,13 @@ class MainActivity : FlutterActivity() {
         val warning: String?,
         val structured: Boolean,
         val result: MethodChannel.Result,
+        val targetDir: File? = null,
+    )
+
+    private data class PublishTarget(
+        val tree: Uri? = null,
+        val directory: File? = null,
+        val warning: String? = null,
     )
 
     private class ActivePublish(
@@ -63,6 +70,8 @@ class MainActivity : FlutterActivity() {
         val warning: String?,
         val structured: Boolean,
         val result: MethodChannel.Result,
+        val tree: Uri? = null,
+        val targetDir: File? = null,
     ) {
         val lock = Any()
         var cancelled = false
@@ -162,9 +171,11 @@ class MainActivity : FlutterActivity() {
                     "pickReceiveFolder" -> pickReceiveFolder(result)
                     "publishReceived" -> {
                         val paths = call.argument<List<String>>("paths") ?: emptyList()
-                        publishReceived(paths, result)
+                        val manual = call.argument<Boolean>("manual") ?: false
+                        publishReceived(paths, manual, result)
                     }
                     "receiveFolderName" -> result.success(receiveFolderName())
+                    "openReceiveFolder" -> result.success(openReceiveFolder())
                     "prepareReceiveDestination" -> {
                         prepareReceiveDestination()
                         result.success(true)
@@ -374,11 +385,15 @@ class MainActivity : FlutterActivity() {
     private fun receiveFolderName(): String {
         val prefs = onboardingPrefs()
         val savedTree = savedReceiveTreeUri()
-        if (savedTree != null && storedReceiveTree() == null) {
+        if (savedTree != null &&
+            storedReceiveTree() == null &&
+            treeFilesystemRoot(savedTree) == null
+        ) {
             // The persisted SAF grant is gone (revoked, or a vendor provider
-            // on Android 7 never persisted it). Drop the stale selection so the
-            // settings label matches the public Downloads fallback that
-            // publishReceived actually uses.
+            // on Android 7 never persisted it) and the URI cannot be mapped to
+            // a filesystem folder. Drop the stale selection so the settings
+            // label matches the public Downloads fallback that publishReceived
+            // actually uses.
             prefs.edit()
                 .remove("receive_tree")
                 .remove("receive_folder_name")
@@ -399,7 +414,7 @@ class MainActivity : FlutterActivity() {
      * before any bytes arrive.
      */
     private fun prepareReceiveDestination() {
-        if (storedReceiveTree() != null) return
+        if (currentReceiveTarget().tree != null) return
         if (!needsLegacyStoragePermission()) return
         if (onboardingPrefs().getBoolean("storage_permission_requested", false)) return
         onboardingPrefs().edit().putBoolean("storage_permission_requested", true).apply()
@@ -426,10 +441,64 @@ class MainActivity : FlutterActivity() {
     private fun storedReceiveTree(): Uri? {
         val uri = savedReceiveTreeUri() ?: return null
         val persisted = contentResolver.persistedUriPermissions.any {
-            it.uri.toString() == uri.toString() && it.isWritePermission
+            (it.uri == uri || it.uri.toString() == uri.toString()) &&
+                it.isWritePermission
         }
         if (persisted) return uri
         return uri.takeIf { it.toString() == transientReceiveTree?.toString() }
+    }
+
+    /**
+     * Resolve a tree URI into a filesystem directory when the backing provider
+     * exposes shared storage directly. External storage tree URIs look like
+     * `primary:Download/SparkDrop` or `<volume-id>:Folder`, which map to
+     * `/storage/emulated/0/...` (plus the matching secondary volume). This is
+     * the safety net for Android 7 providers that do not keep the persisted
+     * SAF grant across process restarts: with WRITE_EXTERNAL_STORAGE the user's
+     * chosen folder still receives the files.
+     */
+    private fun treeFilesystemRoot(uri: Uri): File? {
+        if (uri.scheme == "file") return uri.path?.takeIf { it.isNotBlank() }?.let(::File)
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+            ?: return null
+        val separator = docId.indexOf(':')
+        if (separator < 0) return null
+        val volume = docId.substring(0, separator)
+        val relative = docId.substring(separator + 1)
+        val root = if (volume.equals("primary", ignoreCase = true)) {
+            Environment.getExternalStorageDirectory()
+        } else {
+            findVolumeRoot(volume) ?: return null
+        }
+        return if (relative.isBlank()) root else File(root, relative)
+    }
+
+    private fun findVolumeRoot(volume: String): File? {
+        val marker = "/Android/"
+        for (dir in getExternalFilesDirs(null)) {
+            if (dir == null) continue
+            val path = dir.absolutePath
+            if (!path.startsWith("/storage/$volume/")) continue
+            val index = path.indexOf(marker)
+            if (index > 0) return File(path.substring(0, index))
+        }
+        return File("/storage", volume).takeIf { it.isDirectory }
+    }
+
+    /**
+     * Pick the destination for a completed receive. A live SAF grant wins;
+     * otherwise an external-storage tree is still usable through its mapped
+     * filesystem directory. Only an unreachable provider counts as lost.
+     */
+    private fun currentReceiveTarget(): PublishTarget {
+        val tree = storedReceiveTree()
+        if (tree != null) return PublishTarget(tree = tree)
+        val saved = savedReceiveTreeUri()
+            ?: return PublishTarget()
+        val mapped = treeFilesystemRoot(saved)
+            ?: return PublishTarget(warning = "folder_permission_lost")
+        return PublishTarget(directory = mapped)
     }
 
     /**
@@ -449,7 +518,8 @@ class MainActivity : FlutterActivity() {
             try {
                 contentResolver.takePersistableUriPermission(uri, flags)
                 val persisted = contentResolver.persistedUriPermissions.any {
-                    it.uri == uri && it.isWritePermission
+                    (it.uri == uri || it.uri.toString() == uri.toString()) &&
+                        it.isWritePermission
                 }
                 if (persisted) return true
             } catch (_: Exception) {
@@ -761,11 +831,53 @@ class MainActivity : FlutterActivity() {
         return uri.lastPathSegment
     }
 
+    /**
+     * Open the user's receive destination, never the app-private staging
+     * folder. SAF trees are opened through their document URI; a mapped or
+     * default directory falls back to the FileProvider intent.
+     */
+    private fun openReceiveFolder(): Boolean {
+        val target = currentReceiveTarget()
+        val tree = target.tree
+        if (tree != null) {
+            try {
+                val rootId = DocumentsContract.getTreeDocumentId(tree)
+                val document = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(document, DocumentsContract.Document.MIME_TYPE_DIR)
+                    addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_ACTIVITY_NEW_TASK,
+                    )
+                }
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // Fall through to a filesystem-safe attempt below.
+            }
+        }
+        val directory = target.directory
+            ?: tree?.let { treeFilesystemRoot(it) }
+            ?: publicDownloadsRoot()
+        if (!directory.isDirectory && !directory.mkdirs()) return false
+        return try {
+            openPath(directory.absolutePath)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun openPath(path: String): Boolean {
         val file = File(path)
         if (!file.exists()) return false
         val authority = "$packageName.fileprovider"
-        val uri = FileProvider.getUriForFile(this, authority, file)
+        val uri = try {
+            FileProvider.getUriForFile(this, authority, file)
+        } catch (_: IllegalArgumentException) {
+            // A vendor picker can point outside the FileProvider roots even
+            // when the folder exists; report failure instead of crashing.
+            return false
+        }
         val mime = contentResolver.getType(uri) ?: mimeFor(file)
         val intent = if (file.isDirectory) {
             Intent(Intent.ACTION_VIEW).apply {
@@ -815,7 +927,11 @@ class MainActivity : FlutterActivity() {
      * Returns a structured outcome so Dart never mistakes an empty result for
      * success and can retry the sources that are still missing on disk.
      */
-    private fun publishReceived(paths: List<String>, result: MethodChannel.Result) {
+    private fun publishReceived(
+        paths: List<String>,
+        manual: Boolean,
+        result: MethodChannel.Result,
+    ) {
         if (paths.isEmpty()) {
             result.success(
                 mapOf(
@@ -828,21 +944,17 @@ class MainActivity : FlutterActivity() {
             )
             return
         }
-        val tree = storedReceiveTree()
-        val warning = if (tree == null && savedReceiveTreeUri() != null) {
-            "folder_permission_lost"
-        } else {
-            null
-        }
+        val target = currentReceiveTarget()
         val deniedBefore = onboardingPrefs().getBoolean("storage_permission_denied", false)
         enqueuePublish(
             paths = paths,
-            warning = warning,
+            warning = target.warning,
             structured = true,
+            target = target,
             // Automatic publish asks once; after a denial it reports the
             // failure instead of popping the permission dialog for every file.
-            // A manual "Save to Downloads" still retries the prompt.
-            allowPrompt = !deniedBefore,
+            // A manual export or "Save to Downloads" retries the prompt.
+            allowPrompt = manual || !deniedBefore,
             result = result,
         )
     }
@@ -853,13 +965,40 @@ class MainActivity : FlutterActivity() {
         structured: Boolean,
         allowPrompt: Boolean,
         result: MethodChannel.Result,
+        target: PublishTarget? = null,
     ) {
         // A SAF tree grant is independent from WRITE_EXTERNAL_STORAGE. Asking
         // for the legacy permission on Android 7-9 while a tree is active made
         // a denied permission drop files from the folder the user picked.
-        val tree = if (structured) storedReceiveTree() else null
+        val resolved = if (structured) (target ?: currentReceiveTarget()) else PublishTarget()
+        val tree = resolved.tree
+        val directory = resolved.directory
+        val combinedWarning = warning ?: resolved.warning
         if (tree != null) {
-            runPublishAsync(paths, tree, warning, structured, result)
+            runPublishAsync(paths, tree, null, combinedWarning, structured, result)
+            return
+        }
+        if (directory != null) {
+            if (needsLegacyStoragePermission()) {
+                if (!allowPrompt) {
+                    val outcome = mapOf(
+                        "saved" to emptyList<String>(),
+                        "failed" to paths,
+                        "error" to "permission_denied",
+                        "permissionDenied" to true,
+                        "warning" to combinedWarning,
+                    )
+                    if (structured) result.success(outcome)
+                    else result.success(emptyList<String>())
+                    return
+                }
+                pendingPublishes.addLast(
+                    PendingPublish(paths, combinedWarning, structured, result, directory),
+                )
+                requestStoragePermissionForQueue()
+                return
+            }
+            runPublishAsync(paths, null, directory, combinedWarning, structured, result)
             return
         }
         if (needsLegacyStoragePermission()) {
@@ -869,17 +1008,19 @@ class MainActivity : FlutterActivity() {
                     "failed" to paths,
                     "error" to "permission_denied",
                     "permissionDenied" to true,
-                    "warning" to warning,
+                    "warning" to combinedWarning,
                 )
                 if (structured) result.success(outcome)
                 else result.success(emptyList<String>())
                 return
             }
-            pendingPublishes.addLast(PendingPublish(paths, warning, structured, result))
+            pendingPublishes.addLast(
+                PendingPublish(paths, combinedWarning, structured, result),
+            )
             requestStoragePermissionForQueue()
             return
         }
-        runPublishAsync(paths, null, warning, structured, result)
+        runPublishAsync(paths, null, null, combinedWarning, structured, result)
     }
 
     private fun requestStoragePermissionForQueue() {
@@ -901,11 +1042,12 @@ class MainActivity : FlutterActivity() {
     private fun runPublishAsync(
         paths: List<String>,
         tree: Uri?,
+        targetDir: File?,
         warning: String?,
         structured: Boolean,
         result: MethodChannel.Result,
     ) {
-        val publish = ActivePublish(paths, warning, structured, result)
+        val publish = ActivePublish(paths, warning, structured, result, tree, targetDir)
         synchronized(activePublishes) { activePublishes.add(publish) }
         Thread {
             try {
@@ -924,10 +1066,10 @@ class MainActivity : FlutterActivity() {
                         continue
                     }
                     try {
-                        val written = if (tree != null) {
-                            publishToTree(source, tree, "")
-                        } else {
-                            saveToPublicDownloads(source, "")
+                        val written = when {
+                            tree != null -> writeViaTree(source, tree)
+                            targetDir != null -> copyIntoDirectory(source, targetDir, "")
+                            else -> saveToPublicDownloads(source, "")
                         }
                         synchronized(publish.lock) {
                             if (!publish.cancelled) {
@@ -989,6 +1131,24 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
+    /**
+     * Copy through a SAF tree, with a filesystem fallback for external storage
+     * providers whose grant disappeared between runs. The fallback only runs
+     * when the tree URI maps to a real directory and the legacy permission is
+     * granted; otherwise the original provider error is reported.
+     */
+    private fun writeViaTree(source: File, tree: Uri): List<String> {
+        try {
+            return publishToTree(source, tree, "")
+        } catch (error: Exception) {
+            val fallback = treeFilesystemRoot(tree)
+            if (fallback != null && !needsLegacyStoragePermission()) {
+                return copyIntoDirectory(source, fallback, "")
+            }
+            throw error
+        }
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -1008,6 +1168,7 @@ class MainActivity : FlutterActivity() {
                 runPublishAsync(
                     pending.paths,
                     null,
+                    pending.targetDir,
                     pending.warning,
                     pending.structured,
                     pending.result,

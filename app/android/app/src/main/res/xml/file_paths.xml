@@ -4,4 +4,6 @@
     <files-path name="internal" path="." />
     <cache-path name="cache" path="." />
     <external-path name="public" path="Download/SparkDrop" />
+    <!-- A custom receive folder can be anywhere on shared storage on API <= 28. -->
+    <external-path name="storage" path="." />
 </paths>

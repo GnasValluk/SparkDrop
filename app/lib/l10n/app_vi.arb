@@ -388,6 +388,16 @@
   "openLocation": "Mở vị trí",
   "openLocationFailed": "Không mở được vị trí đã lưu.",
   "receiveFolderUnavailable": "Thiết bị này không có trình chọn thư mục. SparkDrop dùng Downloads/SparkDrop.",
+  "receivePublishPending": "{count} mục đã nhận vẫn đang ở bộ nhớ ứng dụng, chưa nằm trong thư mục hiển thị.",
+  "@receivePublishPending": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "receivePublishFailedTitle": "Tệp đã nhận chưa được lưu ra thư mục hiển thị",
+  "receivePublishPermissionHint": "Cần quyền lưu trữ hoặc một thư mục nhận để chép tệp ra khỏi bộ nhớ ứng dụng.",
+  "receivePublishFailedHint": "SparkDrop sẽ tiếp tục thử lại. Chọn thư mục nhận để lưu ngay.",
+  "receivePublishFolderLost": "Thư mục nhận đã chọn không còn truy cập được. Hãy chọn lại thư mục.",
   "speedTestNoPeer": "Hãy ghép đôi và bật thiết bị kia trước.",
   "speedTestRunning": "Đang đo…",
   "speedTestResult": "{speed} trong {elapsed} ms",
@@ -428,6 +438,13 @@
   "@logsExported": {
     "placeholders": {
       "path": { "type": "String" }
+    }
+  },
+  "logsExportPermissionDenied": "Chưa lưu được chẩn đoán: cần quyền lưu trữ. Hãy cho phép quyền hoặc chọn thư mục nhận rồi thử lại.",
+  "logsExportFailed": "Không lưu được chẩn đoán: {error}",
+  "@logsExportFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
     }
   },
   "noWarnings": "Không có cảnh báo.",

@@ -9,10 +9,13 @@ import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 import 'support/node_fakes.dart';
 
-Widget _wrap(FakeNodeController controller) => ProviderScope(
+Widget _wrap(
+  FakeNodeController controller, {
+  Locale locale = const Locale('vi'),
+}) => ProviderScope(
   overrides: [nodeProvider.overrideWith(() => controller)],
   child: MaterialApp(
-    locale: const Locale('vi'),
+    locale: locale,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     theme: SparkTheme.dark(),
@@ -99,6 +102,45 @@ void main() {
     expect(find.text('clip.mp4'), findsOneWidget);
     expect(find.text('Còn nguyên'), findsOneWidget);
     expect(find.text('Nhận gần đây'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('pending publish failure is surfaced on the dashboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = FakeNodeController(
+      state: const NodeState(
+        snapshot: NodeSnapshot(
+          running: true,
+          status: null,
+          peers: [],
+          transfers: [],
+          offers: [],
+          warnings: [],
+        ),
+        loading: false,
+        pendingPublishCount: 1,
+        publishError: 'permission_denied',
+      ),
+    );
+    await tester.pumpWidget(_wrap(controller, locale: const Locale('en')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      find.text(
+        'Storage access or a receive folder is needed to copy completed '
+        'files out of app storage.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Choose folder'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

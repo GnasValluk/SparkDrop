@@ -388,6 +388,16 @@
   "openLocation": "Open location",
   "openLocationFailed": "The saved location could not be opened.",
   "receiveFolderUnavailable": "This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.",
+  "receivePublishPending": "{count} received items are still in app storage and not yet in a visible folder.",
+  "@receivePublishPending": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "receivePublishFailedTitle": "Received files are not in a visible folder",
+  "receivePublishPermissionHint": "Storage access or a receive folder is needed to copy completed files out of app storage.",
+  "receivePublishFailedHint": "SparkDrop will keep retrying. Choose a receive folder to save them now.",
+  "receivePublishFolderLost": "The chosen receive folder is no longer accessible. Choose it again.",
   "speedTestNoPeer": "Pair a device and make sure it is online first.",
   "speedTestRunning": "Measuring…",
   "speedTestResult": "{speed} over {elapsed} ms",
@@ -428,6 +438,13 @@
   "@logsExported": {
     "placeholders": {
       "path": { "type": "String" }
+    }
+  },
+  "logsExportPermissionDenied": "Diagnostics were not saved: storage access is required. Allow storage access or choose a receive folder, then try again.",
+  "logsExportFailed": "Diagnostics could not be saved: {error}",
+  "@logsExportFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
     }
   },
   "noWarnings": "No warnings recorded.",

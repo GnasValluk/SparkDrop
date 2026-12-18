@@ -53,7 +53,7 @@ class _FakeNode extends NodeController {
   NodeState build() => NodeState(
     snapshot: snapshot,
     loading: false,
-    bridgeVersion: '0.5.3',
+    bridgeVersion: '0.5.4',
     protocolVersion: 6,
   );
 
@@ -104,12 +104,24 @@ class _FakeNode extends NodeController {
   Future<void> respondOffer(IncomingOffer offer, bool accept) async {}
 
   @override
-  Future<void> send({
+  Future<ActiveTransfer> send({
     required String peer,
     required List<String> paths,
     int? streams,
     String? resume,
-  }) async {}
+  }) async => ActiveTransfer(
+    sessionId: resume ?? 'session-shot',
+    direction: 'send',
+    peerId: peer,
+    peerName: 'DESKTOP-7UN9CGG',
+    state: 'active',
+    bytesDone: 0,
+    bytesTotal: 0,
+    filesDone: 0,
+    filesTotal: paths.length,
+    speedBps: 0,
+    startedAt: 1700000000,
+  );
 
   @override
   Future<void> pause(ActiveTransfer transfer) async {}

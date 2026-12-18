@@ -32,11 +32,11 @@ use sparkdrop_net::{
     DEFAULT_MAX_BYTES, DEFAULT_MAX_ITEMS, DEFAULT_PORT, DEFAULT_PROBE_BYTES, DiscoveredPeer,
     DiscoverySession, DiscoverySource, Identity, InboundOptions, InboundOutcome, InboundOutcomeFn,
     LinkKind, LocalLink, MAX_PROBE_BYTES, NetError, PairClientOptions, PairServerOptions,
-    PairTrust, PairingTicket, PeerAddr, Progress, RouteCandidate, RouteSet, SendOptions,
-    SessionCommand, TrustLookup, format_sas, hex_fingerprint, hex_session, local_addresses,
-    local_links, pair_connect_timeout, pair_listen_timeout, parse_fingerprint, parse_session,
-    probe_route, random_pairing_secret, random_session, send_chat, send_path, serve_incoming,
-    verify_peer_identity,
+    PairTrust, PairingTicket, PeerAddr, Progress, RouteCandidate, RouteSet, SCORE_PROBE_TIMEOUT,
+    SendOptions, SessionCommand, TrustLookup, format_sas, hex_fingerprint, hex_session,
+    local_addresses, local_links, pair_connect_timeout, pair_listen_timeout, parse_fingerprint,
+    parse_session, probe_route_with_timeout, probe_timeout_for, random_pairing_secret,
+    random_session, send_chat, send_path, serve_incoming, verify_peer_identity,
 };
 use sparkdrop_net::{FileEvent, FileStatus, diag_error, diag_info, diag_warn};
 use sparkdrop_proto::{
@@ -1650,6 +1650,7 @@ impl NodeService {
             direction: ChatDirection::Outgoing,
             sent_at,
             received_at: now_unix(),
+            local_at: sent_at,
             text: text.clone(),
             status: "sending".to_owned(),
             attachments: records.clone(),
@@ -2104,7 +2105,18 @@ impl NodeService {
         });
         let shared_task = Arc::clone(shared);
         shared.runtime.spawn(async move {
-            probe_pass(&shared_task, peer_id, peer_name, fingerprint, routes, bytes).await;
+            let budget = probe_timeout_for(bytes);
+            probe_pass(
+                &shared_task,
+                peer_id,
+                peer_name,
+                fingerprint,
+                routes,
+                bytes,
+                budget,
+                budget,
+            )
+            .await;
             shared_task.probe_running.store(false, Ordering::Release);
             // Refresh the peer rows immediately so the new labels show up
             // without waiting for the next discovery tick.
@@ -2512,6 +2524,7 @@ fn chat_record_json(record: &ChatRecord) -> Value {
         "direction": record.direction.as_str(),
         "sent_at": record.sent_at,
         "received_at": record.received_at,
+        "local_at": record.local_at,
         "text": record.text,
         "status": record.status,
         "attachments": record.attachments.iter().map(|attachment| json!({
@@ -3345,6 +3358,8 @@ fn maybe_probe(shared: &Arc<Shared>) {
             fingerprint,
             routes,
             PROBE_BYTES,
+            PROBE_BUDGET,
+            SCORE_PROBE_TIMEOUT,
         )
         .await;
         shared_task.probe_running.store(false, Ordering::Release);
@@ -3352,6 +3367,7 @@ fn maybe_probe(shared: &Arc<Shared>) {
 }
 
 /// Probe candidates sequentially and attribute each result to its route.
+#[allow(clippy::too_many_arguments)]
 async fn probe_pass(
     shared: &Arc<Shared>,
     peer_id: String,
@@ -3359,16 +3375,21 @@ async fn probe_pass(
     fingerprint: [u8; 32],
     routes: Vec<RouteCandidate>,
     bytes: u64,
+    budget: Duration,
+    route_timeout: Duration,
 ) {
     let identity = shared.identity.clone();
     let started = Instant::now();
     let mut best: Option<(sparkdrop_net::ProbeReport, RouteCandidate)> = None;
     let mut last_error: Option<String> = None;
     for route in routes {
-        if started.elapsed() >= PROBE_BUDGET {
+        let remaining = budget.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
             break;
         }
-        let result = probe_route(&route, &identity, Some(fingerprint), bytes).await;
+        let limit = route_timeout.min(remaining);
+        let result =
+            probe_route_with_timeout(&route, &identity, Some(fingerprint), bytes, limit).await;
         let finished = Instant::now();
         if let Ok(mut book) = shared.routes.lock() {
             book.mark_probed(&route, finished);
@@ -3679,6 +3700,7 @@ fn handle_inbound_chat(
         direction: ChatDirection::Incoming,
         sent_at,
         received_at: now_unix(),
+        local_at: now_ms,
         text: message.text.trim_end().to_owned(),
         status: "delivered".to_owned(),
         attachments,

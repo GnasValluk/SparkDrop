@@ -5,6 +5,8 @@ import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/app_theme.dart';
 import 'package:sparkdrop/features/devices/presentation/conversations_view.dart';
+import 'package:sparkdrop/features/home/widgets/chat_receipt_card.dart';
+import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 import 'support/node_fakes.dart';
@@ -244,4 +246,157 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('thread orders by local arrival, not the sender clock', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = FakeNodeController(
+      snapshot: testSnapshot(offers: const []),
+      chatMessages: [
+        testMessage(
+          messageId: 'out-hello',
+          direction: 'outgoing',
+          text: 'hello',
+          sentAt: 1700000100000,
+          localAt: 1700000100000,
+        ),
+        // Peer clock is behind: sentAt is earlier than hello, but the reply
+        // arrived locally after hello was recorded.
+        testMessage(
+          messageId: 'in-reply',
+          text: 'reply',
+          sentAt: 1700000050000,
+          localAt: 1700000120000,
+        ),
+        testMessage(
+          messageId: 'out-see',
+          direction: 'outgoing',
+          text: 'see',
+          sentAt: 1700000130000,
+          localAt: 1700000130000,
+        ),
+      ],
+    );
+    await tester.pumpWidget(_wrap(controller));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+
+    final helloY = tester.getTopLeft(find.text('hello')).dy;
+    final replyY = tester.getTopLeft(find.text('reply')).dy;
+    final seeY = tester.getTopLeft(find.text('see')).dy;
+    expect(helloY, lessThan(replyY));
+    expect(replyY, lessThan(seeY));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('active transfer renders once inside the chat attachment card', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final transfer = ActiveTransfer(
+      sessionId: 'session-9',
+      direction: 'send',
+      peerId: 'peer-1',
+      peerName: 'DESKTOP-7UN9CGG',
+      state: 'active',
+      bytesDone: 512,
+      bytesTotal: 1024,
+      filesDone: 0,
+      filesTotal: 1,
+      speedBps: 256,
+      startedAt: 1700000000,
+    );
+    final controller = FakeNodeController(
+      snapshot: testSnapshot(offers: const [], transfers: [transfer]),
+      chatMessages: [
+        testMessage(
+          messageId: 'out-file',
+          direction: 'outgoing',
+          text: '',
+          attachments: const [
+            ChatAttachmentInfo(
+              name: 'archive.bin',
+              size: 1024,
+              kind: 'file',
+              transferId: 'session-9',
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(_wrap(controller));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.text('archive.bin'), findsOneWidget);
+    expect(find.byType(TransferCard), findsNothing);
+    expect(find.byType(ChatReceiptCard), findsNothing);
+    expect(find.textContaining('512 B'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'completed transfer renders once inside the chat attachment card',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = FakeNodeController(
+        snapshot: testSnapshot(offers: const []),
+        chatMessages: [
+          testMessage(
+            messageId: 'out-file',
+            direction: 'outgoing',
+            text: '',
+            attachments: const [
+              ChatAttachmentInfo(
+                name: 'archive.bin',
+                size: 1024,
+                kind: 'file',
+                transferId: 'session-9',
+              ),
+            ],
+          ),
+        ],
+        historyEntries: [
+          HistoryEntry(
+            sessionId: 'session-9',
+            peerId: 'peer-1',
+            peerName: 'DESKTOP-7UN9CGG',
+            direction: 'send',
+            state: 'completed',
+            totalBytes: 1024,
+            bytesDone: 1024,
+            fileCount: 1,
+            filesDone: 1,
+            startedAt: 1700000000,
+            finishedAt: 1700000005,
+          ),
+        ],
+      );
+      await tester.pumpWidget(_wrap(controller));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('archive.bin'), findsOneWidget);
+      expect(find.byType(TransferCard), findsNothing);
+      expect(find.byType(ChatReceiptCard), findsNothing);
+      expect(find.textContaining('1.0 KB / 1.0 KB'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

@@ -899,6 +899,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.';
 
   @override
+  String receivePublishPending(int count) {
+    return '$count received items are still in app storage and not yet in a visible folder.';
+  }
+
+  @override
+  String get receivePublishFailedTitle =>
+      'Received files are not in a visible folder';
+
+  @override
+  String get receivePublishPermissionHint =>
+      'Storage access or a receive folder is needed to copy completed files out of app storage.';
+
+  @override
+  String get receivePublishFailedHint =>
+      'SparkDrop will keep retrying. Choose a receive folder to save them now.';
+
+  @override
+  String get receivePublishFolderLost =>
+      'The chosen receive folder is no longer accessible. Choose it again.';
+
+  @override
   String get speedTestNoPeer =>
       'Pair a device and make sure it is online first.';
 
@@ -969,6 +990,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String logsExported(String path) {
     return 'Diagnostics saved to $path';
+  }
+
+  @override
+  String get logsExportPermissionDenied =>
+      'Diagnostics were not saved: storage access is required. Allow storage access or choose a receive folder, then try again.';
+
+  @override
+  String logsExportFailed(String error) {
+    return 'Diagnostics could not be saved: $error';
   }
 
   @override

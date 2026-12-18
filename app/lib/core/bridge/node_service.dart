@@ -122,18 +122,19 @@ class NodeService {
     await call('respond_offer', {'session': session, 'accept': accept});
   }
 
-  Future<void> send({
+  Future<ActiveTransfer> send({
     required String peer,
     required List<String> paths,
     int? streams,
     String? resume,
   }) async {
-    await call('send', {
+    final data = await call('send', {
       'peer': peer,
       'paths': paths,
       'streams': ?streams,
       'resume': ?resume,
     });
+    return ActiveTransfer.fromJson(_asMap(data));
   }
 
   Future<void> sessionAction(String session, String action) async {

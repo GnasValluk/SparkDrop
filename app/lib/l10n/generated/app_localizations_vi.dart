@@ -892,6 +892,27 @@ class AppLocalizationsVi extends AppLocalizations {
       'Thiết bị này không có trình chọn thư mục. SparkDrop dùng Downloads/SparkDrop.';
 
   @override
+  String receivePublishPending(int count) {
+    return '$count mục đã nhận vẫn đang ở bộ nhớ ứng dụng, chưa nằm trong thư mục hiển thị.';
+  }
+
+  @override
+  String get receivePublishFailedTitle =>
+      'Tệp đã nhận chưa được lưu ra thư mục hiển thị';
+
+  @override
+  String get receivePublishPermissionHint =>
+      'Cần quyền lưu trữ hoặc một thư mục nhận để chép tệp ra khỏi bộ nhớ ứng dụng.';
+
+  @override
+  String get receivePublishFailedHint =>
+      'SparkDrop sẽ tiếp tục thử lại. Chọn thư mục nhận để lưu ngay.';
+
+  @override
+  String get receivePublishFolderLost =>
+      'Thư mục nhận đã chọn không còn truy cập được. Hãy chọn lại thư mục.';
+
+  @override
   String get speedTestNoPeer => 'Hãy ghép đôi và bật thiết bị kia trước.';
 
   @override
@@ -961,6 +982,15 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String logsExported(String path) {
     return 'Đã lưu chẩn đoán vào $path';
+  }
+
+  @override
+  String get logsExportPermissionDenied =>
+      'Chưa lưu được chẩn đoán: cần quyền lưu trữ. Hãy cho phép quyền hoặc chọn thư mục nhận rồi thử lại.';
+
+  @override
+  String logsExportFailed(String error) {
+    return 'Không lưu được chẩn đoán: $error';
   }
 
   @override

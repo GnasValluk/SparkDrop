@@ -299,7 +299,7 @@ class PeerDevice {
   final String name;
   final String platform;
 
-  /// Application version advertised by the peer (`0.5.3`), or empty when the
+  /// Application version advertised by the peer (`0.5.4`), or empty when the
   /// peer predates the version trailer.
   final String version;
   final String? address;
@@ -953,6 +953,7 @@ class ChatMessageInfo {
     required this.direction,
     required this.sentAt,
     required this.receivedAt,
+    this.localAt = 0,
     required this.text,
     required this.status,
     this.attachments = const [],
@@ -965,6 +966,7 @@ class ChatMessageInfo {
       direction: json['direction'] as String? ?? 'incoming',
       sentAt: (json['sent_at'] as num?)?.toInt() ?? 0,
       receivedAt: (json['received_at'] as num?)?.toInt() ?? 0,
+      localAt: (json['local_at'] as num?)?.toInt() ?? 0,
       text: json['text'] as String? ?? '',
       status: json['status'] as String? ?? 'delivered',
       attachments: [
@@ -985,6 +987,10 @@ class ChatMessageInfo {
 
   /// Unix seconds when the local node stored the row.
   final int receivedAt;
+
+  /// Unix milliseconds on the local clock used for timeline ordering. Incoming
+  /// messages record local arrival time so peer clock skew cannot reorder them.
+  final int localAt;
   final String text;
 
   /// `sending`, `sent`, `delivered`, `read` or `failed`.
@@ -994,6 +1000,13 @@ class ChatMessageInfo {
   bool get outgoing => direction == 'outgoing';
   bool get failed => status == 'failed';
   bool get sending => status == 'sending';
+
+  /// Local timeline position in Unix milliseconds.
+  int get timelineAt {
+    if (localAt > 0) return localAt;
+    if (receivedAt > 0) return receivedAt * 1000;
+    return sentAt;
+  }
 
   DateTime get timestamp => DateTime.fromMillisecondsSinceEpoch(
     sentAt > 0 ? sentAt : receivedAt * 1000,

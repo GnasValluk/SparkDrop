@@ -84,6 +84,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  Future<void> _chooseReceiveFolder() async {
+    final l10n = AppLocalizations.of(context);
+    if (!PlatformIntegration.isAndroid) return;
+    try {
+      final picked = await PlatformIntegration.pickReceiveFolder();
+      if (!mounted) return;
+      if (picked.unavailable) {
+        showSparkNotice(
+          context,
+          message: l10n.receiveFolderUnavailable,
+          kind: SparkNoticeKind.warning,
+        );
+        return;
+      }
+      final name = picked.name;
+      if (name == null) return;
+      await ref.read(receiveFolderProvider.notifier).set(name);
+      ref.read(nodeProvider.notifier).retryPublishes();
+    } catch (error) {
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: '$error',
+          kind: SparkNoticeKind.error,
+        );
+      }
+    }
+  }
+
   Future<void> _openReceiveFolder() async {
     final l10n = AppLocalizations.of(context);
     final path = ref.read(nodeProvider).snapshot.status?.receiveDir;
@@ -297,6 +326,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               actionLabel: l10n.refresh,
               onAction: () => ref.read(nodeProvider.notifier).refresh(),
               tone: palette.danger,
+            ),
+          ],
+          if (node.pendingPublishCount > 0 && node.publishError != null) ...[
+            const SizedBox(height: SparkSpacing.md),
+            _Banner(
+              message: node.publishError == 'permission_denied'
+                  ? l10n.receivePublishPermissionHint
+                  : node.publishError == 'folder_permission_lost'
+                  ? l10n.receivePublishFolderLost
+                  : l10n.receivePublishPending(node.pendingPublishCount),
+              actionLabel: l10n.chooseFolder,
+              onAction: _chooseReceiveFolder,
+              tone: palette.warning,
             ),
           ],
           if (hasLive) ...[

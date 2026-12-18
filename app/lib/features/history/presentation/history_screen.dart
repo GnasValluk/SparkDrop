@@ -240,9 +240,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (path == null || path.isEmpty) return;
     var opened = true;
     try {
-      opened = PlatformIntegration.isAndroid
-          ? await PlatformIntegration.openPath(path)
-          : await NodeService.instance.openPath(path).then((_) => true);
+      if (PlatformIntegration.isAndroid) {
+        // Received files live in app-private staging only until published;
+        // open the visible receive folder instead of Android/data.
+        opened = await PlatformIntegration.openReceiveFolder();
+      } else {
+        await NodeService.instance.openPath(path);
+      }
     } catch (_) {
       opened = false;
     }

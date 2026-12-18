@@ -83,7 +83,10 @@ Rust không dựa vào biến môi trường trên Android. Dart lấy từ `Mai
 
 - `dataDir`: `filesDir` — identity, SQLite, log (`filesDir/logs/sparkdrop.log`,
   xoay vòng khi quá 4 MiB; **Xuất log** trong Cài đặt gom log này vào file JSON
-  để gửi kèm báo lỗi).
+  để gửi kèm báo lỗi). Trên Android, file JSON vừa tạo còn được sao ra thư mục
+  nhận đã chọn hoặc `Download/SparkDrop` công khai qua cùng đường xuất bản có
+  cấu trúc; ứng dụng chỉ báo thành công kèm đường dẫn thư mục hiển thị sau khi
+  bản sao thực sự ghi xong, còn lỗi quyền/ghi được báo rõ trong thông báo.
 - `receiveDir`: `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop` — vùng đệm
   riêng của ứng dụng, không cần quyền bộ nhớ. Phiên nhận xong được tự động sao
   sang thư mục đích người dùng chọn (mặc định `Download/SparkDrop`) để trình
@@ -116,6 +119,12 @@ bằng `takePersistableUriPermission` và lưu URI trong
   dung vào cây SAF đã chọn qua `DocumentsContract` (không cần đường dẫn
   filesystem), hoặc vào `Download/SparkDrop` công khai khi người dùng chưa chọn
   hay grant SAF đã hết hiệu lực.
+- Với cây SAF của nhà cung cấp bộ nhớ ngoài
+  (`com.android.externalstorage.documents`, ví dụ `primary:Download/SparkDrop`)
+  mà grant lâu dài bị mất trên Android 7, `MainActivity` ánh xạ tree URI về thư
+  mục filesystem tương ứng và vẫn ghi đúng thư mục người dùng đã chọn khi có
+  quyền lưu trữ (hoặc dùng grant SAF nếu provider còn hỗ trợ). Nhờ vậy lựa chọn
+  thư mục không bị xoá oan và không âm thầm quay về bộ nhớ ứng dụng.
 - Kết quả trả về có cấu trúc: `saved`, `failed`, `error`, `permissionDenied` và
   `warning`; Dart chỉ đánh dấu phiên đã xuất bản khi không còn đường dẫn lỗi.
   Hàng đợi `pending_receives` và danh sách `published_receives` được lưu trong
@@ -130,12 +139,18 @@ bằng `takePersistableUriPermission` và lưu URI trong
   khai, nên từ chối quyền vẫn không làm mất tệp trong thư mục đã chọn. Khi
   đang dùng đường mặc định, Android 7–9 được hỏi quyền sớm lúc khởi động thay
   vì chờ tới lúc phiên nhận đã xong.
-- Grant SAF đã lưu nhưng không còn hiệu lực bị xoá khỏi pref; lần xuất bản đó
-  ghi vào `Download/SparkDrop` kèm cảnh báo `folder_permission_lost` và nhãn
-  thư mục được đồng bộ lại theo đích thực tế. Nhánh ghi `file://` của một số
-  picker Android 7 cũng được hỗ trợ. Mọi lời gọi kênh còn chờ (picker, hàng đợi
-  quyền, tác vụ xuất bản nền) được hoàn tất với lỗi có cấu trúc khi Activity bị
-  huỷ, nên Future phía Dart không bị treo.
+- Grant SAF đã lưu nhưng không còn hiệu lực và không ánh xạ được sang thư mục
+  filesystem sẽ bị xoá khỏi pref; lần xuất bản đó ghi vào `Download/SparkDrop`
+  kèm cảnh báo `folder_permission_lost` và nhãn thư mục được đồng bộ lại theo
+  đích thực tế. Nhánh ghi `file://` của một số picker Android 7 cũng được hỗ
+  trợ. Mọi lời gọi kênh còn chờ (picker, hàng đợi quyền, tác vụ xuất bản nền)
+  được hoàn tất với lỗi có cấu trúc khi Activity bị huỷ, nên Future phía Dart
+  không bị treo.
+- Khi không thể sao tệp ra thư mục hiển thị (quyền lưu trữ bị từ chối, grant
+  thư mục mất và không ánh xạ được, hoặc lỗi ghi), Dart lưu `pendingPublishCount`
+  và `publishError` vào trạng thái node: màn hình chính hiện banner cảnh báo kèm
+  nút **Chọn thư mục**, đồng thời phát thông báo trong ứng dụng. Hàng đợi vẫn
+  tiếp tục thử lại theo backoff nên không còn thất bại im lặng.
 - Quyền ghi cây SAF được giữ lâu dài bằng `takePersistableUriPermission`; nếu
   picker Android 7 chỉ trả cờ quyền thiếu, ứng dụng thử lại với cả đọc + ghi.
   Provider không hỗ trợ quyền lâu dài vẫn dùng được grant tạm trong phiên hiện
@@ -144,8 +159,10 @@ bằng `takePersistableUriPermission` và lưu URI trong
 - Máy không có `DocumentsUI` (một số Wear OS / Android 7 tuỳ biến) báo
   `unavailable` thay vì crash; ứng dụng hiện thông báo và giữ thư mục mặc định.
   Người dùng bấm huỷ picker thì không hiện thông báo này.
-- Nhãn thư mục hiển thị trong onboarding, Cài đặt và chẩn đoán; nút chọn lại
-  dùng cùng picker.
+- Nhãn thư mục hiển thị trong onboarding, Cài đặt, màn hình chính và chẩn đoán;
+  nút chọn lại dùng cùng picker. Màn hình Media, Lịch sử và Thẻ truyền đã xong
+  mở thẳng thư mục nhận hiển thị (hoặc tệp đã xuất bản) thay vì mở thư mục tạm
+  trong `Android/data`.
 
 ### Chọn và mở file
 
@@ -162,7 +179,7 @@ không có ứng dụng phù hợp, app hiện toast thay vì crash.
 
 Sau khi nhận xong, ứng dụng tự sao tệp sang thư mục đích (mục “Thư mục nhận”).
 Màn hình lịch sử giữ thêm nút “Lưu vào Downloads” làm dự phòng, và bấm vào một
-dòng nhận đã xong sẽ mở tệp/thư mục đã lưu:
+dòng nhận đã xong sẽ mở thư mục nhận hiển thị (không mở thư mục tạm):
 
 - Thư mục SAF đã chọn: `publishToTree` tạo document qua `DocumentsContract`, tự
   đổi tên khi trùng.
@@ -244,7 +261,13 @@ Kịch bản tối thiểu:
 3. Gửi một file từ Windows sang Android; kiểm tra file xuất hiện trong
    `Download/SparkDrop` của trình quản lý tệp và mở được từ lịch sử.
 4. Chọn thư mục đích ở màn hình chào mừng hoặc Cài đặt; nhận thêm một file và
-   xác nhận file rơi đúng thư mục đã chọn. Trên máy không có `DocumentsUI`, app
-   phải hiện thông báo và giữ mặc định `Download/SparkDrop` thay vì dừng.
-5. Gửi một file từ Android sang Windows qua SAF picker.
-6. Tắt màn hình khi đang nhận file lớn; phiên phải tiếp tục.
+   xác nhận file rơi đúng thư mục đã chọn (kể cả sau khi khởi động lại ứng dụng
+   trên Android 7). Trên máy không có `DocumentsUI`, app phải hiện thông báo và
+   giữ mặc định `Download/SparkDrop` thay vì dừng.
+5. Từ chối quyền lưu trữ trên Android 7 khi chưa chọn thư mục, nhận một file:
+   màn hình chính phải hiện banner cảnh báo kèm nút **Chọn thư mục**; sau khi
+   chọn thư mục, tệp phải được chuyển ra đó và banner biến mất.
+6. Bấm **Xuất log** trong Cài đặt/chẩn đoán: thông báo thành công chỉ hiện sau
+   khi file JSON xuất hiện trong thư mục nhận hoặc `Download/SparkDrop` thật.
+7. Gửi một file từ Android sang Windows qua SAF picker.
+8. Tắt màn hình khi đang nhận file lớn; phiên phải tiếp tục.

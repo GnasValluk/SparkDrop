@@ -1718,6 +1718,36 @@ abstract class AppLocalizations {
   /// **'This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.'**
   String get receiveFolderUnavailable;
 
+  /// No description provided for @receivePublishPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} received items are still in app storage and not yet in a visible folder.'**
+  String receivePublishPending(int count);
+
+  /// No description provided for @receivePublishFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Received files are not in a visible folder'**
+  String get receivePublishFailedTitle;
+
+  /// No description provided for @receivePublishPermissionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage access or a receive folder is needed to copy completed files out of app storage.'**
+  String get receivePublishPermissionHint;
+
+  /// No description provided for @receivePublishFailedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SparkDrop will keep retrying. Choose a receive folder to save them now.'**
+  String get receivePublishFailedHint;
+
+  /// No description provided for @receivePublishFolderLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The chosen receive folder is no longer accessible. Choose it again.'**
+  String get receivePublishFolderLost;
+
   /// No description provided for @speedTestNoPeer.
   ///
   /// In en, this message translates to:
@@ -1843,6 +1873,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Diagnostics saved to {path}'**
   String logsExported(String path);
+
+  /// No description provided for @logsExportPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics were not saved: storage access is required. Allow storage access or choose a receive folder, then try again.'**
+  String get logsExportPermissionDenied;
+
+  /// No description provided for @logsExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics could not be saved: {error}'**
+  String logsExportFailed(String error);
 
   /// No description provided for @noWarnings.
   ///

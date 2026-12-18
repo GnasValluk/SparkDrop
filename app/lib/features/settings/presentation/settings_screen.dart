@@ -534,7 +534,13 @@ class SettingsScreen extends ConsumerWidget {
       final path = await ref.read(nodeProvider.notifier).exportLogs();
       if (context.mounted) _toast(context, l10n.logsExported(path));
     } catch (error) {
-      if (context.mounted) _toast(context, '$error');
+      if (!context.mounted) return;
+      final message = error is PublishException
+          ? (error.code == 'permission_denied'
+                ? l10n.logsExportPermissionDenied
+                : l10n.logsExportFailed(error.code))
+          : l10n.logsExportFailed('$error');
+      _toast(context, message);
     }
   }
 

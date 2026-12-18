@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
@@ -20,6 +21,15 @@ import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 /// One fixed payload keeps the test simple: the user never has to decide how
 /// much data to send. 32 MiB is about 0.3 s on gigabit and 2.7 s on 100 Mbps.
 const int _probeBytes = 32 * 1024 * 1024;
+
+String _exportError(AppLocalizations l10n, Object error) {
+  if (error is PublishException) {
+    return error.code == 'permission_denied'
+        ? l10n.logsExportPermissionDenied
+        : l10n.logsExportFailed(error.code);
+  }
+  return l10n.logsExportFailed('$error');
+}
 
 class DiagnosticsScreen extends ConsumerStatefulWidget {
   const DiagnosticsScreen({super.key});
@@ -93,7 +103,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       if (mounted) {
         showSparkNotice(
           context,
-          message: error.toString(),
+          message: _exportError(l10n, error),
           kind: SparkNoticeKind.error,
         );
       }

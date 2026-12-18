@@ -28,7 +28,7 @@ class NodeAlert {
     this.peerId = '',
   });
 
-  /// `completed`, `failed` or `chat`.
+  /// `completed`, `failed`, `chat` or `publish`.
   final String kind;
   final String sessionId;
   final String peerName;
@@ -46,6 +46,9 @@ class NodeAlert {
 
   bool get failed => kind == 'failed';
   bool get chat => kind == 'chat';
+
+  /// A completed receive could not be copied to visible storage yet.
+  bool get publish => kind == 'publish';
 }
 
 class NodeState {
@@ -56,6 +59,8 @@ class NodeState {
     this.bridgeVersion,
     this.protocolVersion,
     this.platformLinks = const [],
+    this.pendingPublishCount = 0,
+    this.publishError,
   });
 
   const NodeState.loading()
@@ -64,7 +69,9 @@ class NodeState {
       error = null,
       bridgeVersion = null,
       protocolVersion = null,
-      platformLinks = const [];
+      platformLinks = const [],
+      pendingPublishCount = 0,
+      publishError = null;
 
   final NodeSnapshot snapshot;
   final bool loading;
@@ -76,6 +83,12 @@ class NodeState {
   /// Rust remains the source of truth for which interfaces exist.
   final List<LocalLinkInfo> platformLinks;
 
+  /// Completed Android receives still waiting to be copied out of app storage.
+  final int pendingPublishCount;
+
+  /// Shell error code for the pending publish (e.g. `permission_denied`).
+  final String? publishError;
+
   NodeState copyWith({
     NodeSnapshot? snapshot,
     bool? loading,
@@ -83,7 +96,10 @@ class NodeState {
     String? bridgeVersion,
     int? protocolVersion,
     List<LocalLinkInfo>? platformLinks,
+    int? pendingPublishCount,
+    String? publishError,
     bool clearError = false,
+    bool clearPublishError = false,
   }) {
     return NodeState(
       snapshot: snapshot ?? this.snapshot,
@@ -92,6 +108,10 @@ class NodeState {
       bridgeVersion: bridgeVersion ?? this.bridgeVersion,
       protocolVersion: protocolVersion ?? this.protocolVersion,
       platformLinks: platformLinks ?? this.platformLinks,
+      pendingPublishCount: pendingPublishCount ?? this.pendingPublishCount,
+      publishError: clearPublishError
+          ? null
+          : publishError ?? this.publishError,
     );
   }
 }
@@ -176,9 +196,11 @@ class NodeController extends Notifier<NodeState> {
       <String, _PendingReceivePublish>{};
   bool _publishesLoaded = false;
   bool _publishPumpRunning = false;
+  bool _promptOnNextPublish = false;
   int _publishNextAttemptAt = 0;
   int _publishFailures = 0;
   String? _lastPublishError;
+  final Set<String> _warnedPublishSessions = <String>{};
   Future<void> _publishWriteChain = Future<void>.value();
   final StreamController<String> _routeSwitches =
       StreamController<String>.broadcast();
@@ -273,6 +295,7 @@ class NodeController extends Notifier<NodeState> {
           title: 'SparkDrop',
           text: _lastForegroundText!,
         );
+        _syncPublishState();
         unawaited(PlatformIntegration.prepareReceiveDestination());
         unawaited(_pumpPublishes());
       }
@@ -690,16 +713,41 @@ class NodeController extends Notifier<NodeState> {
     if (sources.isEmpty) return;
     _pendingPublishes[sessionId] = _PendingReceivePublish(sessionId, sources);
     _publishNextAttemptAt = 0;
+    _syncPublishState();
     _persistPublishState();
     unawaited(_pumpPublishes());
   }
 
-  /// Retry pending publishes immediately, e.g. after the user picks a folder.
-  void retryPublishes() {
+  /// Retry pending publishes immediately, e.g. after the user picks a folder
+  /// or explicitly asks to grant storage access again.
+  void retryPublishes({bool prompt = false}) {
     if (!PlatformIntegration.isAndroid) return;
     _publishFailures = 0;
     _publishNextAttemptAt = 0;
+    if (prompt) _promptOnNextPublish = true;
     unawaited(_pumpPublishes());
+  }
+
+  void _syncPublishState() {
+    if (_disposed) return;
+    final pending = _pendingPublishes.length;
+    final error = pending == 0 ? null : _lastPublishError;
+    if (state.pendingPublishCount == pending && state.publishError == error) {
+      return;
+    }
+    state = state.copyWith(
+      pendingPublishCount: pending,
+      publishError: error,
+      clearPublishError: error == null,
+    );
+  }
+
+  String? _publishMessage(String? error) {
+    if (error == null || error.isEmpty) return null;
+    if (error == 'permission_denied' || error == 'folder_permission_lost') {
+      return error;
+    }
+    return 'write_failed';
   }
 
   Future<void> _loadPublishState() async {
@@ -791,15 +839,18 @@ class NodeController extends Notifier<NodeState> {
           break;
         }
         final pending = _pendingPublishes.values.first;
+        final manual = _promptOnNextPublish;
+        _promptOnNextPublish = false;
         final result = await PlatformIntegration.publishReceived(
           pending.sources,
+          manual: manual,
         );
         if (_disposed) return;
         if (result.warning == 'folder_permission_lost') {
-          // The shell dropped the stale SAF selection and wrote to public
-          // Downloads; refresh the label so settings matches reality. Label
-          // sync is best-effort and must not turn a completed publish into a
-          // retry that copies the files twice.
+          // The shell could not open the stale SAF selection and fell back to
+          // public Downloads; refresh the label so settings matches reality.
+          // Label sync is best-effort and must not turn a completed publish
+          // into a retry that copies the files twice.
           try {
             final label = await PlatformIntegration.receiveFolderName();
             if (!_disposed && label.isNotEmpty) {
@@ -808,6 +859,18 @@ class NodeController extends Notifier<NodeState> {
           } catch (error) {
             debugPrint('sparkdrop: receive folder label sync failed: $error');
           }
+          if (_warnedPublishSessions.add(pending.sessionId)) {
+            _emitAlert(
+              NodeAlert(
+                kind: 'publish',
+                sessionId: pending.sessionId,
+                peerName: '',
+                direction: 'receive',
+                bytes: 0,
+                error: 'folder_permission_lost',
+              ),
+            );
+          }
         }
         if (result.complete) {
           _pendingPublishes.remove(pending.sessionId);
@@ -815,6 +878,7 @@ class NodeController extends Notifier<NodeState> {
           _publishFailures = 0;
           _publishNextAttemptAt = 0;
           _lastPublishError = null;
+          _syncPublishState();
           _persistPublishState();
           continue;
         }
@@ -824,11 +888,29 @@ class NodeController extends Notifier<NodeState> {
           pending.sources = List<String>.of(result.failed);
         }
         _publishFailures += 1;
-        final error = result.error ?? 'publish_failed';
-        if (error != _lastPublishError) {
+        final error = _publishMessage(result.error) ?? 'write_failed';
+        if (result.permissionDenied && error == 'write_failed') {
+          _lastPublishError = 'permission_denied';
+        } else {
           _lastPublishError = error;
-          debugPrint('sparkdrop: receive publish pending: $error');
         }
+        if (_lastPublishError != null &&
+            _warnedPublishSessions.add(
+              'error:${pending.sessionId}:$_lastPublishError',
+            )) {
+          _emitAlert(
+            NodeAlert(
+              kind: 'publish',
+              sessionId: pending.sessionId,
+              peerName: '',
+              direction: 'receive',
+              bytes: 0,
+              error: _lastPublishError,
+            ),
+          );
+        }
+        debugPrint('sparkdrop: receive publish pending: $_lastPublishError');
+        _syncPublishState();
         final baseSeconds = result.permissionDenied ? 30 : 3;
         final shift = (_publishFailures - 1).clamp(0, 3);
         final delaySeconds = (baseSeconds * (1 << shift)).clamp(1, 120);
@@ -839,9 +921,10 @@ class NodeController extends Notifier<NodeState> {
       }
     } catch (error) {
       _publishFailures += 1;
-      _lastPublishError = error.toString();
+      _lastPublishError = 'publish_failed';
       _publishNextAttemptAt = DateTime.now().millisecondsSinceEpoch + 15000;
       debugPrint('sparkdrop: publish pump failed: $error');
+      _syncPublishState();
     } finally {
       _publishPumpRunning = false;
     }
@@ -860,19 +943,20 @@ class NodeController extends Notifier<NodeState> {
     await _poll();
   }
 
-  Future<void> send({
+  Future<ActiveTransfer> send({
     required String peer,
     required List<String> paths,
     int? streams,
     String? resume,
   }) async {
-    await NodeService.instance.send(
+    final transfer = await NodeService.instance.send(
       peer: peer,
       paths: paths,
       streams: streams,
       resume: resume,
     );
     await _poll();
+    return transfer;
   }
 
   Future<void> netTest({required String peer, int? bytes}) async {
@@ -886,7 +970,50 @@ class NodeController extends Notifier<NodeState> {
     await _poll();
   }
 
-  Future<String> exportLogs() => NodeService.instance.exportLogs();
+  /// Write diagnostics and, on Android, copy the file out of app-private
+  /// storage into the chosen receive folder or public `Download/SparkDrop`.
+  /// The returned path is the real visible destination, not the internal one.
+  Future<String> exportLogs() async {
+    final internal = await NodeService.instance.exportLogs();
+    if (!PlatformIntegration.isAndroid) return internal;
+    final result = await PlatformIntegration.publishReceived([
+      internal,
+    ], manual: true);
+    if (!result.ok) {
+      throw PublishException(
+        result.permissionDenied
+            ? 'permission_denied'
+            : (result.error ?? 'write_failed'),
+        warning: result.warning,
+      );
+    }
+    final saved = result.saved;
+    if (saved.isEmpty) {
+      throw const PublishException('write_failed');
+    }
+    final first = saved.first;
+    var label = '';
+    if (!first.startsWith('/') &&
+        !first.startsWith(r'\') &&
+        !first.startsWith('Download/') &&
+        !first.contains('/')) {
+      // SAF tree results only contain the document name; fetch the folder
+      // label so the confirmation points at the visible destination.
+      try {
+        label = await PlatformIntegration.receiveFolderName();
+        if (label.isNotEmpty) {
+          await ref.read(receiveFolderProvider.notifier).set(label);
+        }
+      } catch (_) {
+        // Label sync is best-effort; the result below is still accurate.
+      }
+    }
+    final resolved = resolvePublishedLocation(saved: saved, folderLabel: label);
+    if (resolved.isEmpty) {
+      throw const PublishException('write_failed');
+    }
+    return resolved;
+  }
 
   Future<void> pause(ActiveTransfer transfer) async {
     await NodeService.instance.sessionAction(

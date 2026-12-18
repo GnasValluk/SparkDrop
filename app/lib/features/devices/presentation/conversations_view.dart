@@ -120,7 +120,7 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
         grouped.putIfAbsent(message.peerId, () => []).add(message);
       }
       for (final list in grouped.values) {
-        list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+        list.sort((a, b) => a.timelineAt.compareTo(b.timelineAt));
       }
       setState(() {
         _messagesByPeer
@@ -370,7 +370,10 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
     return 'file';
   }
 
-  Future<Map<String, dynamic>> _attachmentForPath(String path) async {
+  Future<Map<String, dynamic>> _attachmentForPath(
+    String path, {
+    String transferId = '',
+  }) async {
     final normalized = path.replaceAll('\\', '/');
     final parts = normalized
         .split('/')
@@ -388,20 +391,24 @@ class _ConversationsViewState extends ConsumerState<ConversationsView> {
       'name': name,
       'size': size,
       'kind': _attachmentKind(name),
-      'transfer_id': '',
+      'transfer_id': transferId,
     };
   }
 
   Future<void> _sendPaths(PeerDevice peer, List<String> paths) async {
     try {
       final notifier = ref.read(nodeProvider.notifier);
-      await notifier.send(peer: peer.id, paths: paths);
+      final transfer = await notifier.send(peer: peer.id, paths: paths);
       // Unpaired receivers get the offer prompt and have no chat thread; only
-      // paired peers get a local chat record alongside the transfer.
+      // paired peers get a local chat record alongside the transfer. The
+      // attachment carries the transfer session so the timeline can update one
+      // card from live progress to its final state instead of adding receipts.
       if (peer.trusted) {
         final attachments = <Map<String, dynamic>>[];
         for (final path in paths) {
-          attachments.add(await _attachmentForPath(path));
+          attachments.add(
+            await _attachmentForPath(path, transferId: transfer.sessionId),
+          );
         }
         try {
           await notifier.chatSend(peer: peer.id, attachments: attachments);
@@ -951,15 +958,29 @@ class _ThreadPane extends StatelessWidget {
     final palette = SparkPalette.of(context);
     final text = Theme.of(context).textTheme;
 
+    final activeBySession = <String, ActiveTransfer>{
+      for (final transfer in activeTransfers) transfer.sessionId: transfer,
+    };
+    final historyBySession = <String, HistoryEntry>{
+      for (final entry in history) entry.sessionId: entry,
+    };
+    final chatSessions = <String>{
+      for (final message in messages)
+        for (final attachment in message.attachments)
+          if (attachment.transferId.isNotEmpty) attachment.transferId,
+    };
+
     final timeline = <({int order, Widget child})>[];
     for (final message in messages) {
-      final order = message.sentAt > 0
-          ? message.sentAt
-          : message.receivedAt * 1000;
+      final order = message.timelineAt;
       timeline.add((
         order: order,
         child: _MessageBubble(
           message: message,
+          activeBySession: activeBySession,
+          historyBySession: historyBySession,
+          onPause: onPause,
+          onCancel: onCancel,
           onLongPress: () => onShowMessageActions(message),
           onRetry: message.outgoing && message.failed
               ? () => onRetryMessage(message)
@@ -968,7 +989,6 @@ class _ThreadPane extends StatelessWidget {
       ));
     }
 
-    final receipts = <ChatReceipt>[];
     final entries = [...history]
       ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
     for (final entry in entries) {
@@ -977,6 +997,9 @@ class _ThreadPane extends StatelessWidget {
           entry.state != 'cancelled') {
         continue;
       }
+      // A chat attachment already renders this transfer's card and updates it
+      // in place; adding a receipt here would duplicate the same send.
+      if (chatSessions.contains(entry.sessionId)) continue;
       final receipt = ChatReceipt(
         sessionId: entry.sessionId,
         peerId: entry.peerId,
@@ -990,7 +1013,6 @@ class _ThreadPane extends StatelessWidget {
         ),
         error: entry.error,
       );
-      receipts.add(receipt);
       timeline.add((
         order: receipt.at.millisecondsSinceEpoch,
         child: ChatReceiptCard(receipt: receipt),
@@ -1001,13 +1023,14 @@ class _ThreadPane extends StatelessWidget {
     final chronological = <Widget>[
       for (final item in timeline) item.child,
       for (final transfer in activeTransfers)
-        TransferCard(
-          transfer: transfer,
-          pausedLabel: l10n.paused,
-          etaLabel: l10n.eta,
-          onPause: () => onPause(transfer),
-          onCancel: () => onCancel(transfer),
-        ),
+        if (!chatSessions.contains(transfer.sessionId))
+          TransferCard(
+            transfer: transfer,
+            pausedLabel: l10n.paused,
+            etaLabel: l10n.eta,
+            onPause: () => onPause(transfer),
+            onCancel: () => onCancel(transfer),
+          ),
       for (final offer in offers)
         IncomingOfferCard(
           offer: offer,
@@ -1357,11 +1380,19 @@ class _ThreadHeader extends StatelessWidget {
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
+    required this.activeBySession,
+    required this.historyBySession,
+    required this.onPause,
+    required this.onCancel,
     required this.onLongPress,
     this.onRetry,
   });
 
   final ChatMessageInfo message;
+  final Map<String, ActiveTransfer> activeBySession;
+  final Map<String, HistoryEntry> historyBySession;
+  final Future<void> Function(ActiveTransfer transfer) onPause;
+  final Future<void> Function(ActiveTransfer transfer) onCancel;
   final VoidCallback onLongPress;
   final VoidCallback? onRetry;
 
@@ -1420,15 +1451,30 @@ class _MessageBubble extends StatelessWidget {
                       ),
                     ),
                   for (var i = 0; i < message.attachments.length; i++)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: message.text.isNotEmpty || i > 0
-                            ? SparkSpacing.xs
-                            : 0,
-                      ),
-                      child: _ChatAttachmentCard(
-                        attachment: message.attachments[i],
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final attachment = message.attachments[i];
+                        final transfer = activeBySession[attachment.transferId];
+                        final history = historyBySession[attachment.transferId];
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            top: message.text.isNotEmpty || i > 0
+                                ? SparkSpacing.xs
+                                : 0,
+                          ),
+                          child: _ChatAttachmentCard(
+                            attachment: attachment,
+                            transfer: transfer,
+                            history: history,
+                            onPause: transfer != null && transfer.active
+                                ? () => onPause(transfer)
+                                : null,
+                            onCancel: transfer != null && transfer.active
+                                ? () => onCancel(transfer)
+                                : null,
+                          ),
+                        );
+                      },
                     ),
                   const SizedBox(height: SparkSpacing.xs),
                   Row(
@@ -1491,9 +1537,19 @@ class _MessageBubble extends StatelessWidget {
 }
 
 class _ChatAttachmentCard extends StatelessWidget {
-  const _ChatAttachmentCard({required this.attachment});
+  const _ChatAttachmentCard({
+    required this.attachment,
+    this.transfer,
+    this.history,
+    this.onPause,
+    this.onCancel,
+  });
 
   final ChatAttachmentInfo attachment;
+  final ActiveTransfer? transfer;
+  final HistoryEntry? history;
+  final VoidCallback? onPause;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -1512,6 +1568,57 @@ class _ChatAttachmentCard extends StatelessWidget {
       'audio' => l10n.attachmentKindAudio,
       _ => l10n.attachmentKindFile,
     };
+
+    final live = transfer != null && transfer!.active;
+    final failed = (transfer?.failed ?? false) || (history?.failed ?? false);
+    final complete =
+        !failed &&
+        !live &&
+        ((transfer?.complete ?? false) || history?.state == 'completed');
+    final paused = transfer?.paused ?? false;
+    final error = transfer?.error ?? history?.error;
+    final total = live
+        ? (transfer!.bytesTotal > 0 ? transfer!.bytesTotal : attachment.size)
+        : (history?.totalBytes ?? attachment.size);
+    final done = live
+        ? transfer!.bytesDone
+        : complete
+        ? (history?.bytesDone ?? attachment.size)
+        : (history?.bytesDone ?? 0);
+
+    final String statusLabel;
+    final Color statusColor;
+    final IconData? statusIcon;
+    if (live) {
+      if (paused) {
+        statusLabel = l10n.paused;
+        statusColor = palette.warning;
+      } else if (transfer!.waiting) {
+        statusLabel = l10n.transferWaiting;
+        statusColor = palette.textSecondary;
+      } else if (transfer!.speedBps > 0) {
+        statusLabel = formatSpeed(transfer!.speedBps);
+        statusColor = palette.primary;
+      } else {
+        statusLabel = l10n.transferConnecting;
+        statusColor = palette.textSecondary;
+      }
+      statusIcon = paused ? Icons.pause_rounded : Icons.sync_rounded;
+    } else if (failed) {
+      statusLabel = l10n.messageFailedTitle;
+      statusColor = palette.danger;
+      statusIcon = Icons.error_outline_rounded;
+    } else if (complete) {
+      final sent = history?.sent ?? true;
+      statusLabel = sent ? l10n.messageSentTitle : l10n.messageReceivedTitle;
+      statusColor = palette.success;
+      statusIcon = Icons.check_circle_outline_rounded;
+    } else {
+      statusLabel = '$kindLabel · ${formatBytes(attachment.size)}';
+      statusColor = palette.textTertiary;
+      statusIcon = null;
+    }
+
     return Container(
       padding: const EdgeInsets.all(SparkSpacing.sm),
       decoration: BoxDecoration(
@@ -1519,29 +1626,132 @@ class _ChatAttachmentCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(SparkRadii.sm),
         border: Border.all(color: palette.border),
       ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(kindIcon, size: SparkSizes.iconMd, color: palette.accentText),
-          const SizedBox(width: SparkSpacing.sm),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                kindIcon,
+                size: SparkSizes.iconMd,
+                color: palette.accentText,
+              ),
+              const SizedBox(width: SparkSpacing.sm),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      attachment.name,
+                      style: text.bodySmall?.copyWith(
+                        color: palette.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '$kindLabel · ${formatBytes(attachment.size)}',
+                      style: text.labelSmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (live && onPause != null)
+                IconButton(
+                  tooltip: paused ? l10n.resume : l10n.pause,
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: SparkSizes.iconMd + SparkSpacing.sm,
+                    minHeight: SparkSizes.iconMd + SparkSpacing.sm,
+                  ),
+                  onPressed: onPause,
+                  icon: Icon(
+                    paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    size: SparkSizes.iconMd,
+                  ),
+                ),
+              if (live && onCancel != null)
+                IconButton(
+                  tooltip: l10n.cancel,
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: SparkSizes.iconMd + SparkSpacing.sm,
+                    minHeight: SparkSizes.iconMd + SparkSpacing.sm,
+                  ),
+                  onPressed: onCancel,
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: SparkSizes.iconMd,
+                  ),
+                ),
+            ],
+          ),
+          if (live) ...[
+            const SizedBox(height: SparkSpacing.xs),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(SparkRadii.pill),
+              child: LinearProgressIndicator(
+                value: transfer!.progress.clamp(0, 1),
+                minHeight: 3,
+                color: paused ? palette.warning : palette.primary,
+                backgroundColor: palette.border,
+              ),
+            ),
+          ],
+          if (live || complete || failed) ...[
+            const SizedBox(height: SparkSpacing.xs),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  attachment.name,
-                  style: text.bodySmall?.copyWith(color: palette.textPrimary),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (statusIcon != null) ...[
+                        Icon(
+                          statusIcon,
+                          size: SparkSizes.iconSm,
+                          color: statusColor,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          statusLabel,
+                          style: text.labelSmall?.copyWith(color: statusColor),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(
-                  '$kindLabel · ${formatBytes(attachment.size)}',
-                  style: text.labelSmall?.copyWith(color: palette.textTertiary),
-                ),
+                if (live || complete)
+                  Text(
+                    '${formatBytes(done)} / ${formatBytes(total)}',
+                    style: text.labelSmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
               ],
             ),
-          ),
+            if (failed && error != null && error.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                error,
+                style: text.labelSmall?.copyWith(color: palette.danger),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ],
         ],
       ),
     );

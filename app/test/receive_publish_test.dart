@@ -82,4 +82,44 @@ void main() {
       expect(denied.warning, 'folder_permission_lost');
     },
   );
+
+  test('published location never returns the app-private source path', () {
+    expect(
+      resolvePublishedLocation(
+        saved: const ['sparkdrop-diagnostics-1.json'],
+        folderLabel: 'MyFolder',
+      ),
+      'MyFolder/sparkdrop-diagnostics-1.json',
+    );
+    expect(
+      resolvePublishedLocation(
+        saved: const ['sparkdrop-diagnostics-1.json'],
+        folderLabel: '',
+      ),
+      'Download/SparkDrop/sparkdrop-diagnostics-1.json',
+    );
+    expect(
+      resolvePublishedLocation(
+        saved: const ['Download/SparkDrop/sparkdrop-diagnostics-1.json'],
+        folderLabel: 'Ignored',
+      ),
+      'Download/SparkDrop/sparkdrop-diagnostics-1.json',
+    );
+    expect(
+      resolvePublishedLocation(
+        saved: const ['/storage/emulated/0/Download/SparkDrop/log.json'],
+        folderLabel: 'Ignored',
+      ),
+      '/storage/emulated/0/Download/SparkDrop/log.json',
+    );
+    expect(
+      resolvePublishedLocation(saved: const [], folderLabel: 'Ignored'),
+      isEmpty,
+    );
+  });
+
+  test('publish exception exposes the shell error code', () {
+    const error = PublishException('permission_denied');
+    expect(error.toString(), 'permission_denied');
+  });
 }

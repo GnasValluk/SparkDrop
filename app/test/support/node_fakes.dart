@@ -5,10 +5,12 @@ import 'package:sparkdrop/core/state/node_state.dart';
 class FakeNodeController extends NodeController {
   FakeNodeController({
     NodeSnapshot? snapshot,
+    NodeState? state,
     List<HistoryEntry> historyEntries = const [],
     List<MediaEntry> mediaEntries = const [],
     List<ChatMessageInfo> chatMessages = const [],
-  }) : snapshot =
+  }) : initialState = state,
+       snapshot =
            snapshot ??
            const NodeSnapshot(
              running: true,
@@ -22,6 +24,7 @@ class FakeNodeController extends NodeController {
        mediaEntries = [...mediaEntries],
        chatMessages = [...chatMessages];
 
+  final NodeState? initialState;
   final NodeSnapshot snapshot;
   final List<HistoryEntry> historyEntries;
   final List<MediaEntry> mediaEntries;
@@ -47,9 +50,11 @@ class FakeNodeController extends NodeController {
   >
   sentChats = [];
   int _nextMessageId = 1;
+  int _nextSessionId = 1;
 
   @override
-  NodeState build() => NodeState(snapshot: snapshot, loading: false);
+  NodeState build() =>
+      initialState ?? NodeState(snapshot: snapshot, loading: false);
 
   @override
   Future<List<HistoryEntry>> history() async => historyEntries;
@@ -58,13 +63,29 @@ class FakeNodeController extends NodeController {
   Future<List<MediaEntry>> mediaList() async => mediaEntries;
 
   @override
-  Future<void> send({
+  Future<ActiveTransfer> send({
     required String peer,
     required List<String> paths,
     int? streams,
     String? resume,
   }) async {
     sentTransfers.add((peer: peer, paths: [...paths]));
+    final sessionId = resume ?? 'session-${_nextSessionId++}';
+    final matches = snapshot.peers.where((item) => item.id == peer).toList();
+    final peerName = matches.isEmpty ? null : matches.first.name;
+    return ActiveTransfer(
+      sessionId: sessionId,
+      direction: 'send',
+      peerId: peer,
+      peerName: peerName ?? 'Unknown',
+      state: 'active',
+      bytesDone: 0,
+      bytesTotal: 0,
+      filesDone: 0,
+      filesTotal: paths.length,
+      speedBps: 0,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 
   @override
@@ -73,7 +94,7 @@ class FakeNodeController extends NodeController {
         chatMessages
             .where((message) => peer == null || message.peerId == peer)
             .toList()
-          ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+          ..sort((a, b) => a.timelineAt.compareTo(b.timelineAt));
     final trimmed = limit != null && list.length > limit
         ? list.sublist(list.length - limit)
         : list;
@@ -130,6 +151,7 @@ class FakeNodeController extends NodeController {
         direction: message.direction,
         sentAt: message.sentAt,
         receivedAt: message.receivedAt,
+        localAt: message.localAt,
         text: message.text,
         status: 'read',
         attachments: message.attachments,
@@ -248,13 +270,14 @@ const testStatus = NodeStatus(
 NodeSnapshot testSnapshot({
   List<IncomingOffer> offers = const [testOffer],
   List<PeerDevice> peers = const [testPeer],
+  List<ActiveTransfer> transfers = const [],
   Map<String, int> chatUnread = const {},
   int chatRevision = 0,
 }) => NodeSnapshot(
   running: true,
   status: testStatus,
   peers: peers,
-  transfers: const [],
+  transfers: transfers,
   offers: offers,
   warnings: const [],
   chatRevision: chatRevision,
@@ -268,6 +291,7 @@ ChatMessageInfo testMessage({
   String text = 'Xin chào',
   String status = 'delivered',
   int sentAt = 1700000000000,
+  int localAt = 0,
   List<ChatAttachmentInfo> attachments = const [],
 }) => ChatMessageInfo(
   messageId: messageId,
@@ -275,6 +299,7 @@ ChatMessageInfo testMessage({
   direction: direction,
   sentAt: sentAt,
   receivedAt: sentAt ~/ 1000,
+  localAt: localAt,
   text: text,
   status: status,
   attachments: attachments,

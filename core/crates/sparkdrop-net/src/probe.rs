@@ -168,14 +168,30 @@ pub const SCORE_PROBE_BYTES: u64 = 1024 * 1024;
 /// Per-route timeout for a scoring probe (connect + payload).
 pub const SCORE_PROBE_TIMEOUT: Duration = Duration::from_millis(2_500);
 
-/// Measure one explicit route. Unlike [`probe_routes`] this never falls back to
-/// another candidate, which is what the scoring loop needs to attribute the
-/// result to the right interface.
-pub async fn probe_route(
+/// Timeout for an explicit user-requested probe. A fixed scoring timeout would
+/// abort a legitimate 32 MiB measurement on a slow Wi-Fi link, so scale the
+/// payload budget with the requested size.
+#[must_use]
+pub fn probe_timeout_for(bytes: u64) -> Duration {
+    const BASE_SECONDS: u64 = 10;
+    const SECONDS_PER_MIB: u64 = 2;
+    const MAX_SECONDS: u64 = 120;
+    let mib = bytes.div_ceil(1024 * 1024);
+    let seconds = BASE_SECONDS
+        .saturating_add(mib.saturating_mul(SECONDS_PER_MIB))
+        .min(MAX_SECONDS);
+    Duration::from_secs(seconds)
+}
+
+/// Measure one explicit route with a caller-provided timeout. Unlike
+/// [`probe_routes`] this never falls back to another candidate, so the scoring
+/// loop can attribute the result to the right interface.
+pub async fn probe_route_with_timeout(
     route: &RouteCandidate,
     identity: &Identity,
     expected_fingerprint: Option<[u8; 32]>,
     bytes: u64,
+    limit: Duration,
 ) -> Result<ProbeReport, NetError> {
     let config = identity.client_config(expected_fingerprint)?;
     let connector = TlsConnector::from(config);
@@ -189,12 +205,29 @@ pub async fn probe_route(
         .await?;
         run_probe(stream, identity, bytes).await
     };
-    timeout(SCORE_PROBE_TIMEOUT, inner).await.map_err(|_| {
+    timeout(limit, inner).await.map_err(|_| {
         NetError::Io(io::Error::new(
             io::ErrorKind::TimedOut,
             format!("probe route {} timed out", route.peer),
         ))
     })?
+}
+
+/// Measure one explicit route with the scoring timeout.
+pub async fn probe_route(
+    route: &RouteCandidate,
+    identity: &Identity,
+    expected_fingerprint: Option<[u8; 32]>,
+    bytes: u64,
+) -> Result<ProbeReport, NetError> {
+    probe_route_with_timeout(
+        route,
+        identity,
+        expected_fingerprint,
+        bytes,
+        SCORE_PROBE_TIMEOUT,
+    )
+    .await
 }
 
 /// Probe candidate routes in order and return the first report together with
@@ -236,10 +269,17 @@ pub async fn probe_routes(
                 continue;
             }
         };
-        match run_probe(stream, identity, bytes).await {
-            Ok(report) => return Ok((report, route.clone())),
-            Err(error) if !error.is_retryable() => return Err(error),
-            Err(error) => last_error = Some(error),
+        let limit = probe_timeout_for(bytes);
+        match timeout(limit, run_probe(stream, identity, bytes)).await {
+            Ok(Ok(report)) => return Ok((report, route.clone())),
+            Ok(Err(error)) if !error.is_retryable() => return Err(error),
+            Ok(Err(error)) => last_error = Some(error),
+            Err(_) => {
+                last_error = Some(NetError::Io(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("probe route {} timed out", route.peer),
+                )));
+            }
         }
     }
     Err(last_error.unwrap_or_else(|| NetError::Protocol("no route candidates".into())))
@@ -324,6 +364,20 @@ mod tests {
 
     use super::*;
     use crate::{AcceptSessionFn, Identity, InboundOptions, serve_incoming};
+
+    #[test]
+    fn user_probe_timeout_scales_with_payload() {
+        assert!(
+            probe_timeout_for(DEFAULT_PROBE_BYTES) > SCORE_PROBE_TIMEOUT,
+            "a 32 MiB user probe must not reuse the 2.5 s scoring cap"
+        );
+        assert_eq!(probe_timeout_for(1), Duration::from_secs(12));
+        assert!(probe_timeout_for(MAX_PROBE_BYTES) <= Duration::from_secs(120));
+        assert!(
+            probe_timeout_for(DEFAULT_PROBE_BYTES) > Duration::from_secs(30),
+            "slow Wi-Fi links need room for a full 32 MiB transfer"
+        );
+    }
 
     #[tokio::test]
     async fn identity_probe_accepts_only_the_pinned_peer() {

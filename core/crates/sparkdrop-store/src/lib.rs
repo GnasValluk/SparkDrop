@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Current schema version. Bump on every migration.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 /// SQL executed when creating a fresh database.
 pub const SCHEMA_SQL: &str = r#"
@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS messages (
     direction   TEXT NOT NULL CHECK (direction IN ('incoming', 'outgoing')),
     sent_at     INTEGER NOT NULL,
     received_at INTEGER NOT NULL,
+    local_at    INTEGER NOT NULL DEFAULT 0,
     text        TEXT NOT NULL,
     status      TEXT NOT NULL DEFAULT 'sent',
     attachments TEXT
@@ -72,6 +73,9 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX IF NOT EXISTS idx_messages_peer_time
     ON messages (peer_id, sent_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_messages_peer_local
+    ON messages (peer_id, local_at ASC);
 "#;
 
 /// Paths owned by the store inside the platform app-data directory.
@@ -244,6 +248,21 @@ impl TrustStore {
             if !has_column(&connection, "transfers", "items")? {
                 connection.execute_batch("ALTER TABLE transfers ADD COLUMN items TEXT;")?;
             }
+            if !has_column(&connection, "messages", "local_at")? {
+                connection.execute_batch(
+                    "ALTER TABLE messages ADD COLUMN local_at INTEGER NOT NULL DEFAULT 0;",
+                )?;
+            }
+            // Older rows only know the local receive second; use it as the
+            // local timeline position so a clock-skewed peer cannot reorder
+            // history after the migration.
+            connection.execute_batch(
+                "UPDATE messages SET local_at = received_at * 1000 WHERE local_at = 0;",
+            )?;
+            connection.execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_messages_peer_local
+                     ON messages (peer_id, local_at ASC);",
+            )?;
             connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         // WAL keeps readers non-blocking while a transfer updates history.
@@ -549,14 +568,16 @@ impl TrustStore {
         };
         let changed = self.connection.execute(
             "INSERT OR IGNORE INTO messages
-                 (message_id, peer_id, direction, sent_at, received_at, text, status, attachments)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (message_id, peer_id, direction, sent_at, received_at, local_at, text, status,
+                  attachments)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 record.message_id.as_slice(),
                 record.peer_id.as_slice(),
                 record.direction.as_str(),
                 record.sent_at,
                 record.received_at,
+                record.local_at,
                 record.text,
                 record.status,
                 attachments,
@@ -587,10 +608,11 @@ impl TrustStore {
     ) -> Result<Vec<ChatRecord>, StoreError> {
         let peer_blob = peer_id.map(|id| id.to_vec());
         let mut statement = self.connection.prepare(
-            "SELECT message_id, peer_id, direction, sent_at, received_at, text, status, attachments
+            "SELECT message_id, peer_id, direction, sent_at, received_at, local_at, text, status,
+                    attachments
              FROM messages
              WHERE (?1 IS NULL OR peer_id = ?1)
-             ORDER BY sent_at DESC, rowid DESC
+             ORDER BY local_at DESC, rowid DESC
              LIMIT ?2",
         )?;
         let rows = statement.query_map(params![peer_blob, i64::from(limit)], row_to_message)?;
@@ -607,7 +629,7 @@ impl TrustStore {
         let mut statement = self.connection.prepare(
             "SELECT peer_id, COUNT(*) FROM messages
              WHERE direction = 'incoming' AND status != 'read'
-             GROUP BY peer_id ORDER BY MAX(sent_at) DESC",
+             GROUP BY peer_id ORDER BY MAX(local_at) DESC",
         )?;
         let rows = statement.query_map([], |row| {
             let peer: Vec<u8> = row.get(0)?;
@@ -803,6 +825,10 @@ pub struct ChatRecord {
     pub sent_at: i64,
     /// Unix seconds when the local node stored the row.
     pub received_at: i64,
+    /// Unix milliseconds on the local clock used to order the timeline.
+    /// Incoming rows use the arrival time instead of the sender's clock, so
+    /// clock skew between devices cannot reorder a conversation.
+    pub local_at: i64,
     pub text: String,
     /// `sending`, `sent`, `delivered`, `read` or `failed`.
     pub status: String,
@@ -813,7 +839,7 @@ fn row_to_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatRecord> {
     let message_id: Vec<u8> = row.get(0)?;
     let peer_id: Vec<u8> = row.get(1)?;
     let direction: String = row.get(2)?;
-    let attachments: Option<String> = row.get(7)?;
+    let attachments: Option<String> = row.get(8)?;
     let attachments = attachments
         .as_deref()
         .filter(|text| !text.trim().is_empty())
@@ -831,8 +857,9 @@ fn row_to_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatRecord> {
         direction: ChatDirection::parse(&direction).map_err(to_sql_error)?,
         sent_at: row.get(3)?,
         received_at: row.get(4)?,
-        text: row.get(5)?,
-        status: row.get(6)?,
+        local_at: row.get(5)?,
+        text: row.get(6)?,
+        status: row.get(7)?,
         attachments,
     })
 }
@@ -1327,6 +1354,7 @@ mod tests {
             direction,
             sent_at,
             received_at: 1_700_000_000,
+            local_at: sent_at,
             text: format!("message {id}"),
             status: match direction {
                 ChatDirection::Incoming => "delivered",
@@ -1366,6 +1394,28 @@ mod tests {
 
         let all = store.list_messages(None, 10).expect("list all");
         assert_eq!(all, vec![older, newer, other_peer]);
+    }
+
+    #[test]
+    fn chat_orders_by_local_arrival_not_sender_clock() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut hello = chat_record(1, 7, ChatDirection::Outgoing, 1_000);
+        hello.local_at = 10_000;
+        // The peer's clock is far ahead; the message still arrived after hello.
+        let mut reply = chat_record(2, 7, ChatDirection::Incoming, 9_999_999);
+        reply.local_at = 11_000;
+        // A later local send must stay after the reply despite the peer clock.
+        let mut follow_up = chat_record(3, 7, ChatDirection::Outgoing, 12_000);
+        follow_up.local_at = 12_000;
+        for record in [&hello, &reply, &follow_up] {
+            assert!(store.record_message(record).expect("record"));
+        }
+
+        let all = store.list_messages(Some([7; 16]), 10).expect("list");
+        assert_eq!(all, vec![hello.clone(), reply.clone(), follow_up.clone()]);
+        let newest = store.list_messages(Some([7; 16]), 1).expect("limit");
+        assert_eq!(newest, vec![follow_up]);
+        assert_eq!(store.unread_counts().expect("unread"), vec![([7; 16], 1)]);
     }
 
     #[test]

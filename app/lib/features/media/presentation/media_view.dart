@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
+import 'package:sparkdrop/core/state/app_state.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/state/ui_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
@@ -49,6 +51,12 @@ class _MediaViewState extends ConsumerState<MediaView> {
   }
 
   Future<void> _revealFolder(MediaEntry entry) async {
+    // On Android the completed file was published out of app storage; reveal
+    // the chosen destination instead of the hidden staging folder.
+    if (PlatformIntegration.isAndroid) {
+      await _openReceiveFolder();
+      return;
+    }
     final path = entry.savePath?.isNotEmpty == true
         ? entry.savePath!
         : (entry.items.isNotEmpty ? entry.items.first.path : '');
@@ -130,6 +138,22 @@ class _MediaViewState extends ConsumerState<MediaView> {
 
   Future<void> _openReceiveFolder() async {
     final l10n = AppLocalizations.of(context);
+    if (PlatformIntegration.isAndroid) {
+      // The shell opens the chosen SAF/public folder; Rust's `receiveDir` is
+      // app-private staging and must never be shown as the destination.
+      try {
+        final opened = await PlatformIntegration.openReceiveFolder();
+        if (opened || !mounted) return;
+      } catch (_) {}
+      if (mounted) {
+        showSparkNotice(
+          context,
+          message: l10n.openLocationFailed,
+          kind: SparkNoticeKind.error,
+        );
+      }
+      return;
+    }
     final path = ref.read(nodeProvider).snapshot.status?.receiveDir ?? '';
     if (path.isEmpty) return;
     try {
@@ -150,6 +174,9 @@ class _MediaViewState extends ConsumerState<MediaView> {
     final l10n = AppLocalizations.of(context);
     final palette = SparkPalette.of(context);
     final feed = ref.watch(mediaFeedProvider);
+    final androidFolder = PlatformIntegration.isAndroid
+        ? ref.watch(receiveFolderProvider)
+        : null;
 
     return PageScroll(
       maxWidth: 1100,
@@ -227,6 +254,7 @@ class _MediaViewState extends ConsumerState<MediaView> {
             for (final entry in feed.entries) ...[
               _MediaEntryCard(
                 entry: entry,
+                savedFolder: androidFolder,
                 busy: _busySession == entry.sessionId,
                 onOpen: () => _open(entry),
                 onReveal: () => _revealFolder(entry),
@@ -298,6 +326,7 @@ class _IssuesBanner extends StatelessWidget {
 class _MediaEntryCard extends StatelessWidget {
   const _MediaEntryCard({
     required this.entry,
+    this.savedFolder,
     required this.busy,
     required this.onOpen,
     required this.onReveal,
@@ -305,6 +334,10 @@ class _MediaEntryCard extends StatelessWidget {
   });
 
   final MediaEntry entry;
+
+  /// Visible Android destination label; never show the app-private staging
+  /// path there because files have been published to this folder.
+  final String? savedFolder;
   final bool busy;
   final VoidCallback onOpen;
   final VoidCallback onReveal;
@@ -354,7 +387,10 @@ class _MediaEntryCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final item = entry.items.isEmpty ? null : entry.items.first;
     final title = _title(l10n);
-    final savePath = entry.savePath ?? '';
+    final storedPath = entry.savePath ?? '';
+    final savePath = (savedFolder != null && savedFolder!.isNotEmpty)
+        ? savedFolder!
+        : storedPath;
     final problems = [
       for (final entry in entry.items)
         if (!entry.intact) entry,

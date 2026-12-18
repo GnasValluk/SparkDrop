@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/bridge/node_service.dart';
+import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
 import 'package:sparkdrop/core/theme/tokens.dart';
 import 'package:sparkdrop/core/utils/formatters.dart';
@@ -10,11 +12,45 @@ import 'package:sparkdrop/core/widgets/motion_enter.dart';
 import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
+import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 class TransfersScreen extends ConsumerWidget {
   const TransfersScreen({super.key});
+
+  Future<void> _openTransfer(
+    BuildContext context,
+    ActiveTransfer transfer,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final path = transfer.savePath;
+    if (path == null || path.isEmpty) return;
+    try {
+      if (PlatformIntegration.isAndroid && transfer.direction != 'send') {
+        // Completed receives are published to the chosen folder or public
+        // Download/SparkDrop; never reveal the hidden staging path.
+        final opened = await PlatformIntegration.openReceiveFolder();
+        if (!opened && context.mounted) {
+          showSparkNotice(
+            context,
+            message: l10n.openLocationFailed,
+            kind: SparkNoticeKind.error,
+          );
+        }
+        return;
+      }
+      await NodeService.instance.openPath(path);
+    } catch (_) {
+      if (context.mounted) {
+        showSparkNotice(
+          context,
+          message: l10n.openLocationFailed,
+          kind: SparkNoticeKind.error,
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -123,9 +159,7 @@ class TransfersScreen extends ConsumerWidget {
                           etaLabel: l10n.eta,
                           onTap: transfer.savePath == null
                               ? null
-                              : () => NodeService.instance.openPath(
-                                  transfer.savePath!,
-                                ),
+                              : () => _openTransfer(context, transfer),
                         ),
                       ),
                       index: 1,

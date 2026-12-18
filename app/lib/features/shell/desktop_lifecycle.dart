@@ -88,6 +88,22 @@ class _DesktopLifecycleState extends ConsumerState<DesktopLifecycle> {
       final context = rootNavigatorKey.currentContext;
       if (context == null) return;
       final l10n = AppLocalizations.of(context);
+      if (alert.publish) {
+        final lost = alert.error == 'folder_permission_lost';
+        showSparkNotice(
+          context,
+          title: l10n.receivePublishFailedTitle,
+          message: lost
+              ? l10n.receivePublishFolderLost
+              : alert.error == 'permission_denied'
+              ? l10n.receivePublishPermissionHint
+              : l10n.receivePublishFailedHint,
+          kind: SparkNoticeKind.warning,
+          actionLabel: l10n.chooseFolder,
+          onAction: () => appRouter.go('/settings'),
+        );
+        return;
+      }
       if (alert.chat) {
         showSparkNotice(
           context,

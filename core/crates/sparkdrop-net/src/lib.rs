@@ -43,7 +43,8 @@ pub use pairing::{
 };
 pub use probe::{
     DEFAULT_PROBE_BYTES, MAX_PROBE_BYTES, ProbeReport, SCORE_PROBE_BYTES, SCORE_PROBE_TIMEOUT,
-    probe_route, probe_routes, probe_throughput, probe_throughput_via, verify_peer_identity,
+    probe_route, probe_route_with_timeout, probe_routes, probe_throughput, probe_throughput_via,
+    probe_timeout_for, verify_peer_identity,
 };
 pub use session::{
     AcceptSessionFn, AcceptedSession, CONNECT_BURST, CONNECT_INTERVAL, ChatCallback, ConfirmFn,
