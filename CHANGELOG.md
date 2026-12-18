@@ -4,6 +4,49 @@
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-18
+
+### Fixed
+
+- **Thứ tự tin nhắn theo thời điểm đến cục bộ:** bảng `messages` (schema v6) thêm
+  cột `local_at`; tin gửi dùng `sent_at`, tin nhận dùng thời điểm đến thực trên
+  máy này, và danh sách sắp xếp theo `local_at` thay vì đồng hồ của máy gửi.
+  Di trú cũ sao lưu `received_at * 1000`; hội thoại hiển thị đúng thứ tự
+  `hello` → trả lời → `thấy` kể cả khi đồng hồ hai máy lệch nhau. Lịch sử chat
+  và số tin chưa đọc giữ nguyên thứ tự này.
+- **Gửi tệp trong hội thoại chỉ hiện một thẻ:** `send` trả về `ActiveTransfer`,
+  tệp đính kèm chat được gắn `transfer_id` theo phiên. Bong bóng tin nhắn gộp
+  trạng thái trực tiếp, hoàn tất và lỗi của `ActiveTransfer`/`HistoryEntry` vào
+  đúng một thẻ theo phiên; các thẻ `ChatReceiptCard`/`TransferCard` trùng bị ẩn
+  khỏi dòng thời gian, nên không còn cảnh gửi một tệp ra hai thẻ.
+- **Đo đường truyền không còn timeout oan:** timeout của probe được tính theo
+  kích thước payload (`probe_timeout_for`: 10 s + 2 s/MiB, tối đa 120 s thay vì
+  cố định 2,5 s), `probe_route_with_timeout`, `probe_pass` và `net_test` dùng
+  ngân sách chia đúng theo payload. Bài đo 32 MiB trên Wi-Fi chậm không còn bị
+  báo `probe route … timed out` / `Đo đường truyền thất bại`.
+- **Android 7 lưu tệp đúng thư mục đã chọn:** cây SAF từ
+  `com.android.externalstorage.documents` được ánh xạ về thư mục filesystem để
+  vẫn ghi đúng thư mục người dùng chọn khi grant lâu dài bị mất sau khởi động
+  lại; lựa chọn thư mục không còn bị xoá oan. Khi không thể ghi ra thư mục hiển
+  thị (thiếu quyền lưu trữ hoặc grant không ánh xạ được), Dart giữ trạng thái
+  `pendingPublishCount`/`publishError`, hiện banner cảnh báo trên màn hình chính
+  kèm nút **Chọn thư mục** và phát thông báo trong ứng dụng thay vì chỉ
+  `debugPrint`. Media, Lịch sử, Thẻ truyền và nút mở thư mục mở thẳng thư mục
+  nhận hiển thị; `FileProvider` mở được thư mục tuỳ chọn trên API ≤ 28.
+- **Xuất log trên Android tạo tệp thật nhìn thấy được:** file JSON chẩn đoán tạo
+  trong bộ nhớ riêng được sao ra thư mục nhận đã chọn hoặc
+  `Download/SparkDrop` công khai qua đường xuất bản có cấu trúc (xin quyền khi
+  bấm thủ công). Ứng dụng chỉ báo thành công kèm đường dẫn thư mục hiển thị sau
+  khi ghi xong; bị từ chối quyền hoặc lỗi ghi được báo rõ bằng chuỗi vi/en thay
+  vì báo thành công rồi không có tệp nào.
+
+### Added
+
+- Chuỗi thông báo vi/en cho lỗi xuất bản tệp nhận và lỗi xuất log.
+- Kiểm thử mới: thứ tự tin theo mốc đến cục bộ, gộp một thẻ tệp đính kèm theo
+  trạng thái, timeout probe theo payload, ánh xạ đường dẫn xuất log và banner
+  lỗi xuất bản trên màn hình chính.
+
 ## [0.5.3] - 2026-12-18
 
 ### Changed
