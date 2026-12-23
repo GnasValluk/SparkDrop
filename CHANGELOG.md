@@ -4,6 +4,43 @@
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-19
+
+### Fixed
+
+- **Android dọn bản sao tạm sau khi xuất bản:** sau khi sao một root sang thư
+  mục SAF/MediaStore/`Download`, shell trả `published` (ánh xạ nguồn → đích,
+  `external`) và `target`; Rust `receive_relocate` cập nhật `save_path`/`items`
+  trong SQLite trước, rồi Dart mới gọi `cleanupPublished` với đúng các nguồn đã
+  khớp. Chỉ root nằm trong vùng đệm riêng của ứng dụng và đã được xác minh trong
+  phiên hiện tại mới bị xoá; root lỗi hoặc một phần vẫn giữ lại để thử lại.
+  Đích SAF/MediaStore/`Download` được đánh dấu `external` nên media không báo
+  thiếu sau khi xoá bản tạm; mở tệp/thư mục và lịch sử trỏ đúng đích hiển thị.
+  Nút **Lưu vào Downloads** trong lịch sử sao theo từng mục filesystem và bỏ qua
+  đích content URI đã hiển thị sẵn.
+- **Trạng thái media gọn hơn:** mục còn nguyên không còn badge hay nhãn trạng
+  thái; mục bị xoá hoặc thay đổi được gạch ngang tiêu đề, metadata và đường
+  dẫn, đồng thời vô hiệu hoá thẻ, nút **Mở** và **Mở thư mục**. Bỏ banner tổng
+  hợp và các dòng lý do trên từng mục; bản ghi cũ `unknown` không bị coi là đã
+  xoá.
+- **Liên kết GitHub trong Cài đặt:** mục **Giới thiệu** có hàng mở
+  `https://github.com/GnasValluk/SparkDrop` trên Android, Windows, macOS và
+  Linux, kèm thông báo khi không mở được trình duyệt.
+
+### Changed
+
+- Rút gọn và chuẩn hoá chuỗi giao diện vi/en theo giọng chuyên nghiệp hơn; xoá
+  `MediaStatusBadge` cùng các chuỗi trạng thái không còn dùng.
+- `history` trả thêm danh sách `items` để lịch sử mở và lưu đúng từng mục sau
+  khi đường dẫn được chuyển sang đích hiển thị.
+
+### Added
+
+- Kiểm thử Rust cho `receive_relocate` (khớp nguồn, giữ root lỗi, đích
+  `external`, `save_path` theo `target`) và `relocate_transfer`.
+- Kiểm thử Flutter cho ánh xạ `published`/`target`, `HistoryEntry.items`, trạng
+  thái media gọn và kiểm tra URL trước khi mở trình duyệt.
+
 ## [0.5.4] - 2026-12-18
 
 ### Fixed

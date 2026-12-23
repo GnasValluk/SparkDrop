@@ -60,7 +60,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('dashboard lists recently received media with its status', (
+  testWidgets('dashboard lists recently received files without status labels', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -100,8 +100,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('clip.mp4'), findsOneWidget);
-    expect(find.text('Còn nguyên'), findsOneWidget);
     expect(find.text('Nhận gần đây'), findsOneWidget);
+    expect(find.text('Còn trên máy'), findsNothing);
+    expect(find.text('Còn nguyên'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -134,10 +135,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(
-      find.text(
-        'Storage access or a receive folder is needed to copy completed '
-        'files out of app storage.',
-      ),
+      find.text('Storage access or a receive folder is required.'),
       findsOneWidget,
     );
     expect(find.text('Choose folder'), findsOneWidget);

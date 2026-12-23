@@ -299,7 +299,7 @@ class PeerDevice {
   final String name;
   final String platform;
 
-  /// Application version advertised by the peer (`0.5.4`), or empty when the
+  /// Application version advertised by the peer (`0.5.5`), or empty when the
   /// peer predates the version trailer.
   final String version;
   final String? address;
@@ -866,6 +866,7 @@ class HistoryEntry {
     this.finishedAt,
     this.error,
     this.sourcePaths = const [],
+    this.items = const [],
     this.active = false,
   });
 
@@ -888,6 +889,10 @@ class HistoryEntry {
         for (final path in (json['source_paths'] as List<dynamic>? ?? const []))
           path.toString(),
       ],
+      items: [
+        for (final item in (json['items'] as List<dynamic>? ?? const []))
+          if (item is Map) MediaItem.fromJson(Map<String, dynamic>.from(item)),
+      ],
       active: json['active'] as bool? ?? false,
     );
   }
@@ -906,6 +911,7 @@ class HistoryEntry {
   final int? finishedAt;
   final String? error;
   final List<String> sourcePaths;
+  final List<MediaItem> items;
   final bool active;
 
   bool get sent => direction == 'send';
@@ -1042,6 +1048,7 @@ class MediaItem {
     required this.dir,
     required this.status,
     this.modifiedAt,
+    this.external = false,
   });
 
   factory MediaItem.fromJson(Map<String, dynamic> json) {
@@ -1052,6 +1059,7 @@ class MediaItem {
       modifiedAt: (json['modified_at'] as num?)?.toInt(),
       dir: json['dir'] as bool? ?? false,
       status: json['status'] as String? ?? 'unknown',
+      external: json['external'] as bool? ?? false,
     );
   }
 
@@ -1060,12 +1068,14 @@ class MediaItem {
   final int size;
   final int? modifiedAt;
   final bool dir;
+  final bool external;
 
   /// `ok`, `missing`, `modified` or `unknown`.
   final String status;
 
   bool get missing => status == 'missing';
   bool get modified => status == 'modified';
+  bool get unavailable => missing || modified;
   bool get intact => status == 'ok';
 }
 
@@ -1126,6 +1136,55 @@ class MediaEntry {
       DateTime.fromMillisecondsSinceEpoch((finishedAt ?? startedAt) * 1000);
 
   bool get hasIssues => missingCount > 0 || changedCount > 0;
+}
+
+/// One top-level source that Android copied from app-private staging into a
+/// visible destination. Rust relocates the history/media record to [path]
+/// before the staging copy is deleted.
+@immutable
+class PublishedSource {
+  const PublishedSource({
+    required this.source,
+    required this.path,
+    this.name = '',
+    this.size = 0,
+    this.modifiedAt,
+    this.dir = false,
+    this.external = false,
+  });
+
+  factory PublishedSource.fromMap(Map<dynamic, dynamic> map) {
+    return PublishedSource(
+      source: map['source'] as String? ?? '',
+      path: map['path'] as String? ?? '',
+      name: map['name'] as String? ?? '',
+      size: (map['size'] as num?)?.toInt() ?? 0,
+      modifiedAt: (map['modified_at'] as num?)?.toInt(),
+      dir: map['dir'] as bool? ?? false,
+      external: map['external'] as bool? ?? false,
+    );
+  }
+
+  final String source;
+  final String path;
+  final String name;
+  final int size;
+  final int? modifiedAt;
+  final bool dir;
+
+  /// True when [path] is a SAF content URI, MediaStore URI or visible relative
+  /// path that Rust cannot stat directly.
+  final bool external;
+
+  Map<String, dynamic> toJson() => {
+    'source': source,
+    'path': path,
+    'name': name,
+    'size': size,
+    'modified_at': ?modifiedAt,
+    'dir': dir,
+    'external': external,
+  };
 }
 
 @immutable

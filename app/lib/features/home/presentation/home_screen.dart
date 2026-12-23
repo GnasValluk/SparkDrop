@@ -20,7 +20,7 @@ import 'package:sparkdrop/core/widgets/spark_logo.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
 import 'package:sparkdrop/features/devices/widgets/pair_dialog.dart';
 import 'package:sparkdrop/features/home/widgets/incoming_offer_card.dart';
-import 'package:sparkdrop/features/media/widgets/media_status_badge.dart';
+import 'package:sparkdrop/features/media/widgets/media_item_icon.dart';
 import 'package:sparkdrop/features/transfers/widgets/transfer_card.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
@@ -242,13 +242,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _openMediaItem(MediaEntry entry) async {
+    if (entry.hasIssues) return;
     final l10n = AppLocalizations.of(context);
     final path = entry.items.isNotEmpty
         ? entry.items.first.path
         : entry.savePath ?? '';
     if (path.isEmpty) return;
     try {
-      await NodeService.instance.openPath(path);
+      final opened = await NodeService.instance.openPath(path);
+      if (opened || !mounted) return;
+      showSparkNotice(
+        context,
+        message: l10n.openLocationFailed,
+        kind: SparkNoticeKind.error,
+      );
     } catch (_) {
       if (mounted) {
         showSparkNotice(
@@ -778,8 +785,10 @@ class _RecentMediaCard extends StatelessWidget {
     final icon = item == null
         ? Icons.insert_drive_file_outlined
         : mediaItemIcon(item);
+    final unavailable = entry.hasIssues;
+    final strike = unavailable ? TextDecoration.lineThrough : null;
     return SparkCard(
-      onTap: onShowAll,
+      onTap: unavailable ? null : onShowAll,
       padding: const EdgeInsets.all(SparkSpacing.lg),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -795,7 +804,7 @@ class _RecentMediaCard extends StatelessWidget {
             child: Icon(
               icon,
               size: SparkSizes.iconMd,
-              color: palette.textSecondary,
+              color: unavailable ? palette.textTertiary : palette.textSecondary,
             ),
           ),
           const SizedBox(width: SparkSpacing.md),
@@ -806,25 +815,31 @@ class _RecentMediaCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: text.titleSmall,
+                  style: text.titleSmall?.copyWith(
+                    color: unavailable
+                        ? palette.textTertiary
+                        : palette.textPrimary,
+                    decoration: strike,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${entry.peerName} · ${formatBytes(entry.bytes)}',
-                  style: text.bodySmall?.copyWith(color: palette.textTertiary),
+                  style: text.bodySmall?.copyWith(
+                    color: palette.textTertiary,
+                    decoration: strike,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: SparkSpacing.sm),
-                MediaStatusBadge(status: entry.status, dense: true),
               ],
             ),
           ),
           IconButton(
             tooltip: l10n.mediaOpen,
-            onPressed: onOpen,
+            onPressed: unavailable ? null : onOpen,
             icon: const Icon(
               Icons.open_in_new_rounded,
               size: SparkSizes.iconMd,

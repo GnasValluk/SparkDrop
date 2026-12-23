@@ -260,6 +260,16 @@ bool OpenNetworkSettings(const std::wstring& target) {
   return reinterpret_cast<INT_PTR>(instance) > 32;
 }
 
+bool OpenUrl(const std::wstring& url) {
+  if (url.rfind(L"https://", 0) != 0 && url.rfind(L"http://", 0) != 0) {
+    return false;
+  }
+  const HINSTANCE instance =
+      ::ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr,
+                      SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(instance) > 32;
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -367,6 +377,9 @@ void FlutterWindow::RegisterDesktopChannel() {
           const auto target = StringArgument(arguments, "target");
           result->Success(
               flutter::EncodableValue(OpenNetworkSettings(target)));
+        } else if (method == "openUrl") {
+          const auto url = StringArgument(arguments, "url");
+          result->Success(flutter::EncodableValue(OpenUrl(url)));
         } else {
           result->NotImplemented();
         }

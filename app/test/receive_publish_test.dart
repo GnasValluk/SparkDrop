@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sparkdrop/core/app_info.dart';
 import 'package:sparkdrop/core/bridge/models.dart';
 import 'package:sparkdrop/core/platform/platform_integration.dart';
 import 'package:sparkdrop/core/state/node_state.dart';
@@ -121,5 +122,109 @@ void main() {
   test('publish exception exposes the shell error code', () {
     const error = PublishException('permission_denied');
     expect(error.toString(), 'permission_denied');
+  });
+
+  test('structured publish carries per-source mappings and target', () {
+    const result = ReceivePublishResult(
+      saved: ['photo.jpg'],
+      published: [
+        PublishedSource(
+          source: '/stage/photo.jpg',
+          path: 'content://doc/photo.jpg',
+          name: 'photo.jpg',
+          size: 42,
+          external: true,
+        ),
+      ],
+      target: 'content://tree/root',
+    );
+    expect(result.complete, isTrue);
+    expect(result.ok, isTrue);
+    expect(result.target, 'content://tree/root');
+    expect(result.published, hasLength(1));
+    expect(result.published.single.source, '/stage/photo.jpg');
+    expect(result.published.single.external, isTrue);
+  });
+
+  test('published source round-trips through its map form', () {
+    final source = PublishedSource.fromMap({
+      'source': '/stage/dir',
+      'path': 'Download/SparkDrop/dir',
+      'name': 'dir',
+      'size': 0,
+      'modified_at': 1234,
+      'dir': true,
+      'external': true,
+    });
+    expect(source.source, '/stage/dir');
+    expect(source.path, 'Download/SparkDrop/dir');
+    expect(source.dir, isTrue);
+    expect(source.external, isTrue);
+    expect(source.toJson()['modified_at'], 1234);
+  });
+
+  test('history entries carry items so save copies session roots only', () {
+    final entry = HistoryEntry.fromJson({
+      'session_id': 's-1',
+      'peer_id': 'p-1',
+      'peer_name': 'Laptop',
+      'direction': 'receive',
+      'state': 'completed',
+      'total_bytes': 10,
+      'bytes_done': 10,
+      'file_count': 2,
+      'files_done': 2,
+      'save_path': '/storage/emulated/0/Download/SparkDrop',
+      'started_at': 10,
+      'items': [
+        {
+          'name': 'a.txt',
+          'path': '/storage/emulated/0/Download/SparkDrop/a.txt',
+          'size': 4,
+          'dir': false,
+        },
+        {
+          'name': 'b.txt',
+          'path': 'content://doc/b.txt',
+          'size': 6,
+          'dir': false,
+          'external': true,
+        },
+      ],
+    });
+    expect(entry.items, hasLength(2));
+    expect(entry.items.first.path, endsWith('a.txt'));
+    expect(entry.items.first.external, isFalse);
+    expect(entry.items.last.external, isTrue);
+  });
+
+  test('unknown legacy media is not treated as deleted', () {
+    const item = MediaItem(
+      name: 'legacy.bin',
+      path: '/old/legacy.bin',
+      size: 1,
+      dir: false,
+      status: 'unknown',
+    );
+    const entry = MediaEntry(
+      sessionId: 's-legacy',
+      peerId: 'p',
+      peerName: 'Laptop',
+      startedAt: 1,
+      bytes: 1,
+      fileCount: 1,
+      items: [item],
+      status: 'unknown',
+      missingCount: 0,
+      changedCount: 0,
+    );
+    expect(item.unavailable, isFalse);
+    expect(entry.hasIssues, isFalse);
+  });
+
+  test('repository link and URL scheme are validated', () async {
+    expect(githubRepoUrl, 'https://github.com/GnasValluk/SparkDrop');
+    expect(await PlatformIntegration.openUrl('file:///etc/passwd'), isFalse);
+    expect(await PlatformIntegration.openUrl('javascript:alert(1)'), isFalse);
   });
 }

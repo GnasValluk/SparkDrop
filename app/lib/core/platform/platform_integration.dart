@@ -81,6 +81,8 @@ class ReceivePublishResult {
     this.error,
     this.permissionDenied = false,
     this.warning,
+    this.published = const [],
+    this.target = '',
   });
 
   /// Destination labels/paths that were written.
@@ -97,6 +99,12 @@ class ReceivePublishResult {
   /// Non-fatal note, e.g. `folder_permission_lost` when the chosen SAF folder
   /// could not be opened and the public Downloads fallback was used instead.
   final String? warning;
+
+  /// Per-source destination mappings for sources that were copied.
+  final List<PublishedSource> published;
+
+  /// Shared destination folder/root recorded for multi-item receives.
+  final String target;
 
   bool get complete => failed.isEmpty && error == null;
 
@@ -181,6 +189,48 @@ class PlatformIntegration {
       debugPrint('sparkdrop: network links unavailable: $error');
       return const [];
     }
+  }
+
+  /// Opens an http(s) URL in the platform browser.
+  static Future<bool> openUrl(String url) async {
+    if (kIsWeb) return false;
+    final uri = Uri.tryParse(url);
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return false;
+    }
+    if (isAndroid) {
+      try {
+        return await _channel.invokeMethod<bool>('openUrl', {'url': url}) ??
+            false;
+      } catch (error) {
+        debugPrint('sparkdrop: open url failed: $error');
+        return false;
+      }
+    }
+    if (Platform.isWindows) {
+      try {
+        return await _desktopChannel.invokeMethod<bool>('openUrl', {
+              'url': url,
+            }) ??
+            false;
+      } catch (error) {
+        debugPrint('sparkdrop: open url failed: $error');
+        return false;
+      }
+    }
+    if (Platform.isMacOS || Platform.isLinux) {
+      try {
+        final result = await Process.run(
+          Platform.isMacOS ? 'open' : 'xdg-open',
+          [url],
+        );
+        return result.exitCode == 0;
+      } catch (error) {
+        debugPrint('sparkdrop: open url failed: $error');
+        return false;
+      }
+    }
+    return false;
   }
 
   /// Opens the system network panel. `target` is `internet`, `wifi`,
@@ -472,6 +522,16 @@ class PlatformIntegration {
         error: map['error'] as String?,
         permissionDenied: map['permissionDenied'] as bool? ?? false,
         warning: map['warning'] as String?,
+        published: [
+          if (map['published'] is List)
+            for (final item in map['published'] as List)
+              if (item is Map)
+                if (PublishedSource.fromMap(item) case final published
+                    when published.source.isNotEmpty &&
+                        published.path.isNotEmpty)
+                  published,
+        ],
+        target: map['target'] as String? ?? '',
       );
     } catch (error) {
       debugPrint('sparkdrop: publish receive failed: $error');
@@ -479,6 +539,23 @@ class PlatformIntegration {
         failed: List<String>.of(paths),
         error: error.toString(),
       );
+    }
+  }
+
+  /// Deletes Android staging sources already verified copied and relocated.
+  ///
+  /// The shell restricts cleanup to paths strictly inside its receive staging
+  /// root that this process itself published successfully.
+  static Future<int> cleanupPublished(List<String> paths) async {
+    if (!isAndroid || paths.isEmpty) return 0;
+    try {
+      return await _channel.invokeMethod<int>('cleanupPublished', {
+            'paths': paths,
+          }) ??
+          0;
+    } catch (error) {
+      debugPrint('sparkdrop: cleanup published failed: $error');
+      return 0;
     }
   }
 

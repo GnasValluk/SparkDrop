@@ -13,7 +13,7 @@ import 'package:sparkdrop/core/widgets/page_scroll.dart';
 import 'package:sparkdrop/core/widgets/section_header.dart';
 import 'package:sparkdrop/core/widgets/spark_card.dart';
 import 'package:sparkdrop/core/widgets/spark_notice.dart';
-import 'package:sparkdrop/features/media/widgets/media_status_badge.dart';
+import 'package:sparkdrop/features/media/widgets/media_item_icon.dart';
 import 'package:sparkdrop/l10n/generated/app_localizations.dart';
 
 /// The Media segment: every completed receive, its saved path and whether the
@@ -43,6 +43,7 @@ class _MediaViewState extends ConsumerState<MediaView> {
   }
 
   Future<void> _open(MediaEntry entry) async {
+    if (entry.hasIssues) return;
     final path = entry.items.isNotEmpty
         ? entry.items.first.path
         : entry.savePath ?? '';
@@ -51,32 +52,44 @@ class _MediaViewState extends ConsumerState<MediaView> {
   }
 
   Future<void> _revealFolder(MediaEntry entry) async {
-    // On Android the completed file was published out of app storage; reveal
-    // the chosen destination instead of the hidden staging folder.
+    if (entry.hasIssues) return;
+    final path = entry.savePath?.isNotEmpty == true
+        ? entry.savePath!
+        : (entry.items.isNotEmpty ? entry.items.first.path : '');
+    if (path.isNotEmpty) {
+      final opened = await _tryOpen(path);
+      if (opened) return;
+    }
     if (PlatformIntegration.isAndroid) {
       await _openReceiveFolder();
       return;
     }
-    final path = entry.savePath?.isNotEmpty == true
-        ? entry.savePath!
-        : (entry.items.isNotEmpty ? entry.items.first.path : '');
-    if (path.isEmpty) return;
-    await _revealPath(path);
+    if (mounted) {
+      showSparkNotice(
+        context,
+        message: AppLocalizations.of(context).openLocationFailed,
+        kind: SparkNoticeKind.error,
+      );
+    }
+  }
+
+  Future<bool> _tryOpen(String path) async {
+    try {
+      return await NodeService.instance.openPath(path);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _revealPath(String path) async {
     final l10n = AppLocalizations.of(context);
-    try {
-      await NodeService.instance.openPath(path);
-    } catch (_) {
-      if (mounted) {
-        showSparkNotice(
-          context,
-          message: l10n.openLocationFailed,
-          kind: SparkNoticeKind.error,
-        );
-      }
-    }
+    if (await _tryOpen(path)) return;
+    if (!mounted) return;
+    showSparkNotice(
+      context,
+      message: l10n.openLocationFailed,
+      kind: SparkNoticeKind.error,
+    );
   }
 
   Future<void> _remove(MediaEntry entry) async {
@@ -244,13 +257,6 @@ class _MediaViewState extends ConsumerState<MediaView> {
               ),
             )
           else ...[
-            if (feed.hasIssues) ...[
-              _IssuesBanner(
-                missing: feed.missingCount,
-                changed: feed.changedCount,
-              ),
-              const SizedBox(height: SparkSpacing.xxl),
-            ],
             for (final entry in feed.entries) ...[
               _MediaEntryCard(
                 entry: entry,
@@ -263,60 +269,6 @@ class _MediaViewState extends ConsumerState<MediaView> {
               const SizedBox(height: SparkSpacing.md),
             ],
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _IssuesBanner extends StatelessWidget {
-  const _IssuesBanner({required this.missing, required this.changed});
-
-  final int missing;
-  final int changed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final palette = SparkPalette.of(context);
-    final tone = missing > 0 ? palette.danger : palette.warning;
-    return Container(
-      padding: const EdgeInsets.all(SparkSpacing.md),
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(SparkRadii.md),
-        border: Border.all(color: tone.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.warning_amber_rounded,
-            color: tone,
-            size: SparkSizes.iconMd,
-          ),
-          const SizedBox(width: SparkSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n.mediaIssuesTitle,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(color: tone),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.mediaIssuesBody(missing, changed),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
@@ -374,12 +326,6 @@ class _MediaEntryCard extends StatelessWidget {
     return localizations.formatShortDate(when);
   }
 
-  String _problemReason(AppLocalizations l10n, MediaItem item) {
-    if (item.missing) return l10n.mediaItemMissing;
-    if (item.modified) return l10n.mediaItemModified;
-    return l10n.mediaItemUnknown;
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -391,14 +337,11 @@ class _MediaEntryCard extends StatelessWidget {
     final savePath = (savedFolder != null && savedFolder!.isNotEmpty)
         ? savedFolder!
         : storedPath;
-    final problems = [
-      for (final entry in entry.items)
-        if (!entry.intact) entry,
-    ];
+    final unavailable = entry.hasIssues;
+    final strike = unavailable ? TextDecoration.lineThrough : null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < SparkBreakpoints.compact;
         final meta = [
           entry.peerName,
           l10n.filesCount(entry.fileCount),
@@ -408,7 +351,7 @@ class _MediaEntryCard extends StatelessWidget {
 
         return SparkCard(
           liftOnHover: false,
-          onTap: onOpen,
+          onTap: unavailable ? null : onOpen,
           padding: EdgeInsets.all(
             SparkSpacing.cardPadding(constraints.maxWidth),
           ),
@@ -431,7 +374,9 @@ class _MediaEntryCard extends StatelessWidget {
                           ? Icons.insert_drive_file_outlined
                           : mediaItemIcon(item),
                       size: SparkSizes.iconMd,
-                      color: palette.textSecondary,
+                      color: unavailable
+                          ? palette.textTertiary
+                          : palette.textSecondary,
                     ),
                   ),
                   const SizedBox(width: SparkSpacing.md),
@@ -440,29 +385,23 @@ class _MediaEntryCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                title,
-                                style: text.titleSmall,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: SparkSpacing.sm),
-                            MediaStatusBadge(
-                              status: entry.status,
-                              dense: compact,
-                            ),
-                          ],
+                        Text(
+                          title,
+                          style: text.titleSmall?.copyWith(
+                            color: unavailable
+                                ? palette.textTertiary
+                                : palette.textPrimary,
+                            decoration: strike,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
                         Text(
                           meta,
                           style: text.bodySmall?.copyWith(
                             color: palette.textTertiary,
+                            decoration: strike,
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -487,8 +426,10 @@ class _MediaEntryCard extends StatelessWidget {
                         savePath,
                         style: SparkType.mono(
                           size: 11.5,
-                          color: palette.textSecondary,
-                        ),
+                          color: unavailable
+                              ? palette.textTertiary
+                              : palette.textSecondary,
+                        ).copyWith(decoration: strike),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -496,66 +437,13 @@ class _MediaEntryCard extends StatelessWidget {
                   ],
                 ),
               ],
-              if (problems.isNotEmpty) ...[
-                const SizedBox(height: SparkSpacing.md),
-                for (final problem in problems.take(4))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: SparkSpacing.xs),
-                    child: Row(
-                      children: [
-                        Icon(
-                          problem.missing
-                              ? Icons.delete_outline_rounded
-                              : Icons.change_circle_outlined,
-                          size: SparkSizes.iconSm,
-                          color: problem.missing
-                              ? palette.danger
-                              : palette.warning,
-                        ),
-                        const SizedBox(width: SparkSpacing.xs),
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(text: problem.name),
-                                TextSpan(
-                                  text: ' · ${_problemReason(l10n, problem)}',
-                                  style: TextStyle(
-                                    color: problem.missing
-                                        ? palette.danger
-                                        : palette.warning,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            style: text.bodySmall?.copyWith(
-                              color: palette.textSecondary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (entry.items.length > 4 && problems.length > 4)
-                  Padding(
-                    padding: const EdgeInsets.only(top: SparkSpacing.xs),
-                    child: Text(
-                      '+${problems.length - 4}',
-                      style: text.labelSmall?.copyWith(
-                        color: palette.textTertiary,
-                      ),
-                    ),
-                  ),
-              ],
               const SizedBox(height: SparkSpacing.md),
               Wrap(
                 spacing: SparkSpacing.xs,
                 runSpacing: SparkSpacing.xs,
                 children: [
                   TextButton.icon(
-                    onPressed: onOpen,
+                    onPressed: unavailable ? null : onOpen,
                     icon: const Icon(
                       Icons.open_in_new_rounded,
                       size: SparkSizes.iconSm,
@@ -563,7 +451,7 @@ class _MediaEntryCard extends StatelessWidget {
                     label: Text(l10n.mediaOpen),
                   ),
                   TextButton.icon(
-                    onPressed: onReveal,
+                    onPressed: unavailable ? null : onReveal,
                     icon: const Icon(
                       Icons.folder_open_rounded,
                       size: SparkSizes.iconSm,

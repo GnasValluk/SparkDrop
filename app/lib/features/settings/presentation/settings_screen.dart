@@ -403,6 +403,16 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               _SettingRow(
+                title: l10n.github,
+                subtitle: l10n.githubHint,
+                trailing: Icon(
+                  Icons.open_in_new_rounded,
+                  size: 18,
+                  color: palette.textSecondary,
+                ),
+                onTap: () => _openRepository(context),
+              ),
+              _SettingRow(
                 title: l10n.security,
                 subtitle: 'TLS 1.3 · BLAKE3 · AES-256-GCM',
                 trailing: Icon(
@@ -610,6 +620,13 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     return confirmed ?? false;
+  }
+
+  Future<void> _openRepository(BuildContext context) async {
+    final opened = await PlatformIntegration.openUrl(githubRepoUrl);
+    if (!opened && context.mounted) {
+      _toast(context, AppLocalizations.of(context).openLinkFailed);
+    }
   }
 
   void _toast(BuildContext context, String message) {

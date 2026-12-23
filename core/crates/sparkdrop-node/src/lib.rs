@@ -205,6 +205,29 @@ struct MediaItemRecord {
     size: u64,
     modified_at: Option<i64>,
     dir: bool,
+    /// True when [path] is a content URI or other destination the Rust process
+    /// cannot stat (for example an Android SAF folder). Such items are kept
+    /// visible and valid instead of being reported as deleted.
+    #[serde(default)]
+    external: bool,
+}
+
+/// One source-to-destination update reported after Android publishes a
+/// completed receive out of app-private staging.
+#[derive(Debug, Deserialize)]
+struct PublishedItemUpdate {
+    source: String,
+    path: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    modified_at: Option<i64>,
+    #[serde(default)]
+    dir: Option<bool>,
+    #[serde(default)]
+    external: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -617,6 +640,7 @@ impl NodeService {
             "history_clear" => self.history_clear(shared, &value),
             "history_remove" => self.history_remove(shared, &value),
             "media_list" => self.media_list(shared),
+            "receive_relocate" => self.receive_relocate(shared, &value),
             "net_test" => self.net_test(shared, &value),
             "net_bench" => self.net_bench(shared, &value),
             "export_logs" => self.export_logs(shared),
@@ -2223,6 +2247,11 @@ impl NodeService {
                     .find(|device| device.device_id == record.peer_id)
                     .map_or_else(|| bytes_hex(&record.peer_id), |device| device.name.clone());
                 let active = live_sessions.contains(&record.session_id);
+                let items: Vec<MediaItemRecord> = record
+                    .items
+                    .as_deref()
+                    .and_then(|text| serde_json::from_str(text).ok())
+                    .unwrap_or_default();
                 json!({
                     "session_id": record.session_id,
                     "peer_id": bytes_hex(&record.peer_id),
@@ -2235,6 +2264,14 @@ impl NodeService {
                     "file_count": record.file_count,
                     "files_done": record.files_done,
                     "save_path": record.save_path,
+                    "items": items.iter().map(|item| json!({
+                        "name": item.name,
+                        "path": item.path,
+                        "size": item.size,
+                        "modified_at": item.modified_at,
+                        "dir": item.dir,
+                        "external": item.external,
+                    })).collect::<Vec<_>>(),
                     "source_paths": record
                         .source_paths
                         .as_deref()
@@ -2294,6 +2331,7 @@ impl NodeService {
                             "size": item.size,
                             "modified_at": item.modified_at,
                             "dir": item.dir,
+                            "external": item.external,
                             "status": status,
                         })
                     })
@@ -2324,6 +2362,135 @@ impl NodeService {
             })
             .collect();
         Ok(Value::Array(values))
+    }
+
+    /// Point a completed receive at the visible files it was published to.
+    ///
+    /// Android publishes completed receives from app-private staging into the
+    /// chosen folder and then removes the staging copies. Updating the stored
+    /// item paths (and the sizes/mtimes of filesystem destinations) before the
+    /// cleanup keeps history, media status and open actions accurate.
+    fn receive_relocate(&self, shared: &Arc<Shared>, value: &Value) -> Result<Value, String> {
+        let session = value
+            .get("session")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(|| "missing session".to_owned())?;
+        let updates: Vec<PublishedItemUpdate> = value
+            .get("items")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| format!("invalid publish items: {error}"))?
+            .unwrap_or_default();
+        if updates.is_empty() {
+            return Ok(json!({ "updated": false, "changed": 0, "sources": [] }));
+        }
+        let target = value
+            .get("target")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_owned);
+        let store = shared
+            .store
+            .lock()
+            .map_err(|_| "trust store poisoned".to_owned())?;
+        let Some(record) = store
+            .get_transfer(session)
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(json!({ "updated": false, "changed": 0, "sources": [] }));
+        };
+        let mut items: Vec<MediaItemRecord> = record
+            .items
+            .as_deref()
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default();
+        let mut used = vec![false; updates.len()];
+        let mut changed = 0_usize;
+        let mut relocated = Vec::new();
+        for item in &mut items {
+            let matched = updates
+                .iter()
+                .enumerate()
+                .position(|(index, update)| {
+                    !used[index] && Path::new(&update.source) == Path::new(&item.path)
+                })
+                .or_else(|| {
+                    updates.iter().enumerate().position(|(index, update)| {
+                        !used[index]
+                            && update
+                                .name
+                                .as_deref()
+                                .is_some_and(|name| !name.is_empty() && name == item.name)
+                    })
+                });
+            let Some(index) = matched else {
+                continue;
+            };
+            used[index] = true;
+            let update = &updates[index];
+            item.path = update.path.clone();
+            if let Some(name) = update.name.as_deref().filter(|name| !name.is_empty()) {
+                item.name = name.to_owned();
+            }
+            if let Some(size) = update.size {
+                item.size = size;
+            }
+            if update.modified_at.is_some() {
+                item.modified_at = update.modified_at;
+            }
+            if let Some(dir) = update.dir {
+                item.dir = dir;
+            }
+            item.external = update.external;
+            relocated.push(update.source.clone());
+            changed += 1;
+        }
+        // Legacy rows without item metadata still need every published mapping
+        // represented so the media list keeps the complete session.
+        let fill_missing = items.is_empty();
+        for (index, update) in updates.iter().enumerate() {
+            if used[index] || !fill_missing {
+                continue;
+            }
+            let name = update
+                .name
+                .clone()
+                .filter(|name| !name.is_empty())
+                .or_else(|| {
+                    Path::new(&update.path)
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                })
+                .unwrap_or_else(|| update.path.clone());
+            items.push(MediaItemRecord {
+                name,
+                path: update.path.clone(),
+                size: update.size.unwrap_or(0),
+                modified_at: update.modified_at,
+                dir: update.dir.unwrap_or(false),
+                external: update.external,
+            });
+            relocated.push(update.source.clone());
+            changed += 1;
+        }
+        if changed == 0 {
+            return Ok(json!({ "updated": false, "changed": 0, "sources": [] }));
+        }
+        let save_path = target.or_else(|| {
+            if items.len() == 1 {
+                Some(items[0].path.clone())
+            } else {
+                record.save_path.clone()
+            }
+        });
+        let items_json = serde_json::to_string(&items)
+            .map_err(|error| format!("serialize published items: {error}"))?;
+        let updated = store
+            .relocate_transfer(session, save_path.as_deref(), Some(&items_json))
+            .map_err(|error| error.to_string())?;
+        Ok(json!({ "updated": updated, "changed": changed, "sources": relocated }))
     }
 
     /// Remove one history row. Files on disk are never touched.
@@ -4125,6 +4292,7 @@ fn media_item_from_path(path: &Path) -> Option<MediaItemRecord> {
         size: if dir { 0 } else { metadata.len() },
         modified_at: modified_millis(&metadata),
         dir,
+        external: false,
     })
 }
 
@@ -4140,6 +4308,12 @@ fn collect_media_items(root: &Path, roots: &[String]) -> Vec<MediaItemRecord> {
 
 /// Compare a persisted item with what is on disk now.
 fn media_item_status(item: &MediaItemRecord) -> &'static str {
+    if item.external {
+        // SAF/MediaStore destinations cannot be stat'ed from Rust. Keep them
+        // treated as available instead of falsely reporting them missing after
+        // the app-private staging copy was removed.
+        return "ok";
+    }
     let Ok(metadata) = std::fs::metadata(&item.path) else {
         return "missing";
     };
@@ -4747,6 +4921,254 @@ mod tests {
             .clone()
             .expect("running shared");
         (service, shared, reply)
+    }
+
+    #[test]
+    fn receive_relocate_updates_paths_and_reports_only_matched_sources() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "relocate-node");
+
+        let stage_a = dir.path().join("stage").join("a.txt");
+        let stage_b = dir.path().join("stage").join("b.txt");
+        std::fs::create_dir_all(stage_a.parent().expect("stage parent")).expect("stage dir");
+        std::fs::write(&stage_a, b"old").expect("stage a");
+        std::fs::write(&stage_b, b"keep").expect("stage b");
+        let dest_a = dir.path().join("dest").join("a.txt");
+        std::fs::create_dir_all(dest_a.parent().expect("dest parent")).expect("dest dir");
+        std::fs::write(&dest_a, b"moved").expect("dest a");
+        let dest_meta = std::fs::metadata(&dest_a).expect("dest metadata");
+        let dest = media_item_from_path(&dest_a).expect("dest item");
+
+        let mut record = TransferRecord::new(
+            "s-relocate",
+            [4; 16],
+            TransferDirection::Receive,
+            now_unix(),
+        );
+        record.state = "completed".into();
+        record.save_path = Some(dir.path().join("stage").display().to_string());
+        record.total_bytes = 9;
+        record.bytes_done = 9;
+        record.file_count = 2;
+        record.files_done = 2;
+        record.items = Some(
+            json!([
+                {
+                    "name": "a.txt",
+                    "path": stage_a.display().to_string(),
+                    "size": 3,
+                    "modified_at": 1,
+                    "dir": false
+                },
+                {
+                    "name": "b.txt",
+                    "path": stage_b.display().to_string(),
+                    "size": 4,
+                    "modified_at": 1,
+                    "dir": false
+                }
+            ])
+            .to_string(),
+        );
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .record_transfer(&record)
+            .expect("record transfer");
+
+        let target = dir.path().join("dest").display().to_string();
+        let reply = call_ok(
+            &service,
+            json!({
+                "cmd": "receive_relocate",
+                "session": "s-relocate",
+                "target": target,
+                "items": [
+                    {
+                        "source": stage_a.display().to_string(),
+                        "path": dest_a.display().to_string(),
+                        "name": "a.txt",
+                        "size": dest_meta.len(),
+                        "modified_at": dest.modified_at,
+                        "dir": false,
+                        "external": false
+                    },
+                    {
+                        "source": dir.path().join("stage").join("ghost.txt").display().to_string(),
+                        "path": dir.path().join("dest").join("ghost.txt").display().to_string(),
+                        "name": "ghost.txt",
+                        "size": 1,
+                        "dir": false,
+                        "external": false
+                    }
+                ]
+            }),
+        );
+        assert_eq!(reply["changed"], 1, "{reply}");
+        assert_eq!(reply["updated"], true, "{reply}");
+        assert_eq!(
+            reply["sources"],
+            json!([stage_a.display().to_string()]),
+            "{reply}"
+        );
+
+        let stored = shared
+            .store
+            .lock()
+            .expect("store")
+            .get_transfer("s-relocate")
+            .expect("get")
+            .expect("record");
+        assert_eq!(stored.save_path.as_deref(), Some(target.as_str()));
+        let items: Vec<MediaItemRecord> =
+            serde_json::from_str(stored.items.as_deref().expect("items")).expect("items json");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].path, dest_a.display().to_string());
+        assert_eq!(items[0].size, dest_meta.len());
+        assert!(!items[0].external);
+        assert_eq!(items[0].modified_at, dest.modified_at);
+        assert_eq!(items[1].path, stage_b.display().to_string());
+
+        let media = call_ok(&service, json!({ "cmd": "media_list" }));
+        let entry = media
+            .as_array()
+            .expect("media list")
+            .iter()
+            .find(|entry| entry["session_id"] == "s-relocate")
+            .expect("media entry");
+        assert_eq!(entry["items"][0]["status"], "ok");
+        assert_eq!(entry["items"][0]["external"], false);
+        assert_eq!(entry["items"][1]["path"], stage_b.display().to_string());
+        assert_eq!(entry["items"][1]["status"], "modified");
+
+        let history = call_ok(&service, json!({ "cmd": "history" }));
+        let row = history
+            .as_array()
+            .expect("history list")
+            .iter()
+            .find(|entry| entry["session_id"] == "s-relocate")
+            .expect("history row");
+        assert_eq!(row["save_path"], target.as_str());
+        assert_eq!(row["items"][0]["path"], dest_a.display().to_string());
+    }
+
+    #[test]
+    fn receive_relocate_marks_external_destinations_available_for_legacy_rows() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "external-node");
+        let mut record = TransferRecord::new(
+            "s-external",
+            [5; 16],
+            TransferDirection::Receive,
+            now_unix(),
+        );
+        record.state = "completed".into();
+        record.save_path = Some("/stage/photo.jpg".into());
+        record.file_count = 1;
+        record.files_done = 1;
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .record_transfer(&record)
+            .expect("record transfer");
+
+        let uri = "content://com.android.externalstorage.documents/tree/primary%3APictures/document/primary%3APictures%2Fphoto.jpg";
+        let reply = call_ok(
+            &service,
+            json!({
+                "cmd": "receive_relocate",
+                "session": "s-external",
+                "items": [{
+                    "source": "/stage/photo.jpg",
+                    "path": uri,
+                    "name": "photo.jpg",
+                    "size": 42,
+                    "modified_at": 1234,
+                    "dir": false,
+                    "external": true
+                }]
+            }),
+        );
+        assert_eq!(reply["changed"], 1, "{reply}");
+        assert_eq!(reply["sources"], json!(["/stage/photo.jpg"]), "{reply}");
+
+        let media = call_ok(&service, json!({ "cmd": "media_list" }));
+        let entry = media
+            .as_array()
+            .expect("media list")
+            .iter()
+            .find(|entry| entry["session_id"] == "s-external")
+            .expect("media entry");
+        assert_eq!(entry["status"], "ok");
+        assert_eq!(entry["missing_count"], 0);
+        assert_eq!(entry["save_path"], uri);
+        assert_eq!(entry["items"][0]["path"], uri);
+        assert_eq!(entry["items"][0]["external"], true);
+        assert_eq!(entry["items"][0]["status"], "ok");
+    }
+
+    #[test]
+    fn receive_relocate_prefers_published_target_for_single_item() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (service, shared, _) = start_test_node(&dir, "target-node");
+        let mut record =
+            TransferRecord::new("s-target", [6; 16], TransferDirection::Receive, now_unix());
+        record.state = "completed".into();
+        record.save_path = Some("/stage/photo.jpg".into());
+        record.file_count = 1;
+        record.files_done = 1;
+        record.items = Some(
+            json!([{
+                "name": "photo.jpg",
+                "path": "/stage/photo.jpg",
+                "size": 4,
+                "modified_at": 1,
+                "dir": false
+            }])
+            .to_string(),
+        );
+        shared
+            .store
+            .lock()
+            .expect("store")
+            .record_transfer(&record)
+            .expect("record transfer");
+
+        let uri = "content://com.android.externalstorage.documents/tree/primary%3APictures/document/primary%3APictures%2Fphoto.jpg";
+        let tree = "content://com.android.externalstorage.documents/tree/primary%3APictures";
+        let reply = call_ok(
+            &service,
+            json!({
+                "cmd": "receive_relocate",
+                "session": "s-target",
+                "target": tree,
+                "items": [{
+                    "source": "/stage/photo.jpg",
+                    "path": uri,
+                    "name": "photo.jpg",
+                    "size": 4,
+                    "modified_at": 1234,
+                    "dir": false,
+                    "external": true
+                }]
+            }),
+        );
+        assert_eq!(reply["changed"], 1, "{reply}");
+
+        let stored = shared
+            .store
+            .lock()
+            .expect("store")
+            .get_transfer("s-target")
+            .expect("get")
+            .expect("record");
+        assert_eq!(stored.save_path.as_deref(), Some(tree));
+        let items: Vec<MediaItemRecord> =
+            serde_json::from_str(stored.items.as_deref().expect("items")).expect("items json");
+        assert_eq!(items[0].path, uri);
+        assert!(items[0].external);
     }
 
     #[test]

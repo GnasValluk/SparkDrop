@@ -90,7 +90,8 @@ Rust không dựa vào biến môi trường trên Android. Dart lấy từ `Mai
 - `receiveDir`: `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop` — vùng đệm
   riêng của ứng dụng, không cần quyền bộ nhớ. Phiên nhận xong được tự động sao
   sang thư mục đích người dùng chọn (mặc định `Download/SparkDrop`) để trình
-  quản lý tệp nào cũng thấy.
+  quản lý tệp nào cũng thấy; sau khi lịch sử/media được chuyển sang đích hiển
+  thị, bản sao tạm đã xác minh trong vùng đệm được xoá.
 - `cacheDir`: bản sao tạm của file chọn qua SAF trước khi gửi.
 
 Các đường dẫn này được truyền trong lệnh `start` (`identity`, `store`,
@@ -125,9 +126,23 @@ bằng `takePersistableUriPermission` và lưu URI trong
   mục filesystem tương ứng và vẫn ghi đúng thư mục người dùng đã chọn khi có
   quyền lưu trữ (hoặc dùng grant SAF nếu provider còn hỗ trợ). Nhờ vậy lựa chọn
   thư mục không bị xoá oan và không âm thầm quay về bộ nhớ ứng dụng.
-- Kết quả trả về có cấu trúc: `saved`, `failed`, `error`, `permissionDenied` và
-  `warning`; Dart chỉ đánh dấu phiên đã xuất bản khi không còn đường dẫn lỗi.
-  Hàng đợi `pending_receives` và danh sách `published_receives` được lưu trong
+- Kết quả trả về có cấu trúc: `saved`, `failed`, `error`, `permissionDenied`,
+  `warning`, `published` và `target`; Dart chỉ đánh dấu phiên đã xuất bản khi
+  không còn đường dẫn lỗi. `published` là danh sách ánh xạ từng root nguồn sang
+  đích hiển thị (kèm `name`, `size`, `modified_at`, `dir`, `external`), còn
+  `target` là thư mục/URI đích chung.
+- Sau khi xuất bản, Dart gọi lệnh Rust `receive_relocate` để cập nhật
+  `save_path`/`items` của phiên trong SQLite sang đích hiển thị. Chỉ khi Rust
+  trả về các `source` đã khớp thì Dart mới gọi `cleanupPublished`; shell chỉ xoá
+  root nằm thực sự trong vùng đệm `receiveDir` và đã được ghi vào
+  `verifiedPublishes` của tiến trình hiện tại khi sao thành công. Root lỗi hoặc
+  một phần chưa sao được giữ nguyên để thử lại; không đụng tới tệp người dùng
+  chọn hay log nội bộ đã xuất. Nhờ vậy không còn bản sao trùng trong
+  `Android/data/.../SparkDrop` sau khi tệp đã nằm ở thư mục đích.
+- Đích SAF/MediaStore/đường dẫn `Download/...` tương đối được đánh dấu
+  `external` để Rust không báo nhầm là thiếu sau khi bản tạm bị xoá; đích
+  filesystem được stat lại theo đường dẫn đã chuyển. Hàng đợi
+  `pending_receives` và danh sách `published_receives` được lưu trong
   `SharedPreferences`, tự thử lại theo backoff (30 s khi bị từ chối quyền) kể
   cả sau khởi động lại, và chỉ gửi lại các root còn thiếu khi một phần đã
   thành công. Chỉ root của phiên vừa xong được sao (đường dẫn một root không bị
@@ -161,8 +176,9 @@ bằng `takePersistableUriPermission` và lưu URI trong
   Người dùng bấm huỷ picker thì không hiện thông báo này.
 - Nhãn thư mục hiển thị trong onboarding, Cài đặt, màn hình chính và chẩn đoán;
   nút chọn lại dùng cùng picker. Màn hình Media, Lịch sử và Thẻ truyền đã xong
-  mở thẳng thư mục nhận hiển thị (hoặc tệp đã xuất bản) thay vì mở thư mục tạm
-  trong `Android/data`.
+  mở thẳng tệp/thư mục đích hiển thị (đường dẫn filesystem, URI SAF hoặc
+  `content://` MediaStore) thay vì mở thư mục tạm trong `Android/data`; nếu
+  không mở được mới quay về thư mục nhận đã chọn.
 
 ### Chọn và mở file
 
@@ -172,8 +188,10 @@ dung vào `cacheDir/picked/`, rồi trả đường dẫn cho Rust. Cách này g
 theo path hiện tại và không cần quyền bộ nhớ; đổi lại file lớn bị sao chép một
 lần trước khi gửi.
 
-File nhận được mở qua `FileProvider` (`${applicationId}.fileprovider`). Nếu
-không có ứng dụng phù hợp, app hiện toast thay vì crash.
+File nhận được mở qua `FileProvider` (`${applicationId}.fileprovider`) với
+đường dẫn filesystem, hoặc qua `content://` với đích SAF/MediaStore đã lưu. Nếu
+không có ứng dụng phù hợp, app hiện thông báo thay vì crash; màn hình Media và
+Lịch sử quay về thư mục nhận đã chọn trên Android.
 
 ### Lưu vào Downloads
 
@@ -196,10 +214,10 @@ dòng nhận đã xong sẽ mở thư mục nhận hiển thị (không mở th�
 - Thư mục rỗng trên API 29+: `MediaStore` không có dòng cho thư mục nên shell
   thử tạo trực tiếp dưới `Download/SparkDrop`; nếu provider chặn, lỗi được báo
   thật và phiên vẫn nằm trong hàng đợi thử lại, không bị tính là đã xuất bản.
-- Nút “Lưu vào Downloads” thủ công trong lịch sử vẫn sao theo `savePath` của bản
-  ghi; với phiên nhiều root, `savePath` là root chung nên thao tác thủ công này
-  có thể sao cả root chứ không riêng các root của phiên. Đường tự động sau khi
-  nhận mới là đường chính xác theo từng root.
+- Nút “Lưu vào Downloads” thủ công trong lịch sử sao các mục filesystem của
+  phiên (từ `items` do `history` trả về), bỏ qua đích `external`/content URI vì
+  tệp đã nằm sẵn ở thư mục người dùng chọn; khi không còn mục nào sao được thì
+  nút bị ẩn. Đường tự động sau khi nhận mới là đường chính xác theo từng root.
 
 ### Nền và tiết kiệm pin
 
@@ -234,10 +252,14 @@ dòng nhận đã xong sẽ mở thư mục nhận hiển thị (không mở th�
 ## Giới hạn hiện tại
 
 - Chưa truyền file descriptor trực tiếp; SAF được xử lý bằng cách sao vào cache.
-- “Lưu vào Downloads” sao chép thêm một lần; file gốc vẫn nằm trong bộ nhớ riêng
-  của ứng dụng cho tới khi người dùng xóa. Bản tự động sau khi nhận xong cũng
-  dùng đường sao chép này, nên một phiên có thể chiếm gấp đôi dung lượng cho tới
-  khi vùng đệm được dọn.
+- "Lưu vào Downloads" thủ công vẫn sao chép thêm một bản vào thư mục
+  Downloads công khai. Với đường tự động sau khi nhận, bản tạm đã xác minh
+  trong `receiveDir` được xoá sau khi lịch sử/media được chuyển sang đích; nếu
+  sao hoặc chuyển đường dẫn thất bại, bản tạm được giữ lại để thử lại. Đích
+  SAF/MediaStore được đánh dấu `external` nên không được Rust kiểm tra lại trên
+  đĩa; nếu người dùng xoá hoặc đổi tệp ở đích đó, ứng dụng không phát hiện được.
+- Chưa có kiểm thử thiết bị/emulator cho chuỗi xuất bản rồi dọn bản tạm của
+  0.5.5; mới kiểm chứng bằng unit/widget test, build APK debug và build Windows.
 - Chưa tinh chỉnh tham số mobile theo số đo; `MAX_STREAMS_MOBILE = 4`,
   `MOBILE_CHUNK = 2 MiB` mới là giá trị mặc định từ lý thuyết.
 - Chưa đo pin/khóa màn hình trên thiết bị thật; cần kiểm thử trên vài hãng máy.
@@ -259,7 +281,9 @@ Kịch bản tối thiểu:
 1. Mở app, cấp quyền thông báo, xác nhận notification foreground xuất hiện.
 2. Ghép đôi với máy Windows trong cùng mạng.
 3. Gửi một file từ Windows sang Android; kiểm tra file xuất hiện trong
-   `Download/SparkDrop` của trình quản lý tệp và mở được từ lịch sử.
+   `Download/SparkDrop` của trình quản lý tệp, mở được từ lịch sử, và bản sao
+   tạm trong `Android/data/app.sparkdrop.sparkdrop/files/Download/SparkDrop`
+   đã bị xoá.
 4. Chọn thư mục đích ở màn hình chào mừng hoặc Cài đặt; nhận thêm một file và
    xác nhận file rơi đúng thư mục đã chọn (kể cả sau khi khởi động lại ứng dụng
    trên Android 7). Trên máy không có `DocumentsUI`, app phải hiện thông báo và

@@ -511,6 +511,42 @@ impl TrustStore {
         Ok(records)
     }
 
+    /// One transfer row by session id.
+    pub fn get_transfer(&self, session_id: &str) -> Result<Option<TransferRecord>, StoreError> {
+        let record = self
+            .connection
+            .query_row(
+                "SELECT session_id, peer_id, direction, state, total_bytes, bytes_done,
+                        file_count, files_done, save_path, source_paths, started_at,
+                        finished_at, error_code, items
+                 FROM transfers WHERE session_id = ?1",
+                params![session_id],
+                row_to_transfer,
+            )
+            .optional()?;
+        Ok(record)
+    }
+
+    /// Point a completed receive at the visible files it was published to.
+    ///
+    /// `None` leaves the existing value untouched; `items` is the serialized
+    /// replacement list. Returns whether the row existed.
+    pub fn relocate_transfer(
+        &self,
+        session_id: &str,
+        save_path: Option<&str>,
+        items: Option<&str>,
+    ) -> Result<bool, StoreError> {
+        let changed = self.connection.execute(
+            "UPDATE transfers
+             SET save_path = COALESCE(?2, save_path),
+                 items = COALESCE(?3, items)
+             WHERE session_id = ?1",
+            params![session_id, save_path, items],
+        )?;
+        Ok(changed > 0)
+    }
+
     /// Sessions that had not reached a terminal state when the app last ran.
     pub fn list_unfinished(&self, limit: u32) -> Result<Vec<TransferRecord>, StoreError> {
         let mut statement = self.connection.prepare(
@@ -1149,6 +1185,34 @@ mod tests {
         assert!(store.remove_transfer("s-2").expect("remove"));
         assert!(!store.remove_transfer("s-2").expect("remove again"));
         assert!(store.list_transfers(10).expect("list empty").is_empty());
+    }
+
+    #[test]
+    fn received_items_can_be_relocated_to_published_paths() {
+        let store = TrustStore::open_in_memory().expect("open");
+        let mut record = TransferRecord::new("s-2", [9; 16], TransferDirection::Receive, 10);
+        record.state = "completed".into();
+        record.save_path = Some("/stage/photo.jpg".into());
+        record.items = Some(r#"[{"name":"photo.jpg","path":"/stage/photo.jpg"}]"#.into());
+        store.record_transfer(&record).expect("insert");
+
+        let stored = store.get_transfer("s-2").expect("get").expect("row");
+        assert_eq!(stored, record);
+
+        let updated = r#"[{"name":"photo.jpg","path":"/dest/photo.jpg","external":false}]"#;
+        assert!(
+            store
+                .relocate_transfer("s-2", Some("/dest/photo.jpg"), Some(updated))
+                .expect("relocate")
+        );
+        let stored = store.get_transfer("s-2").expect("get").expect("row");
+        assert_eq!(stored.save_path.as_deref(), Some("/dest/photo.jpg"));
+        assert_eq!(stored.items.as_deref(), Some(updated));
+        assert!(
+            !store
+                .relocate_transfer("missing", Some("/dest"), None)
+                .expect("missing row")
+        );
     }
 
     #[test]

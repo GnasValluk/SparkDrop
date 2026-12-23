@@ -219,12 +219,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     showSparkNotice(context, message: message);
   }
 
-  /// Copies a completed receive folder into the public Downloads tree.
+  /// Copies the files of a completed receive into the public Downloads tree.
   Future<void> _save(HistoryEntry entry) async {
     final l10n = AppLocalizations.of(context);
-    final path = entry.savePath;
-    if (path == null || path.isEmpty) return;
-    final saved = await PlatformIntegration.saveToDownloads([path]);
+    final paths = _savePaths(entry);
+    if (paths.isEmpty) {
+      _toast(l10n.saveToDownloadsFailed);
+      return;
+    }
+    final saved = await PlatformIntegration.saveToDownloads(paths);
     if (!mounted) return;
     _toast(
       saved.isEmpty
@@ -233,19 +236,51 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  /// Opens a completed receive at its saved location.
+  /// Only plain filesystem paths can be copied by the Android shell. Relocated
+  /// SAF/MediaStore items are already visible in their chosen destination.
+  static bool _copyablePath(String? path) =>
+      path != null &&
+      path.isNotEmpty &&
+      path.startsWith('/') &&
+      !path.startsWith('content://') &&
+      !path.startsWith('file://');
+
+  static List<String> _savePaths(HistoryEntry entry) {
+    if (entry.items.isNotEmpty) {
+      return [
+        for (final item in entry.items)
+          if (!item.external && _copyablePath(item.path)) item.path,
+      ];
+    }
+    final path = entry.savePath;
+    return _copyablePath(path) ? [path!] : const [];
+  }
+
+  /// Opens a completed receive at its saved location. A single item opens
+  /// directly; multi-item sessions open their shared destination folder.
+  static String _openPath(HistoryEntry entry) {
+    if (entry.items.length == 1) return entry.items.first.path;
+    final saved = entry.savePath;
+    if (saved != null && saved.isNotEmpty) return saved;
+    return entry.items.isNotEmpty ? entry.items.first.path : '';
+  }
+
   Future<void> _open(HistoryEntry entry) async {
     final l10n = AppLocalizations.of(context);
-    final path = entry.savePath;
-    if (path == null || path.isEmpty) return;
-    var opened = true;
+    final path = _openPath(entry);
+    if (path.isEmpty) return;
+    var opened = false;
     try {
       if (PlatformIntegration.isAndroid) {
-        // Received files live in app-private staging only until published;
-        // open the visible receive folder instead of Android/data.
-        opened = await PlatformIntegration.openReceiveFolder();
+        // Relocated receives point at the visible destination (filesystem or
+        // content URI); legacy rows still fall back to the receive folder.
+        opened = await PlatformIntegration.openPath(path);
+        if (!opened) {
+          opened = await PlatformIntegration.openReceiveFolder();
+        }
       } else {
         await NodeService.instance.openPath(path);
+        opened = true;
       }
     } catch (_) {
       opened = false;
@@ -417,11 +452,11 @@ class _HistoryRow extends StatelessWidget {
         PlatformIntegration.isAndroid &&
         !entry.sent &&
         entry.state == 'completed' &&
-        (entry.savePath?.isNotEmpty ?? false);
+        _HistoryScreenState._savePaths(entry).isNotEmpty;
     final canOpen =
         !entry.sent &&
         entry.state == 'completed' &&
-        (entry.savePath?.isNotEmpty ?? false);
+        _HistoryScreenState._openPath(entry).isNotEmpty;
     final tone = entry.failed
         ? palette.danger
         : entry.incomplete

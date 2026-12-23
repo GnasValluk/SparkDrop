@@ -34,13 +34,10 @@ void main() {
 
     expect(find.text('Trung tâm kết nối'), findsOneWidget);
     expect(
-      find.text('Bật Wi-Fi, cắm cáp Ethernet hoặc bật hotspot rồi làm mới.'),
+      find.text('Bật Wi-Fi, Ethernet hoặc hotspot rồi làm mới.'),
       findsOneWidget,
     );
-    expect(
-      find.text('Ghép đôi hoặc nhập IP thủ công để thấy đường tới thiết bị.'),
-      findsOneWidget,
-    );
+    expect(find.text('Ghép đôi hoặc nhập IP để xem lộ trình.'), findsOneWidget);
     expect(find.text('—'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());

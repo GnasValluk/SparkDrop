@@ -53,7 +53,7 @@ class _FakeNode extends NodeController {
   NodeState build() => NodeState(
     snapshot: snapshot,
     loading: false,
-    bridgeVersion: '0.5.4',
+    bridgeVersion: '0.5.5',
     protocolVersion: 6,
   );
 

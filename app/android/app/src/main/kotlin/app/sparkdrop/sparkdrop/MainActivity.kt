@@ -46,6 +46,9 @@ class MainActivity : FlutterActivity() {
     private var pendingReceiveFolder: MethodChannel.Result? = null
     private val pendingPublishes = ArrayDeque<PendingPublish>()
     private val activePublishes = mutableSetOf<ActivePublish>()
+    /// Canonical staging sources this process already copied to a visible
+    /// destination. Cleanup only deletes sources that appear here.
+    private val verifiedPublishes = mutableSetOf<String>()
     private var storagePermissionRequestInFlight = false
     private var pendingRoute: String? = null
     private val wifiDirect by lazy { WifiDirectBridge(this) }
@@ -65,6 +68,21 @@ class MainActivity : FlutterActivity() {
         val warning: String? = null,
     )
 
+    /// Result of copying one top-level receive source to its destination.
+    private data class PublishWrite(
+        val saved: List<String>,
+        /// Filesystem path, content URI or visible relative path of the copied root.
+        val location: String,
+        /// True when Rust cannot stat [location] directly.
+        val external: Boolean,
+        val name: String = "",
+    )
+
+    private data class MediaStoreWrite(
+        val saved: String,
+        val uri: Uri,
+    )
+
     private class ActivePublish(
         val paths: List<String>,
         val warning: String?,
@@ -72,6 +90,7 @@ class MainActivity : FlutterActivity() {
         val result: MethodChannel.Result,
         val tree: Uri? = null,
         val targetDir: File? = null,
+        val targetLocation: String = "",
     ) {
         val lock = Any()
         var cancelled = false
@@ -79,6 +98,8 @@ class MainActivity : FlutterActivity() {
         val saved = mutableListOf<String>()
         val failed = mutableListOf<String>()
         val processed = mutableSetOf<String>()
+        val mappings = mutableListOf<Map<String, Any?>>()
+        val verifiedSources = mutableListOf<String>()
         var lastError: String? = null
         var permissionDenied = false
         var reply: Any? = null
@@ -163,6 +184,13 @@ class MainActivity : FlutterActivity() {
                         } else {
                             result.success(openPath(path))
                         }
+                    }
+                    "openUrl" -> result.success(
+                        openExternalUrl(call.argument<String>("url")),
+                    )
+                    "cleanupPublished" -> {
+                        val paths = call.argument<List<String>>("paths") ?: emptyList()
+                        result.success(cleanupPublished(paths))
                     }
                     "saveToDownloads" -> {
                         val paths = call.argument<List<String>>("paths") ?: emptyList()
@@ -307,6 +335,8 @@ class MainActivity : FlutterActivity() {
                 "error" to "activity_destroyed",
                 "permissionDenied" to false,
                 "warning" to pending.warning,
+                "published" to emptyList<Map<String, Any?>>(),
+                "target" to (pending.targetDir?.absolutePath ?: ""),
             )
             if (pending.structured) pending.result.success(outcome)
             else pending.result.success(emptyList<String>())
@@ -340,6 +370,8 @@ class MainActivity : FlutterActivity() {
         "error" to publish.lastError,
         "permissionDenied" to publish.permissionDenied,
         "warning" to publish.warning,
+        "published" to publish.mappings.toList(),
+        "target" to publish.targetLocation,
     )
 
     private fun requestWifiDirectPermissions(): Boolean {
@@ -355,6 +387,12 @@ class MainActivity : FlutterActivity() {
         return false
     }
 
+    private fun receiveStagingRoot(): File {
+        val staging = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: File(filesDir, "received")
+        return File(staging, "SparkDrop")
+    }
+
     private fun paths(): Map<String, String> {
         val data = filesDir.absolutePath
         val cache = cacheDir.absolutePath
@@ -362,9 +400,7 @@ class MainActivity : FlutterActivity() {
         // runtime permission on every API level. Completed receives are then
         // published to the folder the user chose (public Download/SparkDrop by
         // default), where every file manager can see them.
-        val staging = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: File(filesDir, "received")
-        val receive = File(staging, "SparkDrop").apply { mkdirs() }
+        val receive = receiveStagingRoot().apply { mkdirs() }
         val publicDownloads = publicDownloadsRoot()
         return mapOf(
             "dataDir" to data,
@@ -867,8 +903,83 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun openExternalUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        if (uri.scheme != "https" && uri.scheme != "http") return false
+        return try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, uri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    /**
+     * Delete staging source roots that were verified copied to a visible
+     * destination. Only paths strictly inside the Android staging folder and
+     * recorded by a successful publish in this process are touched.
+     */
+    private fun stagingPathIfInside(path: String): String? {
+        val root = runCatching { receiveStagingRoot().canonicalFile }.getOrNull()
+            ?: return null
+        val source = runCatching { File(path).canonicalFile }.getOrNull()
+            ?: return null
+        val prefix = root.path + File.separator
+        if (source.path == root.path || !source.path.startsWith(prefix)) {
+            return null
+        }
+        return source.path
+    }
+
+    private fun cleanupPublished(paths: List<String>): Int {
+        var removed = 0
+        for (path in paths) {
+            val canonical = stagingPathIfInside(path) ?: continue
+            val verified = synchronized(verifiedPublishes) {
+                canonical in verifiedPublishes
+            }
+            if (!verified) continue
+            val source = File(canonical)
+            val deleted = if (!source.exists()) {
+                true
+            } else {
+                runCatching {
+                    if (source.isDirectory) source.deleteRecursively() else source.delete()
+                }.getOrDefault(false)
+            }
+            if (!deleted) continue
+            synchronized(verifiedPublishes) {
+                verifiedPublishes.remove(canonical)
+            }
+            removed += 1
+        }
+        return removed
+    }
+
     private fun openPath(path: String): Boolean {
-        val file = File(path)
+        if (path.startsWith("content://")) {
+            val uri = runCatching { Uri.parse(path) }.getOrNull() ?: return false
+            return openContentUri(uri)
+        }
+        val rawPath = if (path.startsWith("file://")) {
+            runCatching { Uri.parse(path).path }.getOrNull() ?: return false
+        } else {
+            path
+        }
+        var file = File(rawPath)
+        if (!file.exists() && rawPath.startsWith("Download/")) {
+            val candidate = File(
+                Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS,
+                ),
+                rawPath.removePrefix("Download/"),
+            )
+            if (candidate.exists()) file = candidate
+        }
         if (!file.exists()) return false
         val authority = "$packageName.fileprovider"
         val uri = try {
@@ -892,6 +1003,55 @@ class MainActivity : FlutterActivity() {
             true
         } catch (error: ActivityNotFoundException) {
             Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
+    /**
+     * Open a SAF document URI or MediaStore URI that was recorded as the
+     * visible destination of a published receive.
+     */
+    private fun openContentUri(uri: Uri): Boolean {
+        // A tree URI (or the tree's root document URI) opens the folder itself;
+        // a document URI under that tree must open the actual file/folder.
+        val treeId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+        val target = if (treeId != null && (docId == null || docId == treeId)) {
+            DocumentsContract.buildDocumentUriUsingTree(uri, treeId)
+        } else {
+            uri
+        }
+        val resolvedType = runCatching { contentResolver.getType(target) }.getOrNull()
+        val isDir = resolvedType == DocumentsContract.Document.MIME_TYPE_DIR ||
+            runCatching {
+                contentResolver.query(
+                    target,
+                    arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    cursor.moveToFirst() &&
+                        cursor.getString(0) == DocumentsContract.Document.MIME_TYPE_DIR
+                } ?: false
+            }.getOrDefault(false)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            when {
+                resolvedType != null && resolvedType.isNotEmpty() -> {
+                    setDataAndType(target, resolvedType)
+                }
+                isDir -> setDataAndType(
+                    target,
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                )
+                else -> data = target
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
             false
         }
     }
@@ -940,6 +1100,8 @@ class MainActivity : FlutterActivity() {
                     "error" to null,
                     "permissionDenied" to false,
                     "warning" to null,
+                    "published" to emptyList<Map<String, Any?>>(),
+                    "target" to "",
                 ),
             )
             return
@@ -987,6 +1149,8 @@ class MainActivity : FlutterActivity() {
                         "error" to "permission_denied",
                         "permissionDenied" to true,
                         "warning" to combinedWarning,
+                        "published" to emptyList<Map<String, Any?>>(),
+                        "target" to "",
                     )
                     if (structured) result.success(outcome)
                     else result.success(emptyList<String>())
@@ -1009,6 +1173,8 @@ class MainActivity : FlutterActivity() {
                     "error" to "permission_denied",
                     "permissionDenied" to true,
                     "warning" to combinedWarning,
+                    "published" to emptyList<Map<String, Any?>>(),
+                    "target" to "",
                 )
                 if (structured) result.success(outcome)
                 else result.success(emptyList<String>())
@@ -1047,7 +1213,20 @@ class MainActivity : FlutterActivity() {
         structured: Boolean,
         result: MethodChannel.Result,
     ) {
-        val publish = ActivePublish(paths, warning, structured, result, tree, targetDir)
+        val targetLocation = when {
+            tree != null -> tree.toString()
+            targetDir != null -> targetDir.absolutePath
+            else -> publicDownloadsRoot().absolutePath
+        }
+        val publish = ActivePublish(
+            paths,
+            warning,
+            structured,
+            result,
+            tree,
+            targetDir,
+            targetLocation,
+        )
         synchronized(activePublishes) { activePublishes.add(publish) }
         Thread {
             try {
@@ -1071,15 +1250,31 @@ class MainActivity : FlutterActivity() {
                             targetDir != null -> copyIntoDirectory(source, targetDir, "")
                             else -> saveToPublicDownloads(source, "")
                         }
+                        val ok = written.saved.isNotEmpty() || source.isDirectory
                         synchronized(publish.lock) {
                             if (!publish.cancelled) {
-                                if (written.isEmpty() && !source.isDirectory) {
+                                if (!ok) {
                                     publish.failed.add(path)
                                     publish.lastError = "write_failed"
                                 } else {
-                                    publish.saved.addAll(written)
+                                    publish.saved.addAll(written.saved)
+                                    if (publish.structured) {
+                                        mappingFor(source, written)?.let {
+                                            publish.mappings.add(it)
+                                        }
+                                    }
                                 }
                                 publish.processed.add(path)
+                            }
+                        }
+                        if (ok && publish.structured) {
+                            val canonical = runCatching {
+                                source.canonicalFile.path
+                            }.getOrNull()
+                            if (canonical != null && stagingPathIfInside(canonical) != null) {
+                                synchronized(verifiedPublishes) {
+                                    verifiedPublishes.add(canonical)
+                                }
                             }
                         }
                     } catch (error: SecurityException) {
@@ -1131,13 +1326,42 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
+    /// Describe how one published root maps to its visible destination so the
+    /// Rust store can relocate its media record before staging is deleted.
+    private fun mappingFor(source: File, write: PublishWrite): Map<String, Any?>? {
+        if (write.location.isBlank()) return null
+        val dir = source.isDirectory
+        val destination = if (write.external) null else File(write.location)
+        val exists = destination?.exists() == true
+        val size = if (dir) {
+            0L
+        } else if (exists) {
+            destination?.length() ?: source.length()
+        } else {
+            source.length()
+        }
+        val modified = when {
+            exists -> destination?.lastModified()?.takeIf { it > 0 } ?: source.lastModified()
+            else -> source.lastModified()
+        }.takeIf { it > 0 }
+        return mapOf(
+            "source" to source.absolutePath,
+            "path" to write.location,
+            "name" to write.name.ifBlank { source.name },
+            "size" to size,
+            "modified_at" to modified,
+            "dir" to dir,
+            "external" to write.external,
+        )
+    }
+
     /**
      * Copy through a SAF tree, with a filesystem fallback for external storage
      * providers whose grant disappeared between runs. The fallback only runs
      * when the tree URI maps to a real directory and the legacy permission is
      * granted; otherwise the original provider error is reported.
      */
-    private fun writeViaTree(source: File, tree: Uri): List<String> {
+    private fun writeViaTree(source: File, tree: Uri): PublishWrite {
         try {
             return publishToTree(source, tree, "")
         } catch (error: Exception) {
@@ -1180,6 +1404,8 @@ class MainActivity : FlutterActivity() {
                     "error" to "permission_denied",
                     "permissionDenied" to true,
                     "warning" to pending.warning,
+                    "published" to emptyList<Map<String, Any?>>(),
+                    "target" to "",
                 )
                 if (pending.structured) {
                     pending.result.success(outcome)
@@ -1190,7 +1416,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun saveToPublicDownloads(source: File, relativeDir: String): List<String> {
+    private fun saveToPublicDownloads(source: File, relativeDir: String): PublishWrite {
         val createdUris = mutableListOf<Uri>()
         val createdLegacyPaths = mutableListOf<File>()
         try {
@@ -1214,16 +1440,27 @@ class MainActivity : FlutterActivity() {
         relativeDir: String,
         createdUris: MutableList<Uri>,
         createdLegacyPaths: MutableList<File>,
-    ): List<String> {
-        if (!source.exists()) return emptyList()
+    ): PublishWrite {
+        if (!source.exists()) return PublishWrite(emptyList(), "", false)
         if (!source.isDirectory) {
             val dir = relativeDir.ifEmpty { "SparkDrop" }
-            val written = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                copyToMediaStore(source, dir, createdUris)
-            } else {
-                copyToLegacyDownloads(source, dir, createdLegacyPaths)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val copied = copyToMediaStore(source, dir, createdUris)
+                return PublishWrite(
+                    saved = listOf(copied.saved),
+                    location = copied.uri.toString(),
+                    external = true,
+                    name = source.name,
+                )
             }
-            return listOfNotNull(written)
+            val written = copyToLegacyDownloads(source, dir, createdLegacyPaths)
+                ?: return PublishWrite(emptyList(), "", false)
+            return PublishWrite(
+                saved = listOf(written),
+                location = written,
+                external = false,
+                name = File(written).name,
+            )
         }
         val name = source.name.takeIf { it.isNotBlank() } ?: "SparkDrop"
         // Everything published to the default destination belongs under
@@ -1250,9 +1487,11 @@ class MainActivity : FlutterActivity() {
         val children = source.listFiles()?.sortedBy { it.name } ?: emptyList()
         for (child in children) {
             saved.addAll(
-                writeToPublicDownloads(child, childDir, createdUris, createdLegacyPaths),
+                writeToPublicDownloads(child, childDir, createdUris, createdLegacyPaths).saved,
             )
         }
+        val location: String
+        val external: Boolean
         if (children.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Scoped storage has no MediaStore row for an empty folder. Try
             // the direct path (some vendors permit it for Download); fail
@@ -1268,15 +1507,28 @@ class MainActivity : FlutterActivity() {
             }
             createdLegacyPaths.add(dir)
             saved.add("Download/$childDir")
+            location = dir.absolutePath
+            external = false
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            location = "Download/$childDir"
+            external = true
+        } else {
+            location = File(
+                Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS,
+                ),
+                childDir,
+            ).absolutePath
+            external = false
         }
-        return saved
+        return PublishWrite(saved, location, external, name)
     }
 
     private fun copyToMediaStore(
         source: File,
         relativeDir: String,
         createdUris: MutableList<Uri>,
-    ): String? {
+    ): MediaStoreWrite {
         val name = source.name
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/$relativeDir"
         val values = ContentValues().apply {
@@ -1302,7 +1554,7 @@ class MainActivity : FlutterActivity() {
             throw error
         }
         createdUris.add(uri)
-        return "$relative/$name"
+        return MediaStoreWrite("$relative/$name", uri)
     }
 
     private fun copyToLegacyDownloads(
@@ -1342,8 +1594,8 @@ class MainActivity : FlutterActivity() {
      * folder the user picked through the system picker. A few Android 7 OEM
      * pickers return a `file://` tree URI instead; support that directly.
      */
-    private fun publishToTree(source: File, treeUri: Uri, relativeDir: String): List<String> {
-        if (!source.exists()) return emptyList()
+    private fun publishToTree(source: File, treeUri: Uri, relativeDir: String): PublishWrite {
+        if (!source.exists()) return PublishWrite(emptyList(), "", false)
         if (treeUri.scheme == "file") {
             val rootPath = treeUri.path ?: throw IOException("selected folder has no path")
             return copyIntoDirectory(source, File(rootPath), relativeDir)
@@ -1358,7 +1610,7 @@ class MainActivity : FlutterActivity() {
         source: File,
         targetDir: File,
         relativeDir: String,
-    ): List<String> {
+    ): PublishWrite {
         if (!targetDir.isDirectory && !targetDir.mkdirs()) {
             throw IOException("selected folder is not writable")
         }
@@ -1370,9 +1622,14 @@ class MainActivity : FlutterActivity() {
             try {
                 val saved = mutableListOf(next)
                 source.listFiles()?.sortedBy { it.name }?.forEach { child ->
-                    saved.addAll(copyIntoDirectory(child, target, next))
+                    saved.addAll(copyIntoDirectory(child, target, next).saved)
                 }
-                return saved
+                return PublishWrite(
+                    saved = saved,
+                    location = target.absolutePath,
+                    external = false,
+                    name = target.name,
+                )
             } catch (error: Exception) {
                 runCatching { target.deleteRecursively() }
                 throw error
@@ -1387,7 +1644,12 @@ class MainActivity : FlutterActivity() {
             runCatching { target.delete() }
             throw error
         }
-        return listOf(if (relativeDir.isEmpty()) target.name else "$relativeDir/${target.name}")
+        return PublishWrite(
+            saved = listOf(if (relativeDir.isEmpty()) target.name else "$relativeDir/${target.name}"),
+            location = target.absolutePath,
+            external = false,
+            name = target.name,
+        )
     }
 
     private fun copyIntoTree(
@@ -1395,7 +1657,7 @@ class MainActivity : FlutterActivity() {
         treeUri: Uri,
         parent: Uri,
         relativeDir: String,
-    ): List<String> {
+    ): PublishWrite {
         if (source.isDirectory) {
             val dirName = uniqueDocumentName(treeUri, parent, sanitizeName(source.name, "SparkDrop"))
             val dir = createDocument(treeUri, parent, DocumentsContract.Document.MIME_TYPE_DIR, dirName)
@@ -1403,9 +1665,14 @@ class MainActivity : FlutterActivity() {
             try {
                 val saved = mutableListOf(next)
                 source.listFiles()?.sortedBy { it.name }?.forEach { child ->
-                    saved.addAll(copyIntoTree(child, treeUri, dir, next))
+                    saved.addAll(copyIntoTree(child, treeUri, dir, next).saved)
                 }
-                return saved
+                return PublishWrite(
+                    saved = saved,
+                    location = dir.toString(),
+                    external = true,
+                    name = dirName,
+                )
             } catch (error: Exception) {
                 runCatching { DocumentsContract.deleteDocument(contentResolver, dir) }
                 throw error
@@ -1419,7 +1686,12 @@ class MainActivity : FlutterActivity() {
             output.use { stream ->
                 source.inputStream().use { input -> input.copyTo(stream) }
             }
-            return listOf(if (relativeDir.isEmpty()) name else "$relativeDir/$name")
+            return PublishWrite(
+                saved = listOf(if (relativeDir.isEmpty()) name else "$relativeDir/$name"),
+                location = doc.toString(),
+                external = true,
+                name = name,
+            )
         } catch (error: Exception) {
             runCatching { DocumentsContract.deleteDocument(contentResolver, doc) }
             throw error

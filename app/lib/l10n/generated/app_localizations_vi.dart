@@ -70,14 +70,14 @@ class AppLocalizationsVi extends AppLocalizations {
   String get quickSendTitle => 'Gửi tới thiết bị';
 
   @override
-  String get quickSendHint => 'Chạm một thiết bị để gửi ngay.';
+  String get quickSendHint => 'Chạm một thiết bị để gửi.';
 
   @override
   String get quickSendOptions => 'Tùy chọn khác…';
 
   @override
   String get quickSendEmpty =>
-      'Chưa có thiết bị online. Bật máy kia rồi thử lại.';
+      'Không có thiết bị trực tuyến. Bật thiết bị kia rồi thử lại.';
 
   @override
   String get alertSentDone => 'Đã gửi xong';
@@ -106,48 +106,49 @@ class AppLocalizationsVi extends AppLocalizations {
   String get newDevice => 'Mới';
 
   @override
-  String get online => 'Đang online';
+  String get online => 'Trực tuyến';
 
   @override
-  String get offline => 'Đang offline';
+  String get offline => 'Ngoại tuyến';
 
   @override
-  String get onlineDevices => 'Đang online';
+  String get onlineDevices => 'Đang trực tuyến';
 
   @override
   String get knownDevices => 'Thiết bị đã biết';
 
   @override
   String devicesOnlineCount(int online, int offline) {
-    return '$online đang online · $offline offline';
+    return '$online trực tuyến · $offline ngoại tuyến';
   }
 
   @override
-  String get lastSeenJustNow => 'Vừa thấy';
+  String get lastSeenJustNow => 'Vừa xong';
 
   @override
   String lastSeenMinutes(int count) {
-    return 'Thấy $count phút trước';
+    return 'Cách đây $count phút';
   }
 
   @override
   String lastSeenHours(int count) {
-    return 'Thấy $count giờ trước';
+    return 'Cách đây $count giờ';
   }
 
   @override
   String lastSeenDays(int count) {
-    return 'Thấy $count ngày trước';
+    return 'Cách đây $count ngày';
   }
 
   @override
-  String get offlineSendHint => 'Thiết bị đang offline';
+  String get offlineSendHint => 'Thiết bị đang ngoại tuyến';
 
   @override
-  String get noOnlineDevicesTitle => 'Không có thiết bị online';
+  String get noOnlineDevicesTitle => 'Không có thiết bị trực tuyến';
 
   @override
-  String get noOnlineDevicesBody => 'Bật thiết bị kia rồi làm mới để quét lại.';
+  String get noOnlineDevicesBody =>
+      'Bật thiết bị khác rồi làm mới để quét lại.';
 
   @override
   String get send => 'Gửi';
@@ -212,7 +213,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get transferWaiting => 'Đang chờ dữ liệu';
 
   @override
-  String get transferWaitingHint => 'Vẫn đang kết nối, chưa có dữ liệu mới.';
+  String get transferWaitingHint => 'Đã kết nối, đang chờ dữ liệu.';
 
   @override
   String get transferSlow => 'Kết nối có vẻ chậm';
@@ -281,7 +282,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get transfersTitle => 'Truyền';
 
   @override
-  String get transfersSubtitle => 'Mọi thứ đang chạy ngay lúc này';
+  String get transfersSubtitle => 'Các phiên đang xử lý';
 
   @override
   String get activeSection => 'Đang thực hiện';
@@ -290,17 +291,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get completedSection => 'Vừa hoàn tất';
 
   @override
-  String get noTransfersTitle => 'Chưa có gì đang chạy';
+  String get noTransfersTitle => 'Không có phiên nào';
 
   @override
-  String get noTransfersBody =>
-      'Bắt đầu gửi từ màn Gần đây, phiên sẽ xuất hiện ở đây.';
+  String get noTransfersBody => 'Gửi tệp từ tab Gần đây để bắt đầu.';
 
   @override
   String get historyTitle => 'Lịch sử';
 
   @override
-  String get historySubtitle => 'Bản ghi của mọi phiên';
+  String get historySubtitle => 'Các phiên đã lưu';
 
   @override
   String get filterAll => 'Tất cả';
@@ -333,7 +333,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get devicesTitle => 'Thiết bị';
 
   @override
-  String get devicesSubtitle => 'Những máy bạn có thể kết nối';
+  String get devicesSubtitle => 'Thiết bị trong mạng của bạn';
 
   @override
   String get trustedDevices => 'Thiết bị tin cậy';
@@ -369,7 +369,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get settingsTitle => 'Cài đặt';
 
   @override
-  String get settingsSubtitle => 'Tùy chỉnh SparkDrop cho mạng của bạn';
+  String get settingsSubtitle => 'Tùy chọn ứng dụng và kết nối';
 
   @override
   String get general => 'Chung';
@@ -396,10 +396,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get reduceMotion => 'Chuyển động';
 
   @override
-  String get reduceMotionHint => 'Dùng fade ngắn thay cho animation lớn';
+  String get reduceMotionHint => 'Dùng hiệu ứng nhẹ thay cho chuyển động lớn';
 
   @override
-  String get motionHint => 'Hiệu ứng và chuyển trang. Tắt trên máy rất yếu.';
+  String get motionHint => 'Hiệu ứng và chuyển trang.';
 
   @override
   String get motionFull => 'Đầy đủ';
@@ -414,8 +414,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get replayLogo => 'Phát lại hiệu ứng logo';
 
   @override
-  String get logoAnimationHint =>
-      'Bắt đầu · lặp · kết thúc — ba pha thương hiệu';
+  String get logoAnimationHint => 'Ba pha logo: bắt đầu, lặp, kết thúc';
 
   @override
   String get transferSettings => 'Truyền';
@@ -445,6 +444,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get about => 'Giới thiệu';
 
   @override
+  String get github => 'GitHub';
+
+  @override
+  String get githubHint => 'Mã nguồn và bản phát hành';
+
+  @override
+  String get openLinkFailed => 'Không mở được liên kết.';
+
+  @override
   String get version => 'Phiên bản';
 
   @override
@@ -455,14 +463,14 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get resetAppHint =>
-      'Xóa danh tính, thiết bị tin cậy, lịch sử và tùy chọn. SparkDrop mở lại màn hình chào mừng.';
+      'Xóa danh tính, thiết bị tin cậy, lịch sử và tùy chọn. Ứng dụng mở lại màn hình chào mừng.';
 
   @override
   String get resetConfirmTitle => 'Đặt lại SparkDrop?';
 
   @override
   String get resetConfirmBody =>
-      'Danh tính thiết bị, thiết bị tin cậy, lịch sử truyền và tùy chọn sẽ bị xóa. Tệp bạn đã lưu vào thư mục Downloads được giữ nguyên. Không thể hoàn tác.';
+      'Danh tính thiết bị, thiết bị tin cậy, lịch sử truyền và tùy chọn sẽ bị xóa. Tệp đã lưu trong Downloads được giữ nguyên. Không thể hoàn tác.';
 
   @override
   String get resetConfirmAction => 'Đặt lại';
@@ -472,14 +480,14 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get uninstallAppHint =>
-      'Xóa bản cài đặt, lối tắt và dữ liệu ứng dụng khỏi máy này.';
+      'Xóa bản cài đặt, lối tắt và dữ liệu ứng dụng.';
 
   @override
   String get uninstallConfirmTitle => 'Gỡ cài đặt SparkDrop?';
 
   @override
   String get uninstallConfirmBody =>
-      'SparkDrop sẽ đóng, sau đó bản cài đặt, lối tắt và dữ liệu ứng dụng sẽ bị xóa. Tệp bạn đã lưu vào thư mục Downloads được giữ nguyên.';
+      'SparkDrop sẽ đóng và gỡ bản cài đặt, lối tắt cùng dữ liệu ứng dụng. Tệp đã lưu trong Downloads được giữ nguyên.';
 
   @override
   String get uninstallConfirmAction => 'Gỡ cài đặt';
@@ -491,25 +499,25 @@ class AppLocalizationsVi extends AppLocalizations {
   String get diagnosticsTitle => 'Chẩn đoán';
 
   @override
-  String get diagnosticsSubtitle => 'Kiểm tra kết nối mạng và nhật ký ứng dụng';
+  String get diagnosticsSubtitle => 'Kiểm tra kết nối và nhật ký ứng dụng';
 
   @override
   String get speedTestTitle => 'Đo tốc độ';
 
   @override
   String get speedTestSubtitle =>
-      'Đo thông lượng LAN — trên máy này hoặc giữa hai thiết bị';
+      'Đo thông lượng LAN trên máy này hoặc giữa hai thiết bị';
 
   @override
   String get benchTitle => 'Kiểm tra mạng cục bộ';
 
   @override
   String get benchSubtitle =>
-      'Đo thông lượng ngay trên máy này; không cần thiết bị thứ hai.';
+      'Đo thông lượng trên máy này, không cần thiết bị khác.';
 
   @override
   String get benchHint =>
-      'Chọn đường mạng rồi chạy. Dữ liệu chỉ nằm trong RAM và không vào lịch sử.';
+      'Chọn đường mạng rồi chạy. Dữ liệu chỉ nằm trong RAM, không lưu lịch sử.';
 
   @override
   String get benchTarget => 'Đường mạng';
@@ -534,7 +542,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get speedTestHint =>
-      'Chọn một thiết bị rồi bấm Đo. Bài đo chỉ gửi byte thử qua TLS trong RAM — không ghi tệp lên máy nào và không vào lịch sử.';
+      'Chọn thiết bị rồi bấm Đo. Dữ liệu thử truyền qua TLS trong RAM, không tạo tệp và không lưu lịch sử.';
 
   @override
   String speedTestPayload(String size) {
@@ -555,7 +563,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get speedTestNoPeerBody =>
-      'Bài kiểm tra cục bộ ở trên vẫn chạy khi chỉ có một thiết bị. Muốn đo tới thiết bị khác, hãy bật máy kia và đợi nó xuất hiện ở tab Gần đây.';
+      'Bật thiết bị kia và chọn nó ở tab Gần đây để đo.';
 
   @override
   String get speedTestNoFiles => 'Không tạo tệp trên máy gửi hay máy nhận.';
@@ -635,15 +643,15 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get pairReceiveHint =>
-      'Hiện mã này trên máy kia, rồi xác nhận đúng sáu chữ số.';
+      'Hiện mã này trên máy kia rồi xác nhận cùng sáu chữ số.';
 
   @override
   String get pairReceiveSteps =>
-      'Trên máy kia chọn \"Nhập mã máy kia\", rồi nhập mã này hoặc quét QR. Quét QR trên màn hình này để ghép chỉ với một lần chạm.';
+      'Trên máy kia chọn \"Nhập mã máy kia\", rồi nhập mã này hoặc quét QR.';
 
   @override
   String get pairSendSteps =>
-      'Quét mã QR trên máy kia, hoặc chọn thiết bị gần đây và nhập mã 6 số đang hiện trên máy đó.';
+      'Quét QR trên máy kia hoặc chọn thiết bị gần đây và nhập mã 6 số.';
 
   @override
   String get pairOr => 'hoặc';
@@ -662,7 +670,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get pairNoNearby =>
-      'Không thấy thiết bị gần đây. Hãy quét mã QR hoặc nhập địa chỉ bên dưới.';
+      'Không thấy thiết bị. Hãy quét QR hoặc nhập địa chỉ.';
 
   @override
   String get pairQrHint => 'Hoặc dán liên kết sparkdrop://.';
@@ -677,8 +685,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get pairNearbyDevices => 'Thiết bị gần đây';
 
   @override
-  String get pairNearbyHint =>
-      'Chạm vào thiết bị để điền địa chỉ, sau đó nhập mã sáu số.';
+  String get pairNearbyHint => 'Chạm để điền địa chỉ, sau đó nhập mã 6 số.';
 
   @override
   String get pairScanTitle => 'Quét QR ghép đôi';
@@ -706,7 +713,7 @@ class AppLocalizationsVi extends AppLocalizations {
       'Thiết bị này không quét được camera. Hãy dán liên kết QR.';
 
   @override
-  String get oneOffSendHint => 'Chưa ghép đôi — máy nhận sẽ hỏi chấp nhận.';
+  String get oneOffSendHint => 'Chưa ghép đôi — thiết bị nhận sẽ hỏi xác nhận.';
 
   @override
   String pairSuccess(String name) {
@@ -748,7 +755,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get noDevicesTitle => 'Chưa có thiết bị';
 
   @override
-  String get noDevicesBody => 'Hãy chắc hai máy đang ở cùng một mạng.';
+  String get noDevicesBody => 'Kiểm tra hai thiết bị đang ở cùng mạng.';
 
   @override
   String get accept => 'Nhận';
@@ -792,7 +799,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get conflictSkip => 'Bỏ qua';
 
   @override
-  String get scanningFiles => 'Đang quét tệp từ máy gửi…';
+  String get scanningFiles => 'Đang quét tệp…';
 
   @override
   String get reject => 'Từ chối';
@@ -808,7 +815,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get notificationsHint =>
-      'Hiện thông báo hệ thống khi bắt đầu hoặc xong truyền';
+      'Hiện thông báo khi truyền bắt đầu hoặc hoàn tất';
 
   @override
   String get notifyOffers => 'Lời mời nhận';
@@ -833,7 +840,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get minimizeToTray => 'Chạy trong khay hệ thống';
 
   @override
-  String get minimizeToTrayHint => 'Đóng cửa sổ vẫn giữ SparkDrop trong khay';
+  String get minimizeToTrayHint => 'Đóng cửa sổ vẫn chạy trong khay';
 
   @override
   String get trayOpen => 'Mở SparkDrop';
@@ -863,23 +870,22 @@ class AppLocalizationsVi extends AppLocalizations {
   String get resumeStarted => 'Đang tiếp tục truyền';
 
   @override
-  String get resumeNeedsPeer =>
-      'Thiết bị kia phải trực tuyến để tiếp tục phiên này.';
+  String get resumeNeedsPeer => 'Cần thiết bị kia trực tuyến để tiếp tục.';
 
   @override
   String get noticeResumeRestarted =>
-      'Thiết bị kia không còn dữ liệu của phiên này nên đã gửi lại từ đầu.';
+      'Thiết bị kia không còn phiên này nên quá trình gửi bắt đầu lại.';
 
   @override
   String get saveToDownloads => 'Lưu vào Downloads';
 
   @override
   String saveToDownloadsDone(int count) {
-    return 'Đã lưu $count tệp vào Downloads';
+    return 'Đã lưu $count mục vào Downloads';
   }
 
   @override
-  String get saveToDownloadsFailed => 'Không lưu được tệp nào vào Downloads.';
+  String get saveToDownloadsFailed => 'Không lưu được vào Downloads.';
 
   @override
   String get openLocation => 'Mở vị trí';
@@ -889,31 +895,30 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get receiveFolderUnavailable =>
-      'Thiết bị này không có trình chọn thư mục. SparkDrop dùng Downloads/SparkDrop.';
+      'Thiết bị không có trình chọn thư mục. Dùng Downloads/SparkDrop.';
 
   @override
   String receivePublishPending(int count) {
-    return '$count mục đã nhận vẫn đang ở bộ nhớ ứng dụng, chưa nằm trong thư mục hiển thị.';
+    return '$count mục đã nhận đang chờ lưu vào thư mục đích.';
   }
 
   @override
-  String get receivePublishFailedTitle =>
-      'Tệp đã nhận chưa được lưu ra thư mục hiển thị';
+  String get receivePublishFailedTitle => 'Chưa lưu được tệp đã nhận';
 
   @override
   String get receivePublishPermissionHint =>
-      'Cần quyền lưu trữ hoặc một thư mục nhận để chép tệp ra khỏi bộ nhớ ứng dụng.';
+      'Cần quyền lưu trữ hoặc thư mục nhận để hoàn tất.';
 
   @override
   String get receivePublishFailedHint =>
-      'SparkDrop sẽ tiếp tục thử lại. Chọn thư mục nhận để lưu ngay.';
+      'SparkDrop sẽ tự thử lại, hoặc chọn thư mục nhận để lưu ngay.';
 
   @override
   String get receivePublishFolderLost =>
-      'Thư mục nhận đã chọn không còn truy cập được. Hãy chọn lại thư mục.';
+      'Thư mục nhận không còn khả dụng. Hãy chọn lại.';
 
   @override
-  String get speedTestNoPeer => 'Hãy ghép đôi và bật thiết bị kia trước.';
+  String get speedTestNoPeer => 'Bật thiết bị kia và đảm bảo đã ghép đôi.';
 
   @override
   String get speedTestRunning => 'Đang đo…';
@@ -986,7 +991,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get logsExportPermissionDenied =>
-      'Chưa lưu được chẩn đoán: cần quyền lưu trữ. Hãy cho phép quyền hoặc chọn thư mục nhận rồi thử lại.';
+      'Chưa lưu được chẩn đoán: cần quyền lưu trữ hoặc thư mục nhận.';
 
   @override
   String logsExportFailed(String error) {
@@ -1016,14 +1021,14 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get welcomeBody =>
-      'Truyền tệp trực tiếp giữa các thiết bị trong mạng nội bộ. Không máy chủ, không tài khoản, không giới hạn dung lượng.';
+      'Truyền tệp trực tiếp trong mạng nội bộ. Không máy chủ, không tài khoản, không giới hạn.';
 
   @override
   String get welcomeSetup => 'Thiết lập nhanh';
 
   @override
   String get welcomeSetupBody =>
-      'Chọn ngôn ngữ và giao diện bạn muốn dùng. Có thể thay đổi bất cứ lúc nào trong Cài đặt.';
+      'Chọn ngôn ngữ và giao diện. Có thể đổi lại trong Cài đặt.';
 
   @override
   String get welcomeLanguage => 'Ngôn ngữ';
@@ -1046,7 +1051,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get welcomeReceiveFolderHint =>
-      'Tệp nhận xong sẽ được lưu vào thư mục này. Mặc định là Downloads/SparkDrop để mọi ứng dụng quản lý tệp đều thấy.';
+      'Tệp nhận xong được lưu vào đây. Mặc định là Downloads/SparkDrop.';
 
   @override
   String get welcomeShortcut => 'Tạo lối tắt trên Desktop';
@@ -1082,16 +1087,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get welcomeFeatureFast => 'Tốc độ mạng LAN';
 
   @override
-  String get textPath => 'Text';
+  String get textPath => 'Văn bản';
 
   @override
-  String get pastePath => 'Paste';
+  String get pastePath => 'Dán';
 
   @override
   String get textPathTitle => 'Nhập đường dẫn';
 
   @override
-  String get pasteEmpty => 'Clipboard không có đường dẫn tệp.';
+  String get pasteEmpty => 'Bộ nhớ tạm không có đường dẫn tệp.';
 
   @override
   String get pastePathTitle => 'Dán đường dẫn';
@@ -1123,7 +1128,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get connectionCenterSubtitle =>
-      'Đường mạng đang có và lộ trình tới từng thiết bị';
+      'Các đường mạng khả dụng và lộ trình tới thiết bị';
 
   @override
   String get connectionLinks => 'Đường đang có';
@@ -1137,21 +1142,20 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get connectionPeersHint =>
-      'Đề xuất dựa trên tốc độ, độ ổn định và độ trễ đo được';
+      'Đề xuất theo tốc độ, độ ổn định và độ trễ.';
 
   @override
   String get connectionNoLinks => 'Chưa có đường nào';
 
   @override
   String get connectionNoLinksBody =>
-      'Bật Wi-Fi, cắm cáp Ethernet hoặc bật hotspot rồi làm mới.';
+      'Bật Wi-Fi, Ethernet hoặc hotspot rồi làm mới.';
 
   @override
   String get connectionNoPeers => 'Chưa có thiết bị';
 
   @override
-  String get connectionNoPeersBody =>
-      'Ghép đôi hoặc nhập IP thủ công để thấy đường tới thiết bị.';
+  String get connectionNoPeersBody => 'Ghép đôi hoặc nhập IP để xem lộ trình.';
 
   @override
   String get connectionActions => 'Hành động';
@@ -1169,7 +1173,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get connectionManualIp => 'Nhập IP / Quét QR';
 
   @override
-  String get connectionLinkEmpty => 'Chưa có đường';
+  String get connectionLinkEmpty => 'Không có lộ trình';
 
   @override
   String get openHotspotSettings => 'Bật hotspot';
@@ -1181,8 +1185,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get usbHint => 'Bật USB tethering trên điện thoại rồi cắm cáp.';
 
   @override
-  String get hotspotHint =>
-      'App không tự bật hotspot; mở cài đặt hệ thống để bật.';
+  String get hotspotHint => 'Mở cài đặt hệ thống để bật hotspot.';
 
   @override
   String get wifiDirectTitle => 'Wi-Fi Direct';
@@ -1247,11 +1250,11 @@ class AppLocalizationsVi extends AppLocalizations {
   String get routeProbeAgain => 'Đo lại đường';
 
   @override
-  String get routeAutoHint => 'SparkDrop tự chọn đường nhanh và ổn định nhất';
+  String get routeAutoHint => 'Tự chọn đường nhanh và ổn định nhất';
 
   @override
   String get routePinHint =>
-      'Ghim một đường cho thiết bị này; bỏ ghim để quay lại tự động.';
+      'Ghim một đường cho thiết bị này; bỏ ghim để tự chọn.';
 
   @override
   String routePickerTitle(String name) {
@@ -1275,7 +1278,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get recommendOverall => 'Cân bằng tốc độ và độ ổn định';
 
   @override
-  String get recommendColdStart => 'Tạm tính theo loại kết nối, chưa đủ số đo';
+  String get recommendColdStart => 'Tạm tính theo loại kết nối';
 
   @override
   String recommendSlower(String factor) {
@@ -1283,7 +1286,7 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
-  String get recommendUnreachable => 'Không kết nối được ở lần thử gần nhất';
+  String get recommendUnreachable => 'Không kết nối được ở lần đo gần nhất';
 
   @override
   String get recommendPinned => 'Bạn đã chọn đường này';
@@ -1354,21 +1357,20 @@ class AppLocalizationsVi extends AppLocalizations {
   String get profileCustom => 'Tùy chỉnh';
 
   @override
-  String get profileHint =>
-      'Tự động thích nghi; Wi-Fi yếu dùng ít luồng; LAN nhanh dùng 8 luồng.';
+  String get profileHint => 'Tự động thích nghi theo chất lượng mạng.';
 
   @override
   String get autoSelectRoutes => 'Tự chọn đường';
 
   @override
   String get autoSelectRoutesHint =>
-      'Chọn đường nhanh và ổn định nhất; có thể ghi đè theo từng thiết bị';
+      'Tự chọn đường tối ưu; có thể ghi đè theo từng thiết bị';
 
   @override
   String get diagnosticsSparkline => '60 giây gần nhất';
 
   @override
-  String get conversationNote => 'Tin nhắn được lưu trên máy này · TLS 1.3';
+  String get conversationNote => 'Tin nhắn lưu trên máy này · TLS 1.3';
 
   @override
   String get conversations => 'Hội thoại';
@@ -1394,14 +1396,14 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get noConversationBody =>
-      'Ghép đôi thiết bị hoặc bật SparkDrop trên máy khác cùng mạng.';
+      'Ghép đôi hoặc bật SparkDrop trên thiết bị khác cùng mạng.';
 
   @override
   String get noMessagesTitle => 'Bắt đầu hội thoại';
 
   @override
   String get noMessagesBody =>
-      'Nhắn tin hoặc gửi tệp như ứng dụng chat. Thiết bị kia chỉ nhận tệp khi đồng ý, hoặc tự động nếu là thiết bị tin cậy.';
+      'Nhắn tin hoặc gửi tệp trực tiếp. Thiết bị nhận cần xác nhận, trừ thiết bị tin cậy.';
 
   @override
   String composerHint(String name) {
@@ -1418,7 +1420,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String pairToChatBody(String name) {
-    return 'Trò chuyện yêu cầu ghép đôi. Bạn vẫn có thể gửi tệp tới $name mà không cần ghép đôi — máy nhận sẽ hỏi chấp nhận. Ghép đôi bằng mã PIN hoặc QR để bật trò chuyện.';
+    return 'Trò chuyện cần ghép đôi. Bạn vẫn có thể gửi tệp cho $name mà không cần ghép đôi.';
   }
 
   @override
@@ -1493,7 +1495,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get trustedAutoHint =>
-      'Thiết bị tin cậy có bật tự động nhận sẽ nhận mà không cần hỏi.';
+      'Thiết bị tin cậy có thể nhận tự động, không cần xác nhận.';
 
   @override
   String get sessionActive => 'Đang hoạt động';
@@ -1518,14 +1520,13 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
-  String get historyRowHint => 'Các phiên gần đây được lưu trên node';
+  String get historyRowHint => 'Các phiên gần đây';
 
   @override
-  String get devicesRowHint => 'Ghép đôi, xoá hoặc xem thiết bị đã biết';
+  String get devicesRowHint => 'Thiết bị đã ghép đôi và đã biết';
 
   @override
-  String get connectionRowHint =>
-      'Kết nối nội bộ, Wi-Fi Direct và ghép thủ công';
+  String get connectionRowHint => 'Đường mạng, Wi-Fi Direct và ghép thủ công';
 
   @override
   String get openSettings => 'Mở cài đặt';
@@ -1554,7 +1555,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get devicesSegmentDevices => 'Thiết bị';
 
   @override
-  String get devicesSegmentMedia => 'Đa phương tiện';
+  String get devicesSegmentMedia => 'Tệp';
 
   @override
   String get homeTitle => 'SparkDrop';
@@ -1580,7 +1581,7 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
-  String get homeLead => 'Máy này, việc đang chạy và những gì bạn đã nhận.';
+  String get homeLead => 'Thiết bị, phiên đang chạy và tệp đã nhận.';
 
   @override
   String homeStatusOnline(int count) {
@@ -1613,40 +1614,29 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get homeNoPeers =>
-      'Chưa có thiết bị. Ghép đôi hoặc mở SparkDrop trên máy khác.';
+      'Chưa có thiết bị. Hãy ghép đôi hoặc mở SparkDrop trên máy khác.';
 
   @override
   String get homeRecentMediaSection => 'Nhận gần đây';
 
   @override
-  String get homeRecentMediaHint => 'Mỗi tệp đã lưu được kiểm tra lại trên đĩa';
+  String get homeRecentMediaHint => 'Tự động kiểm tra tệp đã lưu';
 
   @override
   String get homeDevicePickerTitle => 'Gửi tới';
 
   @override
-  String get mediaTitle => 'Đa phương tiện đã nhận';
+  String get mediaTitle => 'Tệp đã nhận';
 
   @override
-  String get mediaSubtitle => 'Đã lưu vào đĩa, kiểm tra trực tiếp';
+  String get mediaSubtitle => 'Lưu trên máy, kiểm tra trực tiếp';
 
   @override
   String get mediaEmptyTitle => 'Chưa nhận được gì';
 
   @override
   String get mediaEmptyBody =>
-      'Các phiên bạn nhận sẽ hiện ở đây kèm thư mục đã lưu.';
-
-  @override
-  String get mediaIssuesTitle => 'Một số tệp đã bị xoá hoặc thay đổi';
-
-  @override
-  String mediaIssuesBody(int missing, int changed) {
-    return '$missing tệp bị xoá · $changed tệp thay đổi';
-  }
-
-  @override
-  String get mediaSavedTo => 'Đã lưu vào';
+      'Các tệp đã nhận và thư mục lưu sẽ xuất hiện ở đây.';
 
   @override
   String get mediaOpen => 'Mở';
@@ -1668,33 +1658,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get mediaRemoved => 'Đã xoá khỏi danh sách';
 
   @override
-  String get mediaStatusOk => 'Còn nguyên';
-
-  @override
-  String get mediaStatusMissing => 'Đã xoá';
-
-  @override
-  String get mediaStatusModified => 'Đã thay đổi';
-
-  @override
-  String get mediaStatusUnknown => 'Chưa xác minh';
-
-  @override
   String mediaReceivedAt(String when) {
     return 'Nhận $when';
   }
-
-  @override
-  String get mediaAllItemsOk => 'Mọi tệp vẫn khớp với lúc nhận';
-
-  @override
-  String get mediaItemMissing => 'Đã bị xoá khỏi đĩa';
-
-  @override
-  String get mediaItemModified => 'Kích thước hoặc ngày đã đổi';
-
-  @override
-  String get mediaItemUnknown => 'Nhận trước khi có kiểm tra tệp';
 
   @override
   String get trustedTitle => 'Thiết bị tin cậy';

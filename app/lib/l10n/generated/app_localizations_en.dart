@@ -70,14 +70,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickSendTitle => 'Send to a device';
 
   @override
-  String get quickSendHint => 'Tap a device to send right away.';
+  String get quickSendHint => 'Tap a device to send.';
 
   @override
   String get quickSendOptions => 'More options…';
 
   @override
   String get quickSendEmpty =>
-      'No device is online. Turn the other device on and try again.';
+      'No device is online. Turn on the other device and try again.';
 
   @override
   String get alertSentDone => 'Transfer sent';
@@ -112,7 +112,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offline => 'Offline';
 
   @override
-  String get onlineDevices => 'Online now';
+  String get onlineDevices => 'Online';
 
   @override
   String get knownDevices => 'Known devices';
@@ -123,25 +123,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get lastSeenJustNow => 'Seen just now';
+  String get lastSeenJustNow => 'Just now';
 
   @override
   String lastSeenMinutes(int count) {
-    return 'Seen $count min ago';
+    return '$count min ago';
   }
 
   @override
   String lastSeenHours(int count) {
-    return 'Seen $count h ago';
+    return '$count h ago';
   }
 
   @override
   String lastSeenDays(int count) {
-    return 'Seen $count d ago';
+    return '$count d ago';
   }
 
   @override
-  String get offlineSendHint => 'This device is offline';
+  String get offlineSendHint => 'Device offline';
 
   @override
   String get noOnlineDevicesTitle => 'No devices online';
@@ -213,7 +213,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transferWaiting => 'Waiting for data';
 
   @override
-  String get transferWaitingHint => 'Still connected, waiting for new data.';
+  String get transferWaitingHint => 'Connected, waiting for data.';
 
   @override
   String get transferSlow => 'Connection looks slow';
@@ -282,7 +282,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transfersTitle => 'Transfers';
 
   @override
-  String get transfersSubtitle => 'Everything moving right now';
+  String get transfersSubtitle => 'Transfers in progress';
 
   @override
   String get activeSection => 'In progress';
@@ -291,17 +291,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get completedSection => 'Recently completed';
 
   @override
-  String get noTransfersTitle => 'Nothing is moving';
+  String get noTransfersTitle => 'No active transfers';
 
   @override
-  String get noTransfersBody =>
-      'Start a transfer from Nearby and it will show up here.';
+  String get noTransfersBody => 'Start a transfer from Nearby to see it here.';
 
   @override
   String get historyTitle => 'History';
 
   @override
-  String get historySubtitle => 'A record of every session';
+  String get historySubtitle => 'Saved sessions';
 
   @override
   String get filterAll => 'All';
@@ -335,7 +334,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get devicesTitle => 'Devices';
 
   @override
-  String get devicesSubtitle => 'People and machines you can reach';
+  String get devicesSubtitle => 'Devices on your network';
 
   @override
   String get trustedDevices => 'Trusted devices';
@@ -371,7 +370,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTitle => 'Settings';
 
   @override
-  String get settingsSubtitle => 'Tune SparkDrop to your network';
+  String get settingsSubtitle => 'App preferences and connections';
 
   @override
   String get general => 'General';
@@ -398,11 +397,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reduceMotion => 'Motion';
 
   @override
-  String get reduceMotionHint => 'Use short fades instead of large animations';
+  String get reduceMotionHint => 'Short fades instead of large animations';
 
   @override
-  String get motionHint =>
-      'Animations and transitions. Turn off on very weak machines.';
+  String get motionHint => 'Animations and transitions.';
 
   @override
   String get motionFull => 'Full';
@@ -417,7 +415,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get replayLogo => 'Replay the logo animation';
 
   @override
-  String get logoAnimationHint => 'Start · loop · end — the three brand phases';
+  String get logoAnimationHint => 'Three logo phases: start, loop, end';
 
   @override
   String get transferSettings => 'Transfer';
@@ -445,6 +443,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get about => 'About';
+
+  @override
+  String get github => 'GitHub';
+
+  @override
+  String get githubHint => 'Source code and releases';
+
+  @override
+  String get openLinkFailed => 'Could not open the link.';
 
   @override
   String get version => 'Version';
@@ -481,7 +488,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uninstallConfirmBody =>
-      'SparkDrop will close, then the installed copy, shortcuts and app data will be removed. Files you saved to Downloads are kept.';
+      'SparkDrop will close, then remove the installed copy, shortcuts and app data. Files in Downloads are kept.';
 
   @override
   String get uninstallConfirmAction => 'Uninstall';
@@ -493,26 +500,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diagnosticsTitle => 'Diagnostics';
 
   @override
-  String get diagnosticsSubtitle =>
-      'Check the network link and application logs';
+  String get diagnosticsSubtitle => 'Connection checks and app logs';
 
   @override
   String get speedTestTitle => 'Speed test';
 
   @override
   String get speedTestSubtitle =>
-      'Measure LAN throughput — on this device or between two devices';
+      'Measure LAN throughput here or between two devices';
 
   @override
   String get benchTitle => 'Local network test';
 
   @override
   String get benchSubtitle =>
-      'Run a throughput check on this device; no second device is needed.';
+      'Measure throughput on this device; no second device needed.';
 
   @override
   String get benchHint =>
-      'Pick a path and run the test. Bytes stay in RAM and nothing enters history.';
+      'Pick a path and run the test. Data stays in RAM and is not saved to history.';
 
   @override
   String get benchTarget => 'Path';
@@ -537,7 +543,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speedTestHint =>
-      'Pick a device and tap Test. The test only sends scratch bytes over TLS in RAM — no files are written on either device and nothing enters history.';
+      'Pick a device and tap Test. Scratch bytes travel over TLS in RAM; no files are written and nothing enters history.';
 
   @override
   String speedTestPayload(String size) {
@@ -558,7 +564,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speedTestNoPeerBody =>
-      'The local test above still works with one device. For a peer test, turn the other device on and wait for it on Nearby.';
+      'Turn on the other device and wait for it in Nearby.';
 
   @override
   String get speedTestNoFiles =>
@@ -639,15 +645,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairReceiveHint =>
-      'Show this code on the other device, then confirm the same digits.';
+      'Show this code on the other device, then confirm the same six digits.';
 
   @override
   String get pairReceiveSteps =>
-      'On the other device choose \"Enter code from other device\", then type this code or scan the QR. Scan this screen\'s QR for a one-tap pair.';
+      'On the other device choose \"Enter code from other device\", then enter this code or scan the QR.';
 
   @override
   String get pairSendSteps =>
-      'Scan the QR shown on the other device, or pick a nearby device and type the 6-digit code it displays.';
+      'Scan the QR on the other device, or pick a nearby device and enter its 6-digit code.';
 
   @override
   String get pairOr => 'or';
@@ -666,7 +672,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairNoNearby =>
-      'No nearby device found. Scan the QR code or enter its address below.';
+      'No nearby device. Scan a QR code or enter an address.';
 
   @override
   String get pairQrHint => 'Or paste a sparkdrop:// pair link.';
@@ -682,7 +688,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairNearbyHint =>
-      'Tap a device to fill its address, then enter its six-digit code.';
+      'Tap a device to fill its address, then enter its 6-digit code.';
 
   @override
   String get pairScanTitle => 'Scan pairing QR';
@@ -710,8 +716,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Camera scanning is unavailable on this device. Paste the QR link instead.';
 
   @override
-  String get oneOffSendHint =>
-      'Not paired yet — the receiver will be asked to accept.';
+  String get oneOffSendHint => 'Not paired — the receiver will ask to confirm.';
 
   @override
   String pairSuccess(String name) {
@@ -797,7 +802,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conflictSkip => 'Skip';
 
   @override
-  String get scanningFiles => 'Still scanning the sender\'s files…';
+  String get scanningFiles => 'Scanning files…';
 
   @override
   String get reject => 'Reject';
@@ -840,7 +845,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get minimizeToTrayHint =>
-      'Closing the window keeps SparkDrop in the system tray';
+      'Closing the window keeps SparkDrop in the tray';
 
   @override
   String get trayOpen => 'Open SparkDrop';
@@ -870,23 +875,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resumeStarted => 'Continuing the transfer';
 
   @override
-  String get resumeNeedsPeer =>
-      'The other device must be online to continue this transfer.';
+  String get resumeNeedsPeer => 'The other device must be online to continue.';
 
   @override
   String get noticeResumeRestarted =>
-      'The other device no longer had this transfer saved, so it started again from the beginning.';
+      'The other device no longer had this transfer, so sending restarted.';
 
   @override
   String get saveToDownloads => 'Save to Downloads';
 
   @override
   String saveToDownloadsDone(int count) {
-    return 'Saved $count files to Downloads';
+    return 'Saved $count items to Downloads';
   }
 
   @override
-  String get saveToDownloadsFailed => 'Nothing could be saved to Downloads.';
+  String get saveToDownloadsFailed => 'Could not save to Downloads.';
 
   @override
   String get openLocation => 'Open location';
@@ -896,32 +900,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiveFolderUnavailable =>
-      'This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.';
+      'No folder picker on this device. Using Downloads/SparkDrop.';
 
   @override
   String receivePublishPending(int count) {
-    return '$count received items are still in app storage and not yet in a visible folder.';
+    return '$count received items are waiting for a save folder.';
   }
 
   @override
-  String get receivePublishFailedTitle =>
-      'Received files are not in a visible folder';
+  String get receivePublishFailedTitle => 'Received files were not saved';
 
   @override
   String get receivePublishPermissionHint =>
-      'Storage access or a receive folder is needed to copy completed files out of app storage.';
+      'Storage access or a receive folder is required.';
 
   @override
   String get receivePublishFailedHint =>
-      'SparkDrop will keep retrying. Choose a receive folder to save them now.';
+      'SparkDrop will retry, or choose a receive folder to save now.';
 
   @override
   String get receivePublishFolderLost =>
-      'The chosen receive folder is no longer accessible. Choose it again.';
+      'The receive folder is unavailable. Choose it again.';
 
   @override
   String get speedTestNoPeer =>
-      'Pair a device and make sure it is online first.';
+      'Turn on the other device and make sure it is paired.';
 
   @override
   String get speedTestRunning => 'Measuring…';
@@ -994,7 +997,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsExportPermissionDenied =>
-      'Diagnostics were not saved: storage access is required. Allow storage access or choose a receive folder, then try again.';
+      'Diagnostics were not saved: storage access or a receive folder is required.';
 
   @override
   String logsExportFailed(String error) {
@@ -1024,14 +1027,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get welcomeBody =>
-      'Transfer files directly between devices on your local network. No server, no account, no size limit.';
+      'Transfer files directly on your local network. No server, no account, no size limit.';
 
   @override
   String get welcomeSetup => 'Quick setup';
 
   @override
   String get welcomeSetupBody =>
-      'Choose your language and appearance. You can change these anytime in Settings.';
+      'Choose language and appearance. You can change these later in Settings.';
 
   @override
   String get welcomeLanguage => 'Language';
@@ -1054,7 +1057,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get welcomeReceiveFolderHint =>
-      'Completed receives are saved here. The default, Downloads/SparkDrop, is visible to every file manager.';
+      'Completed receives are saved here. Default: Downloads/SparkDrop.';
 
   @override
   String get welcomeShortcut => 'Create a Desktop shortcut';
@@ -1131,7 +1134,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectionCenterSubtitle =>
-      'Available links and the route to each device';
+      'Available links and routes to each device';
 
   @override
   String get connectionLinks => 'Available links';
@@ -1144,22 +1147,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectionPeers => 'Routes to devices';
 
   @override
-  String get connectionPeersHint =>
-      'Recommendations use measured speed, stability and latency';
+  String get connectionPeersHint => 'Ranked by speed, stability and latency.';
 
   @override
   String get connectionNoLinks => 'No links yet';
 
   @override
   String get connectionNoLinksBody =>
-      'Turn on Wi-Fi, plug in Ethernet or start a hotspot, then refresh.';
+      'Enable Wi-Fi, Ethernet or a hotspot, then refresh.';
 
   @override
   String get connectionNoPeers => 'No devices yet';
 
   @override
   String get connectionNoPeersBody =>
-      'Pair a device or enter an IP manually to see its routes.';
+      'Pair a device or enter an IP to see its routes.';
 
   @override
   String get connectionActions => 'Actions';
@@ -1190,8 +1192,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Turn on USB tethering on the phone, then plug in the cable.';
 
   @override
-  String get hotspotHint =>
-      'SparkDrop never toggles the hotspot itself; open system settings.';
+  String get hotspotHint => 'Open system settings to turn on the hotspot.';
 
   @override
   String get wifiDirectTitle => 'Wi-Fi Direct';
@@ -1256,11 +1257,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get routeProbeAgain => 'Measure again';
 
   @override
-  String get routeAutoHint => 'SparkDrop picks the fastest, most stable route';
+  String get routeAutoHint => 'Picks the fastest, most stable route';
 
   @override
   String get routePinHint =>
-      'Pin one route for this device; unpin to return to automatic.';
+      'Pin one route for this device; unpin to restore automatic.';
 
   @override
   String routePickerTitle(String name) {
@@ -1284,8 +1285,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendOverall => 'Balanced speed and stability';
 
   @override
-  String get recommendColdStart =>
-      'Estimated from the link type; not measured yet';
+  String get recommendColdStart => 'Estimated from connection type';
 
   @override
   String recommendSlower(String factor) {
@@ -1364,21 +1364,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileCustom => 'Custom';
 
   @override
-  String get profileHint =>
-      'Auto adapts; weak Wi-Fi uses fewer streams; fast LAN uses eight.';
+  String get profileHint => 'Adapts automatically to link quality.';
 
   @override
   String get autoSelectRoutes => 'Choose routes automatically';
 
   @override
-  String get autoSelectRoutesHint =>
-      'Pick the fastest, most stable route; override per device';
+  String get autoSelectRoutesHint => 'Pick the best route; override per device';
 
   @override
   String get diagnosticsSparkline => 'Last 60 seconds';
 
   @override
-  String get conversationNote => 'Messages are stored on this device · TLS 1.3';
+  String get conversationNote => 'Messages stay on this device · TLS 1.3';
 
   @override
   String get conversations => 'Conversations';
@@ -1404,14 +1402,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noConversationBody =>
-      'Pair a device or turn on SparkDrop on another machine on the same network.';
+      'Pair a device or open SparkDrop on another device on the same network.';
 
   @override
   String get noMessagesTitle => 'Start the conversation';
 
   @override
   String get noMessagesBody =>
-      'Chat or send files like a messaging app. The other device only receives files when it accepts, or automatically when it is a trusted device.';
+      'Chat or send files directly. Receives need approval unless the device is trusted.';
 
   @override
   String composerHint(String name) {
@@ -1428,7 +1426,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pairToChatBody(String name) {
-    return 'Chat requires a paired device. You can still send files to $name without pairing — the receiver will be asked to accept. Pair with a PIN or QR code to enable chat.';
+    return 'Chat needs pairing. You can still send files to $name without pairing.';
   }
 
   @override
@@ -1503,7 +1501,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trustedAutoHint =>
-      'Trusted devices with auto-accept enabled receive without prompts.';
+      'Trusted devices can receive automatically without prompts.';
 
   @override
   String get sessionActive => 'Active';
@@ -1528,14 +1526,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get historyRowHint => 'Recent sessions kept by the node';
+  String get historyRowHint => 'Recent sessions';
 
   @override
-  String get devicesRowHint => 'Pair, forget or inspect known devices';
+  String get devicesRowHint => 'Paired and known devices';
 
   @override
-  String get connectionRowHint =>
-      'Local links, Wi-Fi Direct and manual pairing';
+  String get connectionRowHint => 'Links, Wi-Fi Direct and manual pairing';
 
   @override
   String get openSettings => 'Open settings';
@@ -1564,7 +1561,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get devicesSegmentDevices => 'Devices';
 
   @override
-  String get devicesSegmentMedia => 'Media';
+  String get devicesSegmentMedia => 'Files';
 
   @override
   String get homeTitle => 'Home';
@@ -1590,7 +1587,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeLead => 'This machine, live work and what you received.';
+  String get homeLead => 'This device, active transfers and received files.';
 
   @override
   String homeStatusOnline(int count) {
@@ -1623,40 +1620,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeNoPeers =>
-      'No device yet. Pair one, or open SparkDrop on another machine.';
+      'No devices yet. Pair one or open SparkDrop on another machine.';
 
   @override
   String get homeRecentMediaSection => 'Recently received';
 
   @override
-  String get homeRecentMediaHint => 'Every saved file is checked against disk';
+  String get homeRecentMediaHint => 'Saved files are checked automatically';
 
   @override
   String get homeDevicePickerTitle => 'Send to';
 
   @override
-  String get mediaTitle => 'Received media';
+  String get mediaTitle => 'Received files';
 
   @override
-  String get mediaSubtitle => 'Saved to disk, checked live';
+  String get mediaSubtitle => 'Saved on disk, checked live';
 
   @override
   String get mediaEmptyTitle => 'Nothing received yet';
 
   @override
   String get mediaEmptyBody =>
-      'Accepted transfers appear here with the folder they were saved to.';
-
-  @override
-  String get mediaIssuesTitle => 'Some saved files are gone or changed';
-
-  @override
-  String mediaIssuesBody(int missing, int changed) {
-    return '$missing deleted · $changed changed';
-  }
-
-  @override
-  String get mediaSavedTo => 'Saved to';
+      'Received files and their save folders appear here.';
 
   @override
   String get mediaOpen => 'Open';
@@ -1678,33 +1664,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaRemoved => 'Removed from the list';
 
   @override
-  String get mediaStatusOk => 'On disk';
-
-  @override
-  String get mediaStatusMissing => 'Deleted';
-
-  @override
-  String get mediaStatusModified => 'Changed';
-
-  @override
-  String get mediaStatusUnknown => 'Unverified';
-
-  @override
   String mediaReceivedAt(String when) {
     return 'Received $when';
   }
-
-  @override
-  String get mediaAllItemsOk => 'All files match what was received';
-
-  @override
-  String get mediaItemMissing => 'Deleted from disk';
-
-  @override
-  String get mediaItemModified => 'Size or date changed';
-
-  @override
-  String get mediaItemUnknown => 'Received before file checks existed';
 
   @override
   String get trustedTitle => 'Trusted devices';

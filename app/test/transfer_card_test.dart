@@ -170,7 +170,7 @@ void main() {
 
     expect(
       find.text(
-        'Thiết bị kia không còn dữ liệu của phiên này nên đã gửi lại từ đầu.',
+        'Thiết bị kia không còn phiên này nên quá trình gửi bắt đầu lại.',
       ),
       findsOneWidget,
     );

@@ -74,7 +74,7 @@ const _damaged = MediaEntry(
 );
 
 void main() {
-  testWidgets('media view lists saved files with their live status', (
+  testWidgets('media view lists saved files and disables unavailable entries', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -90,17 +90,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('report.pdf'), findsOneWidget);
-    expect(find.text('Còn nguyên'), findsOneWidget);
-    expect(find.text('Đa phương tiện đã nhận'), findsOneWidget);
-    expect(find.text('/Users/me/Downloads/SparkDrop'), findsWidgets);
+    expect(find.text('Tệp đã nhận'), findsOneWidget);
+    expect(find.text('/Users/me/Downloads/SparkDrop'), findsNWidgets(2));
+    expect(find.text('Còn trên máy'), findsNothing);
+    expect(find.text('Một số tệp không còn khả dụng'), findsNothing);
+    expect(find.textContaining('Đã xoá'), findsNothing);
 
-    expect(find.text('Một số tệp đã bị xoá hoặc thay đổi'), findsOneWidget);
-    expect(find.text('1 tệp bị xoá · 1 tệp thay đổi'), findsOneWidget);
-    expect(find.text('gone.jpg · Đã bị xoá khỏi đĩa'), findsOneWidget);
-    expect(
-      find.text('edited.mp4 · Kích thước hoặc ngày đã đổi'),
-      findsOneWidget,
-    );
+    final gone = tester.widget<Text>(find.text('gone.jpg'));
+    expect(gone.style?.decoration, TextDecoration.lineThrough);
+    final openButtons = tester
+        .widgetList<TextButton>(find.widgetWithText(TextButton, 'Mở'))
+        .toList();
+    expect(openButtons, hasLength(2));
+    expect(openButtons[0].onPressed, isNotNull);
+    expect(openButtons[1].onPressed, isNull);
+    final revealButtons = tester
+        .widgetList<TextButton>(find.widgetWithText(TextButton, 'Mở thư mục'))
+        .toList();
+    expect(revealButtons, hasLength(2));
+    expect(revealButtons[0].onPressed, isNotNull);
+    expect(revealButtons[1].onPressed, isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

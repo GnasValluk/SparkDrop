@@ -823,6 +823,30 @@ class NodeController extends Notifier<NodeState> {
         });
   }
 
+  /// Update history/media paths for the sources that were just copied, then
+  /// remove only those verified staging roots strictly inside Android staging.
+  ///
+  /// Cleanup runs only after relocation succeeded, so a crash or database
+  /// failure can never leave a history row pointing at a deleted file.
+  Future<void> _relocateAndCleanup(
+    String sessionId,
+    ReceivePublishResult result,
+  ) async {
+    final published = result.published;
+    if (published.isEmpty) return;
+    try {
+      final relocated = await NodeService.instance.relocateReceive(
+        session: sessionId,
+        items: published,
+        target: result.target.isEmpty ? null : result.target,
+      );
+      if (relocated.isEmpty) return;
+      await PlatformIntegration.cleanupPublished(relocated);
+    } catch (error) {
+      debugPrint('sparkdrop: relocate published receive failed: $error');
+    }
+  }
+
   /// Publish queued receives one at a time, retrying failures with backoff.
   ///
   /// The shell returns which source roots still failed, so a partial copy is
@@ -872,6 +896,7 @@ class NodeController extends Notifier<NodeState> {
             );
           }
         }
+        await _relocateAndCleanup(pending.sessionId, result);
         if (result.complete) {
           _pendingPublishes.remove(pending.sessionId);
           _markPublished(pending.sessionId);

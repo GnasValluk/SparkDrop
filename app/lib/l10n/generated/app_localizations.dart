@@ -215,7 +215,7 @@ abstract class AppLocalizations {
   /// No description provided for @quickSendHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap a device to send right away.'**
+  /// **'Tap a device to send.'**
   String get quickSendHint;
 
   /// No description provided for @quickSendOptions.
@@ -227,7 +227,7 @@ abstract class AppLocalizations {
   /// No description provided for @quickSendEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No device is online. Turn the other device on and try again.'**
+  /// **'No device is online. Turn on the other device and try again.'**
   String get quickSendEmpty;
 
   /// No description provided for @alertSentDone.
@@ -293,7 +293,7 @@ abstract class AppLocalizations {
   /// No description provided for @onlineDevices.
   ///
   /// In en, this message translates to:
-  /// **'Online now'**
+  /// **'Online'**
   String get onlineDevices;
 
   /// No description provided for @knownDevices.
@@ -311,31 +311,31 @@ abstract class AppLocalizations {
   /// No description provided for @lastSeenJustNow.
   ///
   /// In en, this message translates to:
-  /// **'Seen just now'**
+  /// **'Just now'**
   String get lastSeenJustNow;
 
   /// No description provided for @lastSeenMinutes.
   ///
   /// In en, this message translates to:
-  /// **'Seen {count} min ago'**
+  /// **'{count} min ago'**
   String lastSeenMinutes(int count);
 
   /// No description provided for @lastSeenHours.
   ///
   /// In en, this message translates to:
-  /// **'Seen {count} h ago'**
+  /// **'{count} h ago'**
   String lastSeenHours(int count);
 
   /// No description provided for @lastSeenDays.
   ///
   /// In en, this message translates to:
-  /// **'Seen {count} d ago'**
+  /// **'{count} d ago'**
   String lastSeenDays(int count);
 
   /// No description provided for @offlineSendHint.
   ///
   /// In en, this message translates to:
-  /// **'This device is offline'**
+  /// **'Device offline'**
   String get offlineSendHint;
 
   /// No description provided for @noOnlineDevicesTitle.
@@ -473,7 +473,7 @@ abstract class AppLocalizations {
   /// No description provided for @transferWaitingHint.
   ///
   /// In en, this message translates to:
-  /// **'Still connected, waiting for new data.'**
+  /// **'Connected, waiting for data.'**
   String get transferWaitingHint;
 
   /// No description provided for @transferSlow.
@@ -587,7 +587,7 @@ abstract class AppLocalizations {
   /// No description provided for @transfersSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Everything moving right now'**
+  /// **'Transfers in progress'**
   String get transfersSubtitle;
 
   /// No description provided for @activeSection.
@@ -605,13 +605,13 @@ abstract class AppLocalizations {
   /// No description provided for @noTransfersTitle.
   ///
   /// In en, this message translates to:
-  /// **'Nothing is moving'**
+  /// **'No active transfers'**
   String get noTransfersTitle;
 
   /// No description provided for @noTransfersBody.
   ///
   /// In en, this message translates to:
-  /// **'Start a transfer from Nearby and it will show up here.'**
+  /// **'Start a transfer from Nearby to see it here.'**
   String get noTransfersBody;
 
   /// No description provided for @historyTitle.
@@ -623,7 +623,7 @@ abstract class AppLocalizations {
   /// No description provided for @historySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'A record of every session'**
+  /// **'Saved sessions'**
   String get historySubtitle;
 
   /// No description provided for @filterAll.
@@ -689,7 +689,7 @@ abstract class AppLocalizations {
   /// No description provided for @devicesSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'People and machines you can reach'**
+  /// **'Devices on your network'**
   String get devicesSubtitle;
 
   /// No description provided for @trustedDevices.
@@ -761,7 +761,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Tune SparkDrop to your network'**
+  /// **'App preferences and connections'**
   String get settingsSubtitle;
 
   /// No description provided for @general.
@@ -815,13 +815,13 @@ abstract class AppLocalizations {
   /// No description provided for @reduceMotionHint.
   ///
   /// In en, this message translates to:
-  /// **'Use short fades instead of large animations'**
+  /// **'Short fades instead of large animations'**
   String get reduceMotionHint;
 
   /// No description provided for @motionHint.
   ///
   /// In en, this message translates to:
-  /// **'Animations and transitions. Turn off on very weak machines.'**
+  /// **'Animations and transitions.'**
   String get motionHint;
 
   /// No description provided for @motionFull.
@@ -851,7 +851,7 @@ abstract class AppLocalizations {
   /// No description provided for @logoAnimationHint.
   ///
   /// In en, this message translates to:
-  /// **'Start · loop · end — the three brand phases'**
+  /// **'Three logo phases: start, loop, end'**
   String get logoAnimationHint;
 
   /// No description provided for @transferSettings.
@@ -907,6 +907,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'About'**
   String get about;
+
+  /// No description provided for @github.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get github;
+
+  /// No description provided for @githubHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Source code and releases'**
+  String get githubHint;
+
+  /// No description provided for @openLinkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the link.'**
+  String get openLinkFailed;
 
   /// No description provided for @version.
   ///
@@ -971,7 +989,7 @@ abstract class AppLocalizations {
   /// No description provided for @uninstallConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'SparkDrop will close, then the installed copy, shortcuts and app data will be removed. Files you saved to Downloads are kept.'**
+  /// **'SparkDrop will close, then remove the installed copy, shortcuts and app data. Files in Downloads are kept.'**
   String get uninstallConfirmBody;
 
   /// No description provided for @uninstallConfirmAction.
@@ -995,7 +1013,7 @@ abstract class AppLocalizations {
   /// No description provided for @diagnosticsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Check the network link and application logs'**
+  /// **'Connection checks and app logs'**
   String get diagnosticsSubtitle;
 
   /// No description provided for @speedTestTitle.
@@ -1007,7 +1025,7 @@ abstract class AppLocalizations {
   /// No description provided for @speedTestSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Measure LAN throughput — on this device or between two devices'**
+  /// **'Measure LAN throughput here or between two devices'**
   String get speedTestSubtitle;
 
   /// No description provided for @benchTitle.
@@ -1019,13 +1037,13 @@ abstract class AppLocalizations {
   /// No description provided for @benchSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Run a throughput check on this device; no second device is needed.'**
+  /// **'Measure throughput on this device; no second device needed.'**
   String get benchSubtitle;
 
   /// No description provided for @benchHint.
   ///
   /// In en, this message translates to:
-  /// **'Pick a path and run the test. Bytes stay in RAM and nothing enters history.'**
+  /// **'Pick a path and run the test. Data stays in RAM and is not saved to history.'**
   String get benchHint;
 
   /// No description provided for @benchTarget.
@@ -1073,7 +1091,7 @@ abstract class AppLocalizations {
   /// No description provided for @speedTestHint.
   ///
   /// In en, this message translates to:
-  /// **'Pick a device and tap Test. The test only sends scratch bytes over TLS in RAM — no files are written on either device and nothing enters history.'**
+  /// **'Pick a device and tap Test. Scratch bytes travel over TLS in RAM; no files are written and nothing enters history.'**
   String get speedTestHint;
 
   /// No description provided for @speedTestPayload.
@@ -1109,7 +1127,7 @@ abstract class AppLocalizations {
   /// No description provided for @speedTestNoPeerBody.
   ///
   /// In en, this message translates to:
-  /// **'The local test above still works with one device. For a peer test, turn the other device on and wait for it on Nearby.'**
+  /// **'Turn on the other device and wait for it in Nearby.'**
   String get speedTestNoPeerBody;
 
   /// No description provided for @speedTestNoFiles.
@@ -1259,19 +1277,19 @@ abstract class AppLocalizations {
   /// No description provided for @pairReceiveHint.
   ///
   /// In en, this message translates to:
-  /// **'Show this code on the other device, then confirm the same digits.'**
+  /// **'Show this code on the other device, then confirm the same six digits.'**
   String get pairReceiveHint;
 
   /// No description provided for @pairReceiveSteps.
   ///
   /// In en, this message translates to:
-  /// **'On the other device choose \"Enter code from other device\", then type this code or scan the QR. Scan this screen\'s QR for a one-tap pair.'**
+  /// **'On the other device choose \"Enter code from other device\", then enter this code or scan the QR.'**
   String get pairReceiveSteps;
 
   /// No description provided for @pairSendSteps.
   ///
   /// In en, this message translates to:
-  /// **'Scan the QR shown on the other device, or pick a nearby device and type the 6-digit code it displays.'**
+  /// **'Scan the QR on the other device, or pick a nearby device and enter its 6-digit code.'**
   String get pairSendSteps;
 
   /// No description provided for @pairOr.
@@ -1307,7 +1325,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairNoNearby.
   ///
   /// In en, this message translates to:
-  /// **'No nearby device found. Scan the QR code or enter its address below.'**
+  /// **'No nearby device. Scan a QR code or enter an address.'**
   String get pairNoNearby;
 
   /// No description provided for @pairQrHint.
@@ -1337,7 +1355,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairNearbyHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap a device to fill its address, then enter its six-digit code.'**
+  /// **'Tap a device to fill its address, then enter its 6-digit code.'**
   String get pairNearbyHint;
 
   /// No description provided for @pairScanTitle.
@@ -1385,7 +1403,7 @@ abstract class AppLocalizations {
   /// No description provided for @oneOffSendHint.
   ///
   /// In en, this message translates to:
-  /// **'Not paired yet — the receiver will be asked to accept.'**
+  /// **'Not paired — the receiver will ask to confirm.'**
   String get oneOffSendHint;
 
   /// No description provided for @pairSuccess.
@@ -1535,7 +1553,7 @@ abstract class AppLocalizations {
   /// No description provided for @scanningFiles.
   ///
   /// In en, this message translates to:
-  /// **'Still scanning the sender\'s files…'**
+  /// **'Scanning files…'**
   String get scanningFiles;
 
   /// No description provided for @reject.
@@ -1613,7 +1631,7 @@ abstract class AppLocalizations {
   /// No description provided for @minimizeToTrayHint.
   ///
   /// In en, this message translates to:
-  /// **'Closing the window keeps SparkDrop in the system tray'**
+  /// **'Closing the window keeps SparkDrop in the tray'**
   String get minimizeToTrayHint;
 
   /// No description provided for @trayOpen.
@@ -1673,13 +1691,13 @@ abstract class AppLocalizations {
   /// No description provided for @resumeNeedsPeer.
   ///
   /// In en, this message translates to:
-  /// **'The other device must be online to continue this transfer.'**
+  /// **'The other device must be online to continue.'**
   String get resumeNeedsPeer;
 
   /// No description provided for @noticeResumeRestarted.
   ///
   /// In en, this message translates to:
-  /// **'The other device no longer had this transfer saved, so it started again from the beginning.'**
+  /// **'The other device no longer had this transfer, so sending restarted.'**
   String get noticeResumeRestarted;
 
   /// No description provided for @saveToDownloads.
@@ -1691,13 +1709,13 @@ abstract class AppLocalizations {
   /// No description provided for @saveToDownloadsDone.
   ///
   /// In en, this message translates to:
-  /// **'Saved {count} files to Downloads'**
+  /// **'Saved {count} items to Downloads'**
   String saveToDownloadsDone(int count);
 
   /// No description provided for @saveToDownloadsFailed.
   ///
   /// In en, this message translates to:
-  /// **'Nothing could be saved to Downloads.'**
+  /// **'Could not save to Downloads.'**
   String get saveToDownloadsFailed;
 
   /// No description provided for @openLocation.
@@ -1715,43 +1733,43 @@ abstract class AppLocalizations {
   /// No description provided for @receiveFolderUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This device has no folder picker. SparkDrop keeps using Downloads/SparkDrop.'**
+  /// **'No folder picker on this device. Using Downloads/SparkDrop.'**
   String get receiveFolderUnavailable;
 
   /// No description provided for @receivePublishPending.
   ///
   /// In en, this message translates to:
-  /// **'{count} received items are still in app storage and not yet in a visible folder.'**
+  /// **'{count} received items are waiting for a save folder.'**
   String receivePublishPending(int count);
 
   /// No description provided for @receivePublishFailedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Received files are not in a visible folder'**
+  /// **'Received files were not saved'**
   String get receivePublishFailedTitle;
 
   /// No description provided for @receivePublishPermissionHint.
   ///
   /// In en, this message translates to:
-  /// **'Storage access or a receive folder is needed to copy completed files out of app storage.'**
+  /// **'Storage access or a receive folder is required.'**
   String get receivePublishPermissionHint;
 
   /// No description provided for @receivePublishFailedHint.
   ///
   /// In en, this message translates to:
-  /// **'SparkDrop will keep retrying. Choose a receive folder to save them now.'**
+  /// **'SparkDrop will retry, or choose a receive folder to save now.'**
   String get receivePublishFailedHint;
 
   /// No description provided for @receivePublishFolderLost.
   ///
   /// In en, this message translates to:
-  /// **'The chosen receive folder is no longer accessible. Choose it again.'**
+  /// **'The receive folder is unavailable. Choose it again.'**
   String get receivePublishFolderLost;
 
   /// No description provided for @speedTestNoPeer.
   ///
   /// In en, this message translates to:
-  /// **'Pair a device and make sure it is online first.'**
+  /// **'Turn on the other device and make sure it is paired.'**
   String get speedTestNoPeer;
 
   /// No description provided for @speedTestRunning.
@@ -1877,7 +1895,7 @@ abstract class AppLocalizations {
   /// No description provided for @logsExportPermissionDenied.
   ///
   /// In en, this message translates to:
-  /// **'Diagnostics were not saved: storage access is required. Allow storage access or choose a receive folder, then try again.'**
+  /// **'Diagnostics were not saved: storage access or a receive folder is required.'**
   String get logsExportPermissionDenied;
 
   /// No description provided for @logsExportFailed.
@@ -1931,7 +1949,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeBody.
   ///
   /// In en, this message translates to:
-  /// **'Transfer files directly between devices on your local network. No server, no account, no size limit.'**
+  /// **'Transfer files directly on your local network. No server, no account, no size limit.'**
   String get welcomeBody;
 
   /// No description provided for @welcomeSetup.
@@ -1943,7 +1961,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeSetupBody.
   ///
   /// In en, this message translates to:
-  /// **'Choose your language and appearance. You can change these anytime in Settings.'**
+  /// **'Choose language and appearance. You can change these later in Settings.'**
   String get welcomeSetupBody;
 
   /// No description provided for @welcomeLanguage.
@@ -1985,7 +2003,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeReceiveFolderHint.
   ///
   /// In en, this message translates to:
-  /// **'Completed receives are saved here. The default, Downloads/SparkDrop, is visible to every file manager.'**
+  /// **'Completed receives are saved here. Default: Downloads/SparkDrop.'**
   String get welcomeReceiveFolderHint;
 
   /// No description provided for @welcomeShortcut.
@@ -2129,7 +2147,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectionCenterSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Available links and the route to each device'**
+  /// **'Available links and routes to each device'**
   String get connectionCenterSubtitle;
 
   /// No description provided for @connectionLinks.
@@ -2153,7 +2171,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectionPeersHint.
   ///
   /// In en, this message translates to:
-  /// **'Recommendations use measured speed, stability and latency'**
+  /// **'Ranked by speed, stability and latency.'**
   String get connectionPeersHint;
 
   /// No description provided for @connectionNoLinks.
@@ -2165,7 +2183,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectionNoLinksBody.
   ///
   /// In en, this message translates to:
-  /// **'Turn on Wi-Fi, plug in Ethernet or start a hotspot, then refresh.'**
+  /// **'Enable Wi-Fi, Ethernet or a hotspot, then refresh.'**
   String get connectionNoLinksBody;
 
   /// No description provided for @connectionNoPeers.
@@ -2177,7 +2195,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectionNoPeersBody.
   ///
   /// In en, this message translates to:
-  /// **'Pair a device or enter an IP manually to see its routes.'**
+  /// **'Pair a device or enter an IP to see its routes.'**
   String get connectionNoPeersBody;
 
   /// No description provided for @connectionActions.
@@ -2237,7 +2255,7 @@ abstract class AppLocalizations {
   /// No description provided for @hotspotHint.
   ///
   /// In en, this message translates to:
-  /// **'SparkDrop never toggles the hotspot itself; open system settings.'**
+  /// **'Open system settings to turn on the hotspot.'**
   String get hotspotHint;
 
   /// No description provided for @wifiDirectTitle.
@@ -2357,13 +2375,13 @@ abstract class AppLocalizations {
   /// No description provided for @routeAutoHint.
   ///
   /// In en, this message translates to:
-  /// **'SparkDrop picks the fastest, most stable route'**
+  /// **'Picks the fastest, most stable route'**
   String get routeAutoHint;
 
   /// No description provided for @routePinHint.
   ///
   /// In en, this message translates to:
-  /// **'Pin one route for this device; unpin to return to automatic.'**
+  /// **'Pin one route for this device; unpin to restore automatic.'**
   String get routePinHint;
 
   /// No description provided for @routePickerTitle.
@@ -2399,7 +2417,7 @@ abstract class AppLocalizations {
   /// No description provided for @recommendColdStart.
   ///
   /// In en, this message translates to:
-  /// **'Estimated from the link type; not measured yet'**
+  /// **'Estimated from connection type'**
   String get recommendColdStart;
 
   /// No description provided for @recommendSlower.
@@ -2543,7 +2561,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileHint.
   ///
   /// In en, this message translates to:
-  /// **'Auto adapts; weak Wi-Fi uses fewer streams; fast LAN uses eight.'**
+  /// **'Adapts automatically to link quality.'**
   String get profileHint;
 
   /// No description provided for @autoSelectRoutes.
@@ -2555,7 +2573,7 @@ abstract class AppLocalizations {
   /// No description provided for @autoSelectRoutesHint.
   ///
   /// In en, this message translates to:
-  /// **'Pick the fastest, most stable route; override per device'**
+  /// **'Pick the best route; override per device'**
   String get autoSelectRoutesHint;
 
   /// No description provided for @diagnosticsSparkline.
@@ -2567,7 +2585,7 @@ abstract class AppLocalizations {
   /// No description provided for @conversationNote.
   ///
   /// In en, this message translates to:
-  /// **'Messages are stored on this device · TLS 1.3'**
+  /// **'Messages stay on this device · TLS 1.3'**
   String get conversationNote;
 
   /// No description provided for @conversations.
@@ -2615,7 +2633,7 @@ abstract class AppLocalizations {
   /// No description provided for @noConversationBody.
   ///
   /// In en, this message translates to:
-  /// **'Pair a device or turn on SparkDrop on another machine on the same network.'**
+  /// **'Pair a device or open SparkDrop on another device on the same network.'**
   String get noConversationBody;
 
   /// No description provided for @noMessagesTitle.
@@ -2627,7 +2645,7 @@ abstract class AppLocalizations {
   /// No description provided for @noMessagesBody.
   ///
   /// In en, this message translates to:
-  /// **'Chat or send files like a messaging app. The other device only receives files when it accepts, or automatically when it is a trusted device.'**
+  /// **'Chat or send files directly. Receives need approval unless the device is trusted.'**
   String get noMessagesBody;
 
   /// No description provided for @composerHint.
@@ -2651,7 +2669,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairToChatBody.
   ///
   /// In en, this message translates to:
-  /// **'Chat requires a paired device. You can still send files to {name} without pairing — the receiver will be asked to accept. Pair with a PIN or QR code to enable chat.'**
+  /// **'Chat needs pairing. You can still send files to {name} without pairing.'**
   String pairToChatBody(String name);
 
   /// No description provided for @pairNow.
@@ -2789,7 +2807,7 @@ abstract class AppLocalizations {
   /// No description provided for @trustedAutoHint.
   ///
   /// In en, this message translates to:
-  /// **'Trusted devices with auto-accept enabled receive without prompts.'**
+  /// **'Trusted devices can receive automatically without prompts.'**
   String get trustedAutoHint;
 
   /// No description provided for @sessionActive.
@@ -2831,19 +2849,19 @@ abstract class AppLocalizations {
   /// No description provided for @historyRowHint.
   ///
   /// In en, this message translates to:
-  /// **'Recent sessions kept by the node'**
+  /// **'Recent sessions'**
   String get historyRowHint;
 
   /// No description provided for @devicesRowHint.
   ///
   /// In en, this message translates to:
-  /// **'Pair, forget or inspect known devices'**
+  /// **'Paired and known devices'**
   String get devicesRowHint;
 
   /// No description provided for @connectionRowHint.
   ///
   /// In en, this message translates to:
-  /// **'Local links, Wi-Fi Direct and manual pairing'**
+  /// **'Links, Wi-Fi Direct and manual pairing'**
   String get connectionRowHint;
 
   /// No description provided for @openSettings.
@@ -2897,7 +2915,7 @@ abstract class AppLocalizations {
   /// No description provided for @devicesSegmentMedia.
   ///
   /// In en, this message translates to:
-  /// **'Media'**
+  /// **'Files'**
   String get devicesSegmentMedia;
 
   /// No description provided for @homeTitle.
@@ -2933,7 +2951,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeLead.
   ///
   /// In en, this message translates to:
-  /// **'This machine, live work and what you received.'**
+  /// **'This device, active transfers and received files.'**
   String get homeLead;
 
   /// No description provided for @homeStatusOnline.
@@ -2993,7 +3011,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeNoPeers.
   ///
   /// In en, this message translates to:
-  /// **'No device yet. Pair one, or open SparkDrop on another machine.'**
+  /// **'No devices yet. Pair one or open SparkDrop on another machine.'**
   String get homeNoPeers;
 
   /// No description provided for @homeRecentMediaSection.
@@ -3005,7 +3023,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeRecentMediaHint.
   ///
   /// In en, this message translates to:
-  /// **'Every saved file is checked against disk'**
+  /// **'Saved files are checked automatically'**
   String get homeRecentMediaHint;
 
   /// No description provided for @homeDevicePickerTitle.
@@ -3017,13 +3035,13 @@ abstract class AppLocalizations {
   /// No description provided for @mediaTitle.
   ///
   /// In en, this message translates to:
-  /// **'Received media'**
+  /// **'Received files'**
   String get mediaTitle;
 
   /// No description provided for @mediaSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Saved to disk, checked live'**
+  /// **'Saved on disk, checked live'**
   String get mediaSubtitle;
 
   /// No description provided for @mediaEmptyTitle.
@@ -3035,26 +3053,8 @@ abstract class AppLocalizations {
   /// No description provided for @mediaEmptyBody.
   ///
   /// In en, this message translates to:
-  /// **'Accepted transfers appear here with the folder they were saved to.'**
+  /// **'Received files and their save folders appear here.'**
   String get mediaEmptyBody;
-
-  /// No description provided for @mediaIssuesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Some saved files are gone or changed'**
-  String get mediaIssuesTitle;
-
-  /// No description provided for @mediaIssuesBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{missing} deleted · {changed} changed'**
-  String mediaIssuesBody(int missing, int changed);
-
-  /// No description provided for @mediaSavedTo.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved to'**
-  String get mediaSavedTo;
 
   /// No description provided for @mediaOpen.
   ///
@@ -3092,59 +3092,11 @@ abstract class AppLocalizations {
   /// **'Removed from the list'**
   String get mediaRemoved;
 
-  /// No description provided for @mediaStatusOk.
-  ///
-  /// In en, this message translates to:
-  /// **'On disk'**
-  String get mediaStatusOk;
-
-  /// No description provided for @mediaStatusMissing.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleted'**
-  String get mediaStatusMissing;
-
-  /// No description provided for @mediaStatusModified.
-  ///
-  /// In en, this message translates to:
-  /// **'Changed'**
-  String get mediaStatusModified;
-
-  /// No description provided for @mediaStatusUnknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Unverified'**
-  String get mediaStatusUnknown;
-
   /// No description provided for @mediaReceivedAt.
   ///
   /// In en, this message translates to:
   /// **'Received {when}'**
   String mediaReceivedAt(String when);
-
-  /// No description provided for @mediaAllItemsOk.
-  ///
-  /// In en, this message translates to:
-  /// **'All files match what was received'**
-  String get mediaAllItemsOk;
-
-  /// No description provided for @mediaItemMissing.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleted from disk'**
-  String get mediaItemMissing;
-
-  /// No description provided for @mediaItemModified.
-  ///
-  /// In en, this message translates to:
-  /// **'Size or date changed'**
-  String get mediaItemModified;
-
-  /// No description provided for @mediaItemUnknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Received before file checks existed'**
-  String get mediaItemUnknown;
 
   /// No description provided for @trustedTitle.
   ///

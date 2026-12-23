@@ -1,6 +1,6 @@
 # SparkDrop — Kế hoạch UI/UX
 
-> Trạng thái: **v2.3 — ba tab (Trang chủ · Thiết bị/Đa phương tiện · Cài đặt),
+> Trạng thái: **v2.3 — ba tab (Trang chủ · Thiết bị/Tệp · Cài đặt),
 > hội thoại tạm thời, media kiểm chứng trên đĩa, card tự responsive**.
 > Phạm vi đã kiểm chứng: Windows (build + widget test); Android đã cập nhật mã
 > Dart nhưng chưa build/chạy lại APK sau thay đổi giao diện này. macOS/iOS vẫn
@@ -25,7 +25,7 @@ thương hiệu duy nhất.
 1. **Ba tab, không thừa.** `Trang chủ` (`/`) là bảng điều khiển ngắn: trạng
    thái máy, việc đang chạy, thiết bị gần đây và tệp nhận gần đây. `Thiết bị`
    (`/devices`) giống tab danh sách bạn trong app nhắn tin — danh sách máy và
-   luồng hội thoại, chuyển sang segment **Đa phương tiện** để xem tệp đã nhận.
+   luồng hội thoại, chuyển sang segment **Tệp** để xem tệp đã nhận.
    `Cài đặt` (`/settings`) là tab thứ ba. Màn phụ (lịch sử, thiết bị tin cậy,
    kết nối, chẩn đoán) mở từ Cài đặt hoặc từ ngữ cảnh hội thoại.
 2. **Gửi file như nhắn tin.** Mỗi thiết bị là một hội thoại; gửi file bằng hành
@@ -40,11 +40,11 @@ thương hiệu duy nhất.
 5. **Tệp nhận nằm ở thư mục công khai.** Mặc định desktop là
    `Downloads/SparkDrop`; Android công bố từ vùng đệm riêng sang
    `Download/SparkDrop` hoặc thư mục SAF người dùng chọn.
-6. **Đa phương tiện có kiểm chứng.** Mỗi lần nhận xong, Rust lưu tên, đường dẫn,
-   kích thước và mtime của từng mục cấp cao nhất vào SQLite; tab Đa phương tiện
-   hỏi lại Rust trạng thái hiện tại và báo **Còn nguyên**, **Đã xoá** hoặc
-   **Đã thay đổi** như lịch sử tải xuống của trình duyệt. Flutter không tự đọc
-   tệp để kiểm tra.
+6. **Tệp có kiểm chứng.** Mỗi lần nhận xong, Rust lưu tên, đường dẫn,
+   kích thước và mtime của từng mục cấp cao nhất vào SQLite; tab Tệp
+   hỏi lại Rust trạng thái hiện tại. Mục còn nguyên không hiện nhãn trạng thái;
+   mục bị xoá hoặc thay đổi bị gạch ngang và vô hiệu hoá thẻ cùng thao tác mở.
+   Flutter không tự đọc tệp để kiểm tra.
 7. **Phẳng và rõ.** Không gradient, không glass, không glow lớn. Phân cấp bằng
    màu nền, viền, khoảng trắng và token trong `lib/core/theme/tokens.dart`.
 8. **Card tự responsive.** Mỗi card đo bề rộng của chính nó bằng `LayoutBuilder`
@@ -186,9 +186,9 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 | Chiều rộng | Điều hướng | Nội dung |
 |---|---|---|
 | `< 880` | Bottom `NavigationBar` 3 tab | Một cột; tab Thiết bị dùng dải thiết bị cuộn ngang (`ConversationPeerTile` compact) trên luồng hội thoại |
-| `≥ 880` | `NavigationRail` 3 tab, logo ở đầu rail | Tab Thiết bị: sidebar hội thoại 304 px + luồng hội thoại; Trang chủ và Đa phương tiện dùng tối đa 1100 px |
+| `≥ 880` | `NavigationRail` 3 tab, logo ở đầu rail | Tab Thiết bị: sidebar hội thoại 304 px + luồng hội thoại; Trang chủ và Tệp dùng tối đa 1100 px |
 
-- `PageScroll` sở hữu gutter, max width và scroll cho Trang chủ, Đa phương tiện
+- `PageScroll` sở hữu gutter, max width và scroll cho Trang chủ, Tệp
   và các màn phụ.
 - `AppShell` dựng rail ở cửa sổ rộng, bottom bar ở cửa sổ hẹp, cộng một top bar
   gọn (logo, trạng thái node, tên máy). Không còn nút Cài đặt riêng vì Cài đặt
@@ -197,7 +197,7 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
   `SubPageScaffold`: `Scaffold` + thanh 56 px có nút quay lại, để chúng không
   trông như tab thứ tư và vẫn có `Material` cho ink khi rời khỏi shell.
 - Tab Thiết bị dùng `IndexedStack`: segment **Thiết bị** giữ `ConversationsView`
-  (dải thiết bị + luồng dưới 880, hai cột từ 880), segment **Đa phương tiện** giữ
+  (dải thiết bị + luồng dưới 880, hai cột từ 880), segment **Tệp** giữ
   `MediaView`; chuyển segment không mất vị trí cuộn hay thiết bị đang chọn.
 - Ba tab chính là ba branch của `StatefulShellRoute.indexedStack`; branch chỉ
   được dựng lần đầu khi mở tab, sau đó giữ nguyên state (cuộn, thiết bị, segment)
@@ -221,12 +221,13 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
     rộng; hàng hành động xuống dòng thay vì tràn.
   - `ConversationPeerTile`: biến thể compact cho dải ngang và biến thể hàng
     cho sidebar.
-  - `MediaView`/`MediaStatusBadge`: card tệp thu badge và bỏ bớt metadata khi
-    dưới `SparkBreakpoints.compact`; hàng hành động xuống dòng.
+  - `MediaView`: card tệp gọn lại ở màn hình hẹp, bỏ metadata phụ; hàng hành
+    động xuống dòng. Mục không còn dùng được bị gạch ngang và vô hiệu hoá thẻ,
+    không thêm badge hay dòng lý do.
 - Các trang phụ vẫn giữ quy tắc cũ: hai cột Send từ 900 px, hàng cài đặt xuống
   dòng khi hẹp, gauge chẩn đoán co theo card, bảng interface ellipsis.
 - Trạng thái rỗng: chưa có thiết bị thì tab Thiết bị hiện `EmptyState` với hành
-  động ghép đôi; chưa có tệp nhận thì tab Đa phương tiện hiện `EmptyState` kèm
+  động ghép đôi; chưa có tệp nhận thì tab Tệp hiện `EmptyState` kèm
   nút mở thư mục nhận.
 
 ### 7.1. Đồng hồ và khung màn hình đặc biệt
@@ -265,7 +266,7 @@ Curve: `standard (0.2,0,0,1)`, `decelerate (0,0,0,1)`,
 | Trạng thái | `StatusPill`, `PulseDot`, `EmptyState`, `SparkProgressRing`, `SpeedSparkline` |
 | Dữ liệu | `DeviceCard`, `TransferCard`, `SparkAdaptiveGrid`, fingerprint mono, badge tin cậy |
 | Hội thoại | `ConversationPeerTile`, `IncomingOfferCard` (Nhận/Từ chối inline), `ChatReceiptCard` |
-| Đa phương tiện | `MediaView` (tab) + `MediaStatusBadge` (Còn nguyên/Đã xoá/Đã thay đổi/Chưa xác minh) |
+| Tệp | `MediaView` (tab) + `mediaItemIcon` (icon theo loại tệp) |
 | Thương hiệu | `SparkLogo`, `SparkWordmark` |
 | Lớp phủ | `AlertDialog` giới hạn `SparkSizes.dialogMax`, `PairDeviceDialog`, `WatchPairSheet`, `PeerProbeSheet` |
 
@@ -313,24 +314,30 @@ cầu nhận đến hiển thị inline trong hội thoại của thiết bị g
 - Thông báo ngoài app do `NotificationService` quyết định: bật/tắt tổng, lời mời
   nhận, hoàn tất/lỗi, chỉ khi chạy nền; chống trùng theo phiên và sự kiện.
 
-### 8.5. Đa phương tiện đã nhận
+### 8.5. Tệp đã nhận
 
 - Bảng `transfers` (schema v4) có cột `items`: JSON các mục cấp cao nhất của
-  phiên nhận — `name`, `path`, `size`, `modified_at`, `dir`. Chỉ lưu mục gốc,
-  nên một thư mục 100 000 tệp vẫn là một dòng.
+  phiên nhận — `name`, `path`, `size`, `modified_at`, `dir`, `external`. Chỉ lưu
+  mục gốc, nên một thư mục 100 000 tệp vẫn là một dòng.
 - Lệnh node `media_list` chỉ trả phiên **nhận đã hoàn tất**, mỗi mục kèm trạng
   thái hiện tại:
   - `ok` — còn tệp và kích thước/mtime khớp lúc nhận (thư mục chỉ cần còn tồn
-    tại và vẫn là thư mục).
+    tại và vẫn là thư mục); mục `external` (SAF/MediaStore/đường dẫn tương đối)
+    luôn `ok` vì Rust không stat được.
   - `missing` — không còn trên đĩa.
   - `modified` — kích thước hoặc mtime đã đổi, hoặc tệp thành thư mục.
-  - `unknown` — bản ghi cũ trước schema v4, không có metadata để so.
-- Trang chủ hiện 4 mục gần nhất; tab Đa phương tiện hiện đầy đủ, kèm banner
-  tổng hợp khi có tệp bị xoá/đổi và đường dẫn đã lưu cho từng phiên.
+  - `unknown` — bản ghi cũ trước schema v4, không có metadata để so; không bị
+    coi là đã xoá.
+- Trang chủ hiện 4 mục gần nhất; tab Tệp hiện đầy đủ, kèm đường dẫn
+  đã lưu cho từng phiên. Giao diện không hiện badge hay lý do trạng thái: mục
+  còn nguyên giữ nguyên, mục bị xoá/đổi bị gạch ngang text và vô hiệu hoá thẻ.
 - Hành động: **Mở** tệp đầu tiên, **Mở thư mục** tại `save_path`, **Xoá** bản
-  ghi khỏi danh sách qua `history_remove` (không xoá tệp). Xoá có xác nhận.
-- Android: nội dung thật được công bố sang `Download/SparkDrop` hoặc SAF, còn
-  Rust kiểm tra bản trong vùng đệm riêng; trạng thái mô tả bản mà node đã ghi.
+  ghi khỏi danh sách qua `history_remove` (không xoá tệp). Xoá có xác nhận;
+  mục không còn dùng được bị khoá các thao tác mở.
+- Android: nội dung thật được công bố sang `Download/SparkDrop` hoặc SAF;
+  `receive_relocate` cập nhật `save_path`/`items` sang đích hiển thị trước khi
+  bản tạm trong vùng đệm riêng bị xoá, nên trạng thái và thao tác mở phản ánh
+  tệp người dùng thấy.
 
 ---
 
@@ -347,8 +354,8 @@ cầu nhận đến hiển thị inline trong hội thoại của thiết bị g
   nếu không còn hoạt động.
 - **Yêu cầu nhận:** thẻ inline chờ người dùng chọn Nhận/Từ chối; thiết bị tin
   cậy có auto-accept được nhận tự động và không hiện thẻ chờ.
-- **Tệp đã nhận:** badge trạng thái + đường dẫn; tệp bị xoá/đổi hiện banner
-  tổng hợp ở đầu tab và dòng lý do trên đúng mục đó.
+- **Tệp đã nhận:** đường dẫn lưu hiển thị bình thường; không badge hay banner
+  lý do. Tệp bị xoá/đổi bị gạch ngang text và vô hiệu hoá thẻ cùng nút mở.
 
 ---
 
@@ -365,10 +372,11 @@ cầu nhận đến hiển thị inline trong hội thoại của thiết bị g
 
 ## 11. Tiêu chí nghiệm thu
 
-- [x] Ba tab: Trang chủ, Thiết bị/Đa phương tiện, Cài đặt; rail ở cửa sổ rộng,
+- [x] Ba tab: Trang chủ, Thiết bị/Tệp, Cài đặt; rail ở cửa sổ rộng,
   bottom bar ở cửa sổ hẹp; Cài đặt không còn là nút riêng trên top bar.
-- [x] Tab Đa phương tiện liệt kê tệp đã nhận kèm đường dẫn lưu và trạng thái
-  Còn nguyên/Đã xoá/Đã thay đổi/Chưa xác minh do Rust kiểm tra trên đĩa.
+- [x] Tab Tệp liệt kê tệp đã nhận kèm đường dẫn lưu; mục còn nguyên
+  không có nhãn trạng thái, mục bị xoá/thay đổi bị gạch ngang và khoá thao tác
+  do Rust kiểm tra trên đĩa.
 - [x] Gửi file theo luồng nhắn tin; yêu cầu nhận hiển thị inline và chỉ nhận
   khi đồng ý hoặc thiết bị tin cậy bật auto-accept.
 - [x] Kết thúc phiên hủy giao dịch, từ chối yêu cầu chờ và xóa lịch sử của

@@ -156,6 +156,30 @@ class NodeService {
     return _asMap(data)['path'] as String? ?? '';
   }
 
+  /// Relocates a completed receive's history/media record to the visible
+  /// files it was published to. Returns the source paths that were matched and
+  /// updated; callers may delete only those staging sources.
+  Future<List<String>> relocateReceive({
+    required String session,
+    required List<PublishedSource> items,
+    String? target,
+  }) async {
+    if (items.isEmpty) return const [];
+    final data = _asMap(
+      await call('receive_relocate', {
+        'session': session,
+        'target': ?target,
+        'items': [for (final item in items) item.toJson()],
+      }),
+    );
+    final sources = data['sources'];
+    if (sources is! List) return const [];
+    return [
+      for (final source in sources)
+        if (source is String && source.isNotEmpty) source,
+    ];
+  }
+
   Future<List<TrustedDeviceInfo>> trustedList() async {
     final data = await call('trusted_list');
     if (data is! List) return const [];
@@ -297,14 +321,14 @@ class NodeService {
     return sdPickPaths(folders: folders, multiple: multiple);
   }
 
-  Future<void> openPath(String path) async {
+  Future<bool> openPath(String path) async {
     if (PlatformIntegration.isAndroid) {
-      await PlatformIntegration.openPath(path);
-      return;
+      return PlatformIntegration.openPath(path);
     }
     await ensureInitialized();
     final error = await sdOpenPath(path: path);
     if (error.isNotEmpty) throw NodeException(error);
+    return true;
   }
 
   static Map<String, dynamic> _asMap(dynamic value) =>
