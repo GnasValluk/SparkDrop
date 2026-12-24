@@ -18,6 +18,16 @@
   thiếu sau khi xoá bản tạm; mở tệp/thư mục và lịch sử trỏ đúng đích hiển thị.
   Nút **Lưu vào Downloads** trong lịch sử sao theo từng mục filesystem và bỏ qua
   đích content URI đã hiển thị sẵn.
+- **Khôi phục hàng chờ xuất bản sau khi tiến trình bị dừng:** khi khởi động,
+  các phiên nhận đã hoàn tất mà mục vẫn nằm trong vùng đệm riêng (ví dụ tiến
+  trình bị dừng giữa lúc Rust ghi hoàn tất và Dart kịp lưu hàng chờ) được đưa
+  lại vào hàng chờ xuất bản. Hàng cũ không có `items` được giữ nguyên để không
+  sao lặp lịch sử trước 0.5.5. Quyền SAF đầy đủ đọc+ghi được ưu tiên khi lưu,
+  và thư mục SAF sao dở dang được xoá sạch trước khi thử lại.
+- **Chọn thư mục nhận xin lại quyền khi cần:** sau khi người dùng chọn thư mục
+  ở màn hình chính, Cài đặt hoặc phần khởi đầu, các phiên chờ xuất bản được thử
+  lại ngay và được phép xin lại quyền lưu trữ trên Android 7–9; trước đây lần
+  thử lại sau khi từng từ chối quyền không hiện lại hộp thoại.
 - **Trạng thái media gọn hơn:** mục còn nguyên không còn badge hay nhãn trạng
   thái; mục bị xoá hoặc thay đổi được gạch ngang tiêu đề, metadata và đường
   dẫn, đồng thời vô hiệu hoá thẻ, nút **Mở** và **Mở thư mục**. Bỏ banner tổng
@@ -39,7 +49,10 @@
 - Kiểm thử Rust cho `receive_relocate` (khớp nguồn, giữ root lỗi, đích
   `external`, `save_path` theo `target`) và `relocate_transfer`.
 - Kiểm thử Flutter cho ánh xạ `published`/`target`, `HistoryEntry.items`, trạng
-  thái media gọn và kiểm tra URL trước khi mở trình duyệt.
+  thái media gọn, khôi phục hàng chờ xuất bản từ lịch sử và kiểm tra URL trước
+  khi mở trình duyệt.
+- Lần chọn thư mục thủ công thử lại xuất bản kèm `prompt: true` để xin lại
+  quyền lưu trữ trên Android 7–9.
 
 ## [0.5.4] - 2026-12-18
 

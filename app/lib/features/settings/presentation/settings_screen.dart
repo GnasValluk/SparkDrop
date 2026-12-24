@@ -491,7 +491,7 @@ class SettingsScreen extends ConsumerWidget {
         final name = picked.name;
         if (name == null) return;
         await ref.read(receiveFolderProvider.notifier).set(name);
-        ref.read(nodeProvider.notifier).retryPublishes();
+        ref.read(nodeProvider.notifier).retryPublishes(prompt: true);
         return;
       }
       final paths = await NodeService.instance.pickPaths(

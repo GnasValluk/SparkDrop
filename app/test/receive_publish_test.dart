@@ -198,6 +198,83 @@ void main() {
     expect(entry.items.last.external, isTrue);
   });
 
+  test('recovery finds completed receives still in Android staging only', () {
+    final root = [
+      '/storage',
+      'emulated',
+      '0',
+      'Android',
+      'data',
+      'app',
+    ].join(separator);
+    final staging = '$root${separator}Download${separator}SparkDrop';
+    final staged = MediaItem(
+      name: 'photo.jpg',
+      path: '$staging${separator}photo.jpg',
+      size: 10,
+      dir: false,
+      status: 'ok',
+    );
+    final moved = MediaItem(
+      name: 'note.txt',
+      path: 'content://doc/note.txt',
+      size: 5,
+      dir: false,
+      status: 'ok',
+      external: true,
+    );
+    HistoryEntry entry({
+      String state = 'completed',
+      String direction = 'receive',
+      bool active = false,
+      List<MediaItem> items = const [],
+    }) {
+      return HistoryEntry(
+        sessionId: 's-1',
+        peerId: 'p-1',
+        peerName: 'Laptop',
+        direction: direction,
+        state: state,
+        totalBytes: 10,
+        bytesDone: 10,
+        fileCount: items.length,
+        filesDone: items.length,
+        startedAt: 1,
+        items: items,
+        active: active,
+      );
+    }
+
+    expect(recoverablePublishSources(entry(items: [staged, moved]), staging), [
+      staged.path,
+    ]);
+    expect(
+      recoverablePublishSources(entry(items: [staged]), '$staging$separator'),
+      [staged.path],
+    );
+    expect(recoverablePublishSources(entry(items: [moved]), staging), isEmpty);
+    expect(recoverablePublishSources(entry(), staging), isEmpty);
+    expect(
+      recoverablePublishSources(
+        entry(state: 'failed', items: [staged]),
+        staging,
+      ),
+      isEmpty,
+    );
+    expect(
+      recoverablePublishSources(
+        entry(direction: 'send', items: [staged]),
+        staging,
+      ),
+      isEmpty,
+    );
+    expect(
+      recoverablePublishSources(entry(active: true, items: [staged]), staging),
+      isEmpty,
+    );
+    expect(recoverablePublishSources(entry(items: [staged]), ''), isEmpty);
+  });
+
   test('unknown legacy media is not treated as deleted', () {
     const item = MediaItem(
       name: 'legacy.bin',

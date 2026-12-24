@@ -101,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final name = picked.name;
       if (name == null) return;
       await ref.read(receiveFolderProvider.notifier).set(name);
-      ref.read(nodeProvider.notifier).retryPublishes();
+      ref.read(nodeProvider.notifier).retryPublishes(prompt: true);
     } catch (error) {
       if (mounted) {
         showSparkNotice(

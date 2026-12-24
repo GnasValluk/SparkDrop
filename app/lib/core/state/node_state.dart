@@ -145,6 +145,26 @@ class _PendingReceivePublish {
   }
 }
 
+/// Completed receives whose item paths are still under app-private Android
+/// staging were never confirmed published — for example when the process died
+/// between Rust recording completion and Dart persisting the publish queue.
+/// History rows without item metadata are legacy rows and are left alone.
+@visibleForTesting
+List<String> recoverablePublishSources(HistoryEntry entry, String stagingRoot) {
+  if (entry.sent || entry.active || entry.state != 'completed') {
+    return const [];
+  }
+  if (stagingRoot.isEmpty || entry.items.isEmpty) return const [];
+  final separator = Platform.pathSeparator;
+  final root = stagingRoot.endsWith(separator)
+      ? stagingRoot
+      : '$stagingRoot$separator';
+  return [
+    for (final item in entry.items)
+      if (!item.external && item.path.startsWith(root)) item.path,
+  ];
+}
+
 /// Resolve the staged source paths a completed receive wrote.
 ///
 /// Rust stores the single-root path already joined into `savePath`; for
@@ -196,6 +216,7 @@ class NodeController extends Notifier<NodeState> {
       <String, _PendingReceivePublish>{};
   bool _publishesLoaded = false;
   bool _publishPumpRunning = false;
+  String _androidStagingRoot = '';
   bool _promptOnNextPublish = false;
   int _publishNextAttemptAt = 0;
   int _publishFailures = 0;
@@ -253,6 +274,7 @@ class NodeController extends Notifier<NodeState> {
         await PlatformIntegration.acquireMulticast();
         final paths = await PlatformIntegration.paths();
         if (paths != null) {
+          _androidStagingRoot = paths.receiveDir;
           config['receive_dir'] = paths.receiveDir;
           config['identity'] = paths.identityPath;
           config['store'] = paths.storePath;
@@ -296,6 +318,7 @@ class NodeController extends Notifier<NodeState> {
           text: _lastForegroundText!,
         );
         _syncPublishState();
+        unawaited(_recoverPendingReceives());
         unawaited(PlatformIntegration.prepareReceiveDestination());
         unawaited(_pumpPublishes());
       }
@@ -690,6 +713,42 @@ class NodeController extends Notifier<NodeState> {
       // Chat alerting is best-effort; the persisted unread badge still works.
     } finally {
       _chatNotifyRunning = false;
+    }
+  }
+
+  /// Re-queue completed receives that still have item paths in Android staging
+  /// but never made it into the persisted publish queue (the process can die
+  /// between Rust completing the receive and Dart's next poll).
+  Future<void> _recoverPendingReceives() async {
+    if (!PlatformIntegration.isAndroid ||
+        _disposed ||
+        _androidStagingRoot.isEmpty) {
+      return;
+    }
+    try {
+      final history = await NodeService.instance.history();
+      if (_disposed) return;
+      var added = false;
+      for (final entry in history) {
+        if (_pendingPublishes.containsKey(entry.sessionId) ||
+            _publishedReceives.contains(entry.sessionId)) {
+          continue;
+        }
+        final sources = recoverablePublishSources(entry, _androidStagingRoot);
+        if (sources.isEmpty) continue;
+        _pendingPublishes[entry.sessionId] = _PendingReceivePublish(
+          entry.sessionId,
+          sources,
+        );
+        added = true;
+      }
+      if (!added) return;
+      _publishNextAttemptAt = 0;
+      _syncPublishState();
+      _persistPublishState();
+      unawaited(_pumpPublishes());
+    } catch (error) {
+      debugPrint('sparkdrop: recover pending receives failed: $error');
     }
   }
 

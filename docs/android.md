@@ -145,10 +145,13 @@ bằng `takePersistableUriPermission` và lưu URI trong
   `pending_receives` và danh sách `published_receives` được lưu trong
   `SharedPreferences`, tự thử lại theo backoff (30 s khi bị từ chối quyền) kể
   cả sau khởi động lại, và chỉ gửi lại các root còn thiếu khi một phần đã
-  thành công. Chỉ root của phiên vừa xong được sao (đường dẫn một root không bị
-  ghép lặp thành `<root>/<root>`), nên phiên cũ trong vùng đệm không bị nhân
-  bản. Khi chọn thư mục mới trong onboarding/Cài đặt, hàng đợi được thử lại
-  ngay.
+  thành công. Khi khởi động, lịch sử cũng được quét để đưa lại các phiên nhận
+  đã xong nhưng mục vẫn nằm trong vùng đệm (trường hợp tiến trình bị dừng giữa
+  lúc Rust ghi hoàn tất và Dart kịp lưu `pending_receives`); hàng cũ không có
+  `items` được bỏ qua để không sao lặp lịch sử trước 0.5.5. Chỉ root của phiên
+  vừa xong được sao (đường dẫn một root không bị ghép lặp thành `<root>/<root>`),
+  nên phiên cũ trong vùng đệm không bị nhân bản. Khi chọn thư mục mới trong
+  onboarding/Cài đặt, hàng đợi được thử lại ngay.
 - Cây SAF không cần `WRITE_EXTERNAL_STORAGE`, kể cả trên Android 7–9 (API ≤ 28).
   Quyền bộ nhớ cũ chỉ được xin khi thực sự ghi vào `Download/SparkDrop` công
   khai, nên từ chối quyền vẫn không làm mất tệp trong thư mục đã chọn. Khi
@@ -166,11 +169,11 @@ bằng `takePersistableUriPermission` và lưu URI trong
   và `publishError` vào trạng thái node: màn hình chính hiện banner cảnh báo kèm
   nút **Chọn thư mục**, đồng thời phát thông báo trong ứng dụng. Hàng đợi vẫn
   tiếp tục thử lại theo backoff nên không còn thất bại im lặng.
-- Quyền ghi cây SAF được giữ lâu dài bằng `takePersistableUriPermission`; nếu
-  picker Android 7 chỉ trả cờ quyền thiếu, ứng dụng thử lại với cả đọc + ghi.
-  Provider không hỗ trợ quyền lâu dài vẫn dùng được grant tạm trong phiên hiện
-  tại; URI con do `createDocument` trả về được chuẩn hoá lại dạng tree để ghi
-  được thư mục lồng nhau.
+- Quyền ghi cây SAF được giữ lâu dài bằng `takePersistableUriPermission`; ứng
+  dụng thử cờ đọc + ghi đầy đủ trước, kể cả khi picker Android 7 chỉ trả cờ
+  quyền thiếu, rồi mới lùi về cờ picker đã cấp. Provider không hỗ trợ quyền lâu
+  dài vẫn dùng được grant tạm trong phiên hiện tại; URI con do `createDocument`
+  trả về được chuẩn hoá lại dạng tree để ghi được thư mục lồng nhau.
 - Máy không có `DocumentsUI` (một số Wear OS / Android 7 tuỳ biến) báo
   `unavailable` thay vì crash; ứng dụng hiện thông báo và giữ thư mục mặc định.
   Người dùng bấm huỷ picker thì không hiện thông báo này.
@@ -210,7 +213,8 @@ dòng nhận đã xong sẽ mở thư mục nhận hiển thị (không mở th�
   đang dùng được.
 - Thư mục được duyệt đệ quy; tên trùng được đổi hậu tố, bản cũ không bị ghi đè.
   Nếu một lần sao chép lỗi giữa đường, các URI/tệp vừa tạo trong lần đó được
-  xoá lại trước khi báo đường dẫn lỗi để lần thử sau không nhân bản.
+  xoá lại trước khi báo đường dẫn lỗi để lần thử sau không nhân bản; với cây
+  SAF, shell duyệt và xoá cả cây con của thư mục vừa tạo dở.
 - Thư mục rỗng trên API 29+: `MediaStore` không có dòng cho thư mục nên shell
   thử tạo trực tiếp dưới `Download/SparkDrop`; nếu provider chặn, lỗi được báo
   thật và phiên vẫn nằm trong hàng đợi thử lại, không bị tính là đã xuất bản.

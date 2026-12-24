@@ -99,7 +99,6 @@ class MainActivity : FlutterActivity() {
         val failed = mutableListOf<String>()
         val processed = mutableSetOf<String>()
         val mappings = mutableListOf<Map<String, Any?>>()
-        val verifiedSources = mutableListOf<String>()
         var lastError: String? = null
         var permissionDenied = false
         var reply: Any? = null
@@ -545,10 +544,13 @@ class MainActivity : FlutterActivity() {
     private fun persistTreePermission(uri: Uri, grantedFlags: Int): Boolean {
         val fullFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        // Try the full read+write grant first even when the picker reported
+        // only one flag: some Android 7 pickers return a partial `data.flags`
+        // yet accept the combined persistable grant.
         val candidates = if (grantedFlags == 0 || grantedFlags == fullFlags) {
             listOf(fullFlags)
         } else {
-            listOf(grantedFlags, fullFlags)
+            listOf(fullFlags, grantedFlags)
         }
         for (flags in candidates) {
             try {
@@ -863,6 +865,11 @@ class MainActivity : FlutterActivity() {
                 ?.use { cursor ->
                     if (cursor.moveToFirst()) return cursor.getString(0)
                 }
+        }
+        if (DocumentsContract.isTreeUri(uri)) {
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+            val relative = docId?.substringAfter(':', docId)?.trim('/')
+            if (!relative.isNullOrBlank()) return relative.substringAfterLast('/')
         }
         return uri.lastPathSegment
     }
@@ -1250,7 +1257,7 @@ class MainActivity : FlutterActivity() {
                             targetDir != null -> copyIntoDirectory(source, targetDir, "")
                             else -> saveToPublicDownloads(source, "")
                         }
-                        val ok = written.saved.isNotEmpty() || source.isDirectory
+                        val ok = written.saved.isNotEmpty()
                         synchronized(publish.lock) {
                             if (!publish.cancelled) {
                                 if (!ok) {
@@ -1674,7 +1681,7 @@ class MainActivity : FlutterActivity() {
                     name = dirName,
                 )
             } catch (error: Exception) {
-                runCatching { DocumentsContract.deleteDocument(contentResolver, dir) }
+                deleteDocumentTree(treeUri, dir)
                 throw error
             }
         }
@@ -1696,6 +1703,39 @@ class MainActivity : FlutterActivity() {
             runCatching { DocumentsContract.deleteDocument(contentResolver, doc) }
             throw error
         }
+    }
+
+    /**
+     * Remove a partially copied SAF directory, including children that the
+     * provider's deleteDocument may refuse to remove while the folder is not
+     * empty. Keeping no partial tree makes the queued retry start cleanly
+     * instead of creating `Folder (1)` beside a failed first attempt.
+     */
+    private fun deleteDocumentTree(treeUri: Uri, document: Uri) {
+        val parentId = runCatching { DocumentsContract.getDocumentId(document) }.getOrNull()
+        if (parentId != null) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+            val childUris = mutableListOf<Uri>()
+            runCatching {
+                contentResolver.query(
+                    children,
+                    arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.takeIf { it.isNotBlank() }?.let { childId ->
+                            childUris.add(
+                                DocumentsContract.buildDocumentUriUsingTree(treeUri, childId),
+                            )
+                        }
+                    }
+                }
+            }
+            for (child in childUris) deleteDocumentTree(treeUri, child)
+        }
+        runCatching { DocumentsContract.deleteDocument(contentResolver, document) }
     }
 
     /**
