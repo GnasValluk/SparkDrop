@@ -31,10 +31,10 @@ Latest builds: [GitHub Releases](https://github.com/GnasValluk/SparkDrop/release
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows 10/11 x64 / ARM64 | `SparkDrop-0.5.5.exe` | Single file; setup on first launch; unsigned (SmartScreen → More info → Run anyway) |
-| Android 7.0+ | `SparkDrop-0.5.5-android.apk` | ARMv7, ARM64, x86_64; debug-signed |
-| macOS 11+ | `SparkDrop-0.5.5-macos.zip` | Universal; unsigned, right-click → Open |
-| iOS Simulator | `SparkDrop-0.5.5-ios-simulator.zip` | `Runner.app` for Appetize.io / Xcode Simulator |
+| Windows 10/11 x64 / ARM64 | `SparkDrop-0.5.6.exe` | Single file; setup on first launch; unsigned (SmartScreen → More info → Run anyway) |
+| Android 7.0+ | `SparkDrop-0.5.6-android.apk` | ARMv7, ARM64, x86_64; debug-signed |
+| macOS 11+ | `SparkDrop-0.5.6-macos.zip` | Universal; unsigned, right-click → Open |
+| iOS Simulator | `SparkDrop-0.5.6-ios-simulator.zip` | `Runner.app` for Appetize.io / Xcode Simulator |
 
 `SHA256SUMS.txt` is attached to every release.
 
@@ -55,9 +55,9 @@ Latest builds: [GitHub Releases](https://github.com/GnasValluk/SparkDrop/release
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | Released 0.5.5 |
+| Windows 10/11 x64 | Released 0.5.6 |
 | Windows 11 ARM64 | Runs x64 build under emulation |
-| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.5.5; on-device run pending for this build |
+| Android 7.0+ (ARMv7, ARM64, x86_64) | Released 0.5.6; on-device run pending for this build |
 | Wear OS / small frames | Widget-tested; physical watch testing pending |
 | macOS 11+ (arm64, x86_64) | CI preview build; compile-verified, hardware testing pending |
 | iOS 13+ Simulator | CI preview build; device signing pending |

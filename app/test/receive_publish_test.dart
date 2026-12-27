@@ -275,6 +275,23 @@ void main() {
     expect(recoverablePublishSources(entry(items: [staged]), ''), isEmpty);
   });
 
+  test('direct receives outside staging are not published a second time', () {
+    final staging = ['stage', 'SparkDrop'].join(separator);
+    final staged = ['stage', 'SparkDrop', 'photo.jpg'].join(separator);
+    final direct = [
+      'storage',
+      'emulated',
+      '0',
+      'Download',
+      'SparkDrop',
+      'photo.jpg',
+    ].join(separator);
+    expect(stagedPublishSources([staged, direct], staging), [staged]);
+    expect(stagedPublishSources([direct], staging), isEmpty);
+    expect(stagedPublishSources([direct], '$staging$separator'), isEmpty);
+    expect(stagedPublishSources([staged], ''), isEmpty);
+  });
+
   test('unknown legacy media is not treated as deleted', () {
     const item = MediaItem(
       name: 'legacy.bin',

@@ -39,6 +39,7 @@ async fn chat_roundtrips_and_respects_rejection() {
     let options = Arc::new(InboundOptions {
         device_name: "receiver".into(),
         out_dir: dir.path().join("received"),
+        out_dir_provider: None,
         conflict: ConflictPolicy::Rename,
         max_bytes: sparkdrop_net::DEFAULT_MAX_BYTES,
         max_items: sparkdrop_net::DEFAULT_MAX_ITEMS,
@@ -146,6 +147,7 @@ async fn receiver_cancel_reaches_sender_and_ends_the_session() {
     let options = Arc::new(InboundOptions {
         device_name: "receiver".into(),
         out_dir: out_dir.clone(),
+        out_dir_provider: None,
         conflict: ConflictPolicy::Rename,
         max_bytes: sparkdrop_net::DEFAULT_MAX_BYTES,
         max_items: sparkdrop_net::DEFAULT_MAX_ITEMS,

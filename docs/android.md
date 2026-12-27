@@ -87,15 +87,24 @@ Rust không dựa vào biến môi trường trên Android. Dart lấy từ `Mai
   nhận đã chọn hoặc `Download/SparkDrop` công khai qua cùng đường xuất bản có
   cấu trúc; ứng dụng chỉ báo thành công kèm đường dẫn thư mục hiển thị sau khi
   bản sao thực sự ghi xong, còn lỗi quyền/ghi được báo rõ trong thông báo.
-- `receiveDir`: `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop` — vùng đệm
-  riêng của ứng dụng, không cần quyền bộ nhớ. Phiên nhận xong được tự động sao
-  sang thư mục đích người dùng chọn (mặc định `Download/SparkDrop`) để trình
-  quản lý tệp nào cũng thấy; sau khi lịch sử/media được chuyển sang đích hiển
-  thị, bản sao tạm đã xác minh trong vùng đệm được xoá.
-- `cacheDir`: bản sao tạm của file chọn qua SAF trước khi gửi.
+- `receiveDir`: thư mục Rust ghi tệp nhận. Trên Android 7–9 (API ≤ 28) khi đã có
+  `WRITE_EXTERNAL_STORAGE`, đây là đích hiển thị trực tiếp: thư mục SAF đã chọn
+  nếu ánh xạ được sang filesystem, hoặc `Download/SparkDrop` khi chưa chọn hay
+  grant đã mất. Ở API khác hoặc khi chưa có quyền, đây là vùng đệm riêng
+  `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop`; phiên nhận xong được tự
+  động sao sang thư mục đích người dùng chọn (mặc định `Download/SparkDrop`) để
+  trình quản lý tệp nào cũng thấy, rồi bản sao tạm đã xác minh được xoá.
+- `stagingDir`: vùng đệm riêng `getExternalFilesDir(DIRECTORY_DOWNLOADS)/SparkDrop`.
+  Dart chỉ đưa các nguồn nằm trong thư mục này vào hàng chờ xuất bản, nên phiên
+  nhận trực tiếp vào thư mục hiển thị không bị sao thêm lần nữa.
+- `cacheDir`: bản sao tạm của file chọn qua SAF trước khi gửi (chỉ dùng khi
+  không lấy được đường dẫn filesystem trực tiếp).
 
 Các đường dẫn này được truyền trong lệnh `start` (`identity`, `store`,
-`receive_dir`, `name`).
+`receive_dir`, `name`). Trên Android, mỗi lần khởi động đều truyền thêm
+`force_receive_dir: true` để Rust dùng đúng `receiveDir` mà shell đang truy cập
+được, thay vì giá trị cũ trong SQLite; sau khi cấp quyền hoặc đổi thư mục, Dart
+gọi `settings_set` để cập nhật `receive_dir` trực tiếp cho phiên nhận kế tiếp.
 
 ### Lần chạy đầu, đặt lại và gỡ cài đặt
 
@@ -114,18 +123,26 @@ Cài đặt. `MainActivity` mở `ACTION_OPEN_DOCUMENT_TREE`, giữ quyền ghi 
 bằng `takePersistableUriPermission` và lưu URI trong
 `SharedPreferences("sparkdrop")` (`receive_tree`, `receive_folder_name`).
 
-- Rust luôn ghi vào `receiveDir` (vùng đệm riêng) để không phụ thuộc quyền bộ
+- Trên Android 7–9 (API ≤ 28) khi đã có `WRITE_EXTERNAL_STORAGE` và đích là
+  thư mục mặc định `Download/SparkDrop` hoặc cây SAF ánh xạ được sang filesystem,
+  Rust ghi thẳng vào đích hiển thị (`receiveDir`) và bỏ qua bước xuất bản, nên
+  mỗi tệp chỉ được ghi một lần. Nếu thư mục ánh xạ không tạo/ghi được, shell lùi
+  về vùng đệm riêng để phiên nhận không thất bại hàng loạt.
+- Ở API 29+ hoặc khi chưa có quyền lưu trữ (và với cây SAF của provider khác
+  không ánh xạ được), Rust ghi vào vùng đệm riêng để không phụ thuộc quyền bộ
   nhớ và không làm hỏng bản ghi khi ứng dụng bị kill.
-- Khi phiên nhận hoàn tất, Dart gọi `publishReceived`; `MainActivity` sao nội
-  dung vào cây SAF đã chọn qua `DocumentsContract` (không cần đường dẫn
+- Khi phiên nhận hoàn tất từ vùng đệm, Dart gọi `publishReceived`; `MainActivity`
+  sao nội dung vào cây SAF đã chọn qua `DocumentsContract` (không cần đường dẫn
   filesystem), hoặc vào `Download/SparkDrop` công khai khi người dùng chưa chọn
-  hay grant SAF đã hết hiệu lực.
+  hay grant SAF đã hết hiệu lực. Nguồn nằm ngoài `stagingDir` (nhận trực tiếp)
+  không được đưa vào hàng chờ xuất bản.
 - Với cây SAF của nhà cung cấp bộ nhớ ngoài
   (`com.android.externalstorage.documents`, ví dụ `primary:Download/SparkDrop`)
-  mà grant lâu dài bị mất trên Android 7, `MainActivity` ánh xạ tree URI về thư
-  mục filesystem tương ứng và vẫn ghi đúng thư mục người dùng đã chọn khi có
-  quyền lưu trữ (hoặc dùng grant SAF nếu provider còn hỗ trợ). Nhờ vậy lựa chọn
-  thư mục không bị xoá oan và không âm thầm quay về bộ nhớ ứng dụng.
+  hoặc document id dạng `raw:/...` mà grant lâu dài bị mất trên Android 7,
+  `MainActivity` ánh xạ tree URI về thư mục filesystem tương ứng (có kiểm tra
+  đường dẫn chuẩn nằm trong gốc volume) và vẫn ghi đúng thư mục người dùng đã
+  chọn khi có quyền lưu trữ (hoặc dùng grant SAF nếu provider còn hỗ trợ). Nhờ
+  vậy lựa chọn thư mục không bị xoá oan và không âm thầm quay về bộ nhớ ứng dụng.
 - Kết quả trả về có cấu trúc: `saved`, `failed`, `error`, `permissionDenied`,
   `warning`, `published` và `target`; Dart chỉ đánh dấu phiên đã xuất bản khi
   không còn đường dẫn lỗi. `published` là danh sách ánh xạ từng root nguồn sang
@@ -152,11 +169,13 @@ bằng `takePersistableUriPermission` và lưu URI trong
   vừa xong được sao (đường dẫn một root không bị ghép lặp thành `<root>/<root>`),
   nên phiên cũ trong vùng đệm không bị nhân bản. Khi chọn thư mục mới trong
   onboarding/Cài đặt, hàng đợi được thử lại ngay.
-- Cây SAF không cần `WRITE_EXTERNAL_STORAGE`, kể cả trên Android 7–9 (API ≤ 28).
-  Quyền bộ nhớ cũ chỉ được xin khi thực sự ghi vào `Download/SparkDrop` công
-  khai, nên từ chối quyền vẫn không làm mất tệp trong thư mục đã chọn. Khi
-  đang dùng đường mặc định, Android 7–9 được hỏi quyền sớm lúc khởi động thay
-  vì chờ tới lúc phiên nhận đã xong.
+- Trên Android 7–9 (API ≤ 28), quyền `WRITE_EXTERNAL_STORAGE` được hỏi sớm lúc
+  khởi động kể cả khi đã chọn cây SAF, vì đường ánh xạ filesystem và đường nhận
+  trực tiếp cần quyền này để không mất grant SAF tạm sau khi khởi động lại. Kết
+  quả trả về sau khi người dùng trả lời hộp thoại; Dart đọc lại `paths()` và cập
+  nhật `receive_dir` của node đang chạy. Chọn thư mục thủ công hoặc thử lại xuất
+  bản sẽ xin lại quyền (`force: true`) nếu trước đó đã từ chối. Từ chối quyền
+  vẫn không làm mất tệp khi provider còn grant SAF ghi được.
 - Grant SAF đã lưu nhưng không còn hiệu lực và không ánh xạ được sang thư mục
   filesystem sẽ bị xoá khỏi pref; lần xuất bản đó ghi vào `Download/SparkDrop`
   kèm cảnh báo `folder_permission_lost` và nhãn thư mục được đồng bộ lại theo
@@ -186,10 +205,18 @@ bằng `takePersistableUriPermission` và lưu URI trong
 ### Chọn và mở file
 
 Android không trả đường dẫn filesystem từ SAF. `MainActivity` mở
-`ACTION_OPEN_DOCUMENT` (hoặc `ACTION_OPEN_DOCUMENT_TREE` cho thư mục), sao nội
-dung vào `cacheDir/picked/`, rồi trả đường dẫn cho Rust. Cách này giữ API gửi
-theo path hiện tại và không cần quyền bộ nhớ; đổi lại file lớn bị sao chép một
-lần trước khi gửi.
+`ACTION_OPEN_DOCUMENT` (hoặc `ACTION_OPEN_DOCUMENT_TREE` cho thư mục) và trả
+đường dẫn cho Rust:
+
+- Trên Android 7–9 (API ≤ 28) khi đã có quyền đọc bộ nhớ, URI của provider bộ
+  nhớ ngoài (`com.android.externalstorage.documents`), URI `file://` và document
+  id `raw:/...` được ánh xạ thẳng sang đường dẫn filesystem. Rust đọc tệp gốc để
+  gửi, không sao chép toàn bộ nội dung vào `cacheDir/picked/` trước.
+- Provider khác (cloud, MediaStore không có `raw:`, v.v.) hoặc khi chưa có quyền
+  vẫn sao nội dung vào `cacheDir/picked/` rồi trả đường dẫn cho Rust. Cách này
+  giữ API gửi theo path hiện tại và không cần quyền bộ nhớ; đổi lại file lớn bị
+  sao chép một lần trước khi gửi. Quyền `READ_EXTERNAL_STORAGE` được khai báo
+  với `maxSdkVersion="28"`.
 
 File nhận được mở qua `FileProvider` (`${applicationId}.fileprovider`) với
 đường dẫn filesystem, hoặc qua `content://` với đích SAF/MediaStore đã lưu. Nếu
@@ -198,9 +225,11 @@ Lịch sử quay về thư mục nhận đã chọn trên Android.
 
 ### Lưu vào Downloads
 
-Sau khi nhận xong, ứng dụng tự sao tệp sang thư mục đích (mục “Thư mục nhận”).
-Màn hình lịch sử giữ thêm nút “Lưu vào Downloads” làm dự phòng, và bấm vào một
-dòng nhận đã xong sẽ mở thư mục nhận hiển thị (không mở thư mục tạm):
+Với phiên nhận qua vùng đệm riêng (API 29+ hoặc chưa có quyền lưu trữ), sau khi
+nhận xong ứng dụng tự sao tệp sang thư mục đích (mục “Thư mục nhận”); phiên nhận
+trực tiếp trên Android 7–9 đã nằm sẵn ở đích nên bỏ qua bước này. Màn hình lịch
+sử giữ thêm nút “Lưu vào Downloads” làm dự phòng, và bấm vào một dòng nhận đã
+xong sẽ mở thư mục nhận hiển thị (không mở thư mục tạm):
 
 - Thư mục SAF đã chọn: `publishToTree` tạo document qua `DocumentsContract`, tự
   đổi tên khi trùng.
@@ -255,15 +284,19 @@ dòng nhận đã xong sẽ mở thư mục nhận hiển thị (không mở th�
 
 ## Giới hạn hiện tại
 
-- Chưa truyền file descriptor trực tiếp; SAF được xử lý bằng cách sao vào cache.
+- Chưa truyền file descriptor trực tiếp; SAF của provider không ánh xạ được
+  filesystem vẫn được xử lý bằng cách sao vào cache. Android 7–9 dùng trực tiếp
+  đường dẫn filesystem cho URI bộ nhớ ngoài/`file://`/`raw:/...` khi có quyền đọc.
 - "Lưu vào Downloads" thủ công vẫn sao chép thêm một bản vào thư mục
-  Downloads công khai. Với đường tự động sau khi nhận, bản tạm đã xác minh
-  trong `receiveDir` được xoá sau khi lịch sử/media được chuyển sang đích; nếu
-  sao hoặc chuyển đường dẫn thất bại, bản tạm được giữ lại để thử lại. Đích
+  Downloads công khai. Với đường tự động sau khi nhận qua vùng đệm, bản tạm đã
+  xác minh trong `stagingDir` được xoá sau khi lịch sử/media được chuyển sang
+  đích; nếu sao hoặc chuyển đường dẫn thất bại, bản tạm được giữ lại để thử lại.
+  Phiên nhận trực tiếp trên Android 7–9 không đi qua hàng chờ xuất bản. Đích
   SAF/MediaStore được đánh dấu `external` nên không được Rust kiểm tra lại trên
   đĩa; nếu người dùng xoá hoặc đổi tệp ở đích đó, ứng dụng không phát hiện được.
-- Chưa có kiểm thử thiết bị/emulator cho chuỗi xuất bản rồi dọn bản tạm của
-  0.5.5; mới kiểm chứng bằng unit/widget test, build APK debug và build Windows.
+- Chưa có kiểm thử thiết bị/emulator cho luồng nhận trực tiếp, xuất bản rồi dọn
+  bản tạm của 0.5.6; mới kiểm chứng bằng unit/widget test, build APK debug và
+  build Windows.
 - Chưa tinh chỉnh tham số mobile theo số đo; `MAX_STREAMS_MOBILE = 4`,
   `MOBILE_CHUNK = 2 MiB` mới là giá trị mặc định từ lý thuyết.
 - Chưa đo pin/khóa màn hình trên thiết bị thật; cần kiểm thử trên vài hãng máy.

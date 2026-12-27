@@ -4,6 +4,43 @@
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-27
+
+### Fixed
+
+- **Android 7–9 nhận tệp trực tiếp vào thư mục hiển thị:** khi đã có
+  `WRITE_EXTERNAL_STORAGE` và đích là `Download/SparkDrop` mặc định hoặc cây SAF
+  ánh xạ được sang filesystem, Rust ghi thẳng vào đích thay vì ghi vào vùng đệm
+  riêng rồi sao thêm một lần và chờ xuất bản. Hàng chờ xuất bản chỉ nhận nguồn
+  nằm trong `stagingDir`, nên phiên nhận trực tiếp không bị sao lặp hay xoá nhầm.
+  API 29+ và provider SAF không ánh xạ được vẫn dùng luồng vùng đệm → xuất bản.
+- **Không mất lựa chọn thư mục nhận trên Android 7:** khi chọn thư mục hoặc xin
+  lại quyền lưu trữ, node đang chạy được cập nhật `receive_dir` ngay
+  (`force_receive_dir` khi khởi động, `settings_set` sau khi cấp quyền/đổi thư
+  mục, Rust đọc đích theo từng phiên nhận). `prepareReceiveDestination` chờ kết
+  quả hộp thoại quyền và xin lại được sau lần từ chối trước; URI `raw:/...` và
+  đường dẫn SAF ánh xạ có kiểm tra nằm trong gốc volume, còn thư mục ánh xạ không
+  ghi được sẽ lùi về vùng đệm thay vì làm mọi phiên nhận thất bại.
+- **Android 7–9 gửi tệp đã chọn mà không sao chép trước:** URI của provider bộ
+  nhớ ngoài, `file://` và document id `raw:/...` được dùng trực tiếp làm đường
+  dẫn gửi khi có quyền đọc (`READ_EXTERNAL_STORAGE`, tối đa API 28), tránh sao
+  toàn bộ tệp/thư mục vào `cacheDir/picked/`. Provider khác vẫn giữ đường sao
+  tạm dự phòng.
+- **Truyền tải nhanh hơn, ít cấp phát hơn:** bộ gửi ACK từng chunk/batch
+  (`ACK_BATCH=1`, 10 ms) thay vì gộp hai khung, giữ một handle tệp cho mỗi luồng
+  gửi thay vì mở lại từng chunk, đọc/ghép chunk và batch thẳng vào bộ đệm khung
+  (bỏ bản sao trung gian), tăng `CONNECT_BURST` lên 32 để đủ kết nối cho 8 luồng
+  và kết nối điều khiển, và journal chỉ `sync_data` một lần cho mỗi
+  `record_many` thay vì tối đa 32 lần trong một batch. Soak loopback release
+  64 MiB × 4 luồng cho thấy ~223–232 MB/s so với ~184–200 MB/s trước thay đổi,
+  RSS đỉnh giảm còn ~13 MiB.
+
+### Added
+
+- Kiểm thử `stagedPublishSources` (phiên nhận trực tiếp không vào hàng chờ xuất
+  bản) và `Journal::record_many` flush trọn batch 40 bản ghi mà không cần gọi
+  `flush()` riêng.
+
 ## [0.5.5] - 2026-12-19
 
 ### Fixed

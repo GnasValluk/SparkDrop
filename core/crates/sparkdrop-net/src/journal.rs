@@ -224,10 +224,13 @@ impl Journal {
                 .buffer
                 .extend_from_slice(blake3::hash(&payload).as_bytes());
             inner.pending += 1;
-            if inner.pending >= FLUSH_RECORDS || inner.last_flush.elapsed() >= FLUSH_INTERVAL {
-                flush_locked(&mut inner)
-                    .map_err(|error| (ErrorCode::IO_ERROR, error.to_string()))?;
-            }
+        }
+        // Flush once per call rather than once per 32 records. A 1024-file
+        // batch used to trigger 32 separate `sync_data` stalls in the middle
+        // of receiving a single frame, which dominated small-file transfers
+        // on slow flash storage.
+        if inner.pending >= FLUSH_RECORDS || inner.last_flush.elapsed() >= FLUSH_INTERVAL {
+            flush_locked(&mut inner).map_err(|error| (ErrorCode::IO_ERROR, error.to_string()))?;
         }
         Ok(())
     }
@@ -456,6 +459,32 @@ mod tests {
             .expect("load")
             .expect("present");
         assert!(!state.chunks.contains_key(&3));
+    }
+
+    #[test]
+    fn record_many_flushes_the_whole_batch() {
+        let root = temp_root();
+        let id = [6_u8; 16];
+        let journal = Journal::create(root.path(), id).expect("create");
+        let records: Vec<_> = (0..40_u32)
+            .map(|index| JournalRecord::Chunk {
+                file_id: 9,
+                index,
+                hash: [index as u8; 32],
+            })
+            .collect();
+        journal.record_many(&records).expect("record_many");
+        // A single call with 40 records crosses FLUSH_RECORDS once and must
+        // leave all of them on disk without a separate flush() call.
+        drop(journal);
+
+        let state = Journal::load(root.path(), id)
+            .expect("load")
+            .expect("present");
+        assert_eq!(state.chunks[&9].len(), 40);
+        for index in 0..40_u32 {
+            assert_eq!(state.chunks[&9][&index], [index as u8; 32]);
+        }
     }
 
     #[test]

@@ -46,6 +46,7 @@ class MainActivity : FlutterActivity() {
     private var pendingReceiveFolder: MethodChannel.Result? = null
     private val pendingPublishes = ArrayDeque<PendingPublish>()
     private val activePublishes = mutableSetOf<ActivePublish>()
+    private val pendingPrepareResults = mutableListOf<MethodChannel.Result>()
     /// Canonical staging sources this process already copied to a visible
     /// destination. Cleanup only deletes sources that appear here.
     private val verifiedPublishes = mutableSetOf<String>()
@@ -203,10 +204,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "receiveFolderName" -> result.success(receiveFolderName())
                     "openReceiveFolder" -> result.success(openReceiveFolder())
-                    "prepareReceiveDestination" -> {
-                        prepareReceiveDestination()
-                        result.success(true)
-                    }
+                    "prepareReceiveDestination" -> prepareReceiveDestination(
+                        result,
+                        call.argument<Boolean>("force") ?: false,
+                    )
                     "clearReceiveFolder" -> {
                         clearReceiveFolder()
                         result.success(receiveFolderName())
@@ -324,6 +325,11 @@ class MainActivity : FlutterActivity() {
             pendingReceiveFolder = null
             result.error("destroyed", "activity destroyed", null)
         }
+        val prepares = pendingPrepareResults.toList()
+        pendingPrepareResults.clear()
+        for (result in prepares) {
+            result.error("destroyed", "activity destroyed", null)
+        }
         storagePermissionRequestInFlight = false
         val queued = pendingPublishes.toList()
         pendingPublishes.clear()
@@ -395,16 +401,21 @@ class MainActivity : FlutterActivity() {
     private fun paths(): Map<String, String> {
         val data = filesDir.absolutePath
         val cache = cacheDir.absolutePath
-        // Rust writes into app-private external storage so it works without a
-        // runtime permission on every API level. Completed receives are then
-        // published to the folder the user chose (public Download/SparkDrop by
-        // default), where every file manager can see them.
-        val receive = receiveStagingRoot().apply { mkdirs() }
+        // On legacy Android (<= 9) with storage permission the receive root is
+        // the user's visible folder directly, so Rust writes each file once
+        // instead of writing app-private staging and copying the whole payload
+        // a second time. On newer Android (or without permission) Rust writes
+        // into app-private external storage; completed receives are then
+        // published to the visible folder through SAF/MediaStore.
+        val staging = receiveStagingRoot().apply { mkdirs() }
+        val direct = directReceiveRoot()
+        val receive = direct ?: staging
         val publicDownloads = publicDownloadsRoot()
         return mapOf(
             "dataDir" to data,
             "cacheDir" to cache,
             "receiveDir" to receive.absolutePath,
+            "stagingDir" to staging.absolutePath,
             "downloadsDir" to publicDownloads.absolutePath,
             "deviceName" to (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"),
         )
@@ -415,6 +426,46 @@ class MainActivity : FlutterActivity() {
             Environment.DIRECTORY_DOWNLOADS,
         )
         return File(root, "SparkDrop")
+    }
+
+    private fun legacyStorageGranted(): Boolean =
+        Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** Create [dir] if needed and return it only when it is writable. */
+    private fun writableDirectory(dir: File?): File? {
+        if (dir == null) return null
+        return try {
+            if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) return null
+            if (!dir.canWrite()) return null
+            dir
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    /**
+     * Final filesystem folder Rust can write into directly, or null when the
+     * receive must stage privately (scoped storage or a non-mappable SAF tree).
+     */
+    private fun directReceiveRoot(): File? {
+        if (!legacyStorageGranted()) return null
+        val saved = savedReceiveTreeUri() ?: return writableDirectory(publicDownloadsRoot())
+        val tree = storedReceiveTree()
+        val mapped = treeFilesystemRoot(tree ?: saved)
+        if (mapped != null) {
+            // A mapped folder that cannot be created/written would make every
+            // receive fail in Rust; fall back to staging (which can still
+            // publish through the live SAF tree when one exists).
+            return writableDirectory(mapped)
+        }
+        // A live SAF tree backed by a cloud/other provider can only be written
+        // through its document URI after staging, so keep the staging flow.
+        if (tree != null) return null
+        // The grant is gone and the URI cannot be mapped; publishReceived falls
+        // back to public Downloads, so receive there directly as well.
+        return writableDirectory(publicDownloadsRoot())
     }
 
     private fun receiveFolderName(): String {
@@ -442,24 +493,35 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Ask for legacy storage access at startup on Android 7-9 when the default
-     * public Downloads destination is active. Waiting until the first transfer
-     * finishes means the prompt can appear while the activity is in the
-     * background; asking up front makes the default visible destination ready
-     * before any bytes arrive.
+     * Ask for legacy storage access at startup on Android 7-9. Even when a SAF
+     * tree is selected we need WRITE_EXTERNAL_STORAGE for the mapped-path
+     * fallback and direct receive on providers that do not persist their URI
+     * grant (common on Android 7). The MethodChannel result completes after
+     * the prompt so Dart can switch the node's receive_dir to the visible path
+     * without restarting the app.
      */
-    private fun prepareReceiveDestination() {
-        if (currentReceiveTarget().tree != null) return
-        if (!needsLegacyStoragePermission()) return
-        if (onboardingPrefs().getBoolean("storage_permission_requested", false)) return
-        onboardingPrefs().edit().putBoolean("storage_permission_requested", true).apply()
-        if (!storagePermissionRequestInFlight) {
-            storagePermissionRequestInFlight = true
-            requestPermissions(
-                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                REQUEST_STORAGE,
-            )
+    private fun prepareReceiveDestination(
+        result: MethodChannel.Result? = null,
+        force: Boolean = false,
+    ) {
+        if (needsLegacyStoragePermission() &&
+            (
+                force ||
+                    !onboardingPrefs().getBoolean("storage_permission_requested", false)
+                )
+        ) {
+            onboardingPrefs().edit().putBoolean("storage_permission_requested", true).apply()
+            result?.let { pendingPrepareResults.add(it) }
+            if (!storagePermissionRequestInFlight) {
+                storagePermissionRequestInFlight = true
+                requestPermissions(
+                    arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                    REQUEST_STORAGE,
+                )
+            }
+            return
         }
+        result?.success(true)
     }
 
     private fun savedReceiveTreeUri(): Uri? {
@@ -494,20 +556,75 @@ class MainActivity : FlutterActivity() {
      */
     private fun treeFilesystemRoot(uri: Uri): File? {
         if (uri.scheme == "file") return uri.path?.takeIf { it.isNotBlank() }?.let(::File)
-        if (uri.authority != "com.android.externalstorage.documents") return null
-        val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
-            ?: return null
+        if (uri.authority == "com.android.externalstorage.documents") {
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }
+                .getOrNull() ?: return null
+            return externalStorageFile(docId)
+        }
+        // Some Android 7 Downloads/Media pickers expose raw filesystem paths as
+        // `raw:/storage/emulated/0/...` document ids.
+        val docId = runCatching {
+            DocumentsContract.getTreeDocumentId(uri)
+        }.getOrNull() ?: runCatching {
+            DocumentsContract.getDocumentId(uri)
+        }.getOrNull() ?: return null
+        if (docId.startsWith("raw:/")) return File(docId.removePrefix("raw:"))
+        return null
+    }
+
+    private fun externalStorageFile(docId: String): File? {
         val separator = docId.indexOf(':')
         if (separator < 0) return null
         val volume = docId.substring(0, separator)
-        val relative = docId.substring(separator + 1)
+        val relative = docId.substring(separator + 1).trim('/')
         val root = if (volume.equals("primary", ignoreCase = true)) {
             Environment.getExternalStorageDirectory()
         } else {
             findVolumeRoot(volume) ?: return null
         }
-        return if (relative.isBlank()) root else File(root, relative)
+        val target = if (relative.isBlank()) root else File(root, relative)
+        val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return null
+        val canonical = runCatching { target.canonicalFile }.getOrNull() ?: return null
+        if (canonical != canonicalRoot &&
+            !canonical.path.startsWith(canonicalRoot.path + File.separator)
+        ) {
+            return null
+        }
+        return canonical
     }
+
+    /**
+     * Direct filesystem path for a picked document, when the provider is local
+     * storage and the app has legacy read access. Sending this path avoids
+     * copying the whole file/folder into `cacheDir/picked` before transfer.
+     */
+    private fun pickedFilesystemPath(uri: Uri): String? {
+        if (!legacyReadGranted()) return null
+        if (uri.scheme == "file") {
+            return uri.path?.takeIf { it.isNotBlank() }?.let(::File)?.absolutePath
+        }
+        if (uri.authority == "com.android.externalstorage.documents") {
+            val docId = runCatching { DocumentsContract.getDocumentId(uri) }
+                .getOrNull() ?: return null
+            return externalStorageFile(docId)?.absolutePath
+        }
+        // Downloads/Media providers on Android 7 can hand out raw filesystem
+        // ids such as `raw:/storage/emulated/0/Download/photo.jpg`.
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+            ?: return null
+        if (docId.startsWith("raw:/")) {
+            return runCatching { File(docId.removePrefix("raw:")).canonicalPath }
+                .getOrNull()
+        }
+        return null
+    }
+
+    private fun legacyReadGranted(): Boolean =
+        Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                    PackageManager.PERMISSION_GRANTED)
 
     private fun findVolumeRoot(volume: String): File? {
         val marker = "/Android/"
@@ -785,7 +902,22 @@ class MainActivity : FlutterActivity() {
         }
         Thread {
             val paths = try {
-                if (tree) listOf(copyTree(uris.first())) else uris.mapNotNull { copyFile(it) }
+                if (tree) {
+                    val root = uris.first()
+                    val direct = if (legacyReadGranted()) {
+                        treeFilesystemRoot(root)?.takeIf { it.isDirectory && it.canRead() }
+                    } else {
+                        null
+                    }
+                    listOf(direct?.absolutePath ?: copyTree(root))
+                } else {
+                    uris.mapNotNull { uri ->
+                        val direct = pickedFilesystemPath(uri)
+                            ?.let(::File)
+                            ?.takeIf { it.isFile && it.canRead() }
+                        direct?.absolutePath ?: copyFile(uri)
+                    }
+                }
             } catch (error: Exception) {
                 runOnUiThread { reply.error("copy", error.message, null) }
                 return@Thread
@@ -1392,6 +1524,9 @@ class MainActivity : FlutterActivity() {
         onboardingPrefs().edit()
             .putBoolean("storage_permission_denied", !granted)
             .apply()
+        val prepares = pendingPrepareResults.toList()
+        pendingPrepareResults.clear()
+        for (prepare in prepares) prepare.success(true)
         val queued = pendingPublishes.toList()
         pendingPublishes.clear()
         for (pending in queued) {

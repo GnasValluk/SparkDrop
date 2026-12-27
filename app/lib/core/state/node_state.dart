@@ -149,6 +149,22 @@ class _PendingReceivePublish {
 /// staging were never confirmed published — for example when the process died
 /// between Rust recording completion and Dart persisting the publish queue.
 /// History rows without item metadata are legacy rows and are left alone.
+/// Keep only source paths that still live under app-private staging. On legacy
+/// Android with storage permission Rust receives straight into the visible
+/// folder, so those files must not be copied again by the publish queue.
+@visibleForTesting
+List<String> stagedPublishSources(List<String> sources, String stagingRoot) {
+  if (stagingRoot.isEmpty) return const [];
+  final separator = Platform.pathSeparator;
+  final root = stagingRoot.endsWith(separator)
+      ? stagingRoot
+      : '$stagingRoot$separator';
+  return [
+    for (final source in sources)
+      if (source.startsWith(root)) source,
+  ];
+}
+
 @visibleForTesting
 List<String> recoverablePublishSources(HistoryEntry entry, String stagingRoot) {
   if (entry.sent || entry.active || entry.state != 'completed') {
@@ -217,6 +233,7 @@ class NodeController extends Notifier<NodeState> {
   bool _publishesLoaded = false;
   bool _publishPumpRunning = false;
   String _androidStagingRoot = '';
+  String _androidReceiveDir = '';
   bool _promptOnNextPublish = false;
   int _publishNextAttemptAt = 0;
   int _publishFailures = 0;
@@ -274,8 +291,12 @@ class NodeController extends Notifier<NodeState> {
         await PlatformIntegration.acquireMulticast();
         final paths = await PlatformIntegration.paths();
         if (paths != null) {
-          _androidStagingRoot = paths.receiveDir;
+          _androidReceiveDir = paths.receiveDir;
+          _androidStagingRoot = paths.stagingDir.isNotEmpty
+              ? paths.stagingDir
+              : paths.receiveDir;
           config['receive_dir'] = paths.receiveDir;
+          config['force_receive_dir'] = true;
           config['identity'] = paths.identityPath;
           config['store'] = paths.storePath;
           config['name'] = paths.deviceName;
@@ -319,7 +340,11 @@ class NodeController extends Notifier<NodeState> {
         );
         _syncPublishState();
         unawaited(_recoverPendingReceives());
-        unawaited(PlatformIntegration.prepareReceiveDestination());
+        unawaited(
+          PlatformIntegration.prepareReceiveDestination().then((_) {
+            if (!_disposed) return refreshReceiveDestination();
+          }),
+        );
         unawaited(_pumpPublishes());
       }
       _timer?.cancel();
@@ -768,13 +793,48 @@ class NodeController extends Notifier<NodeState> {
     if (sessionId.isEmpty) return;
     if (_publishedReceives.contains(sessionId)) return;
     if (_pendingPublishes.containsKey(sessionId)) return;
-    final sources = publishSourcesFor(transfer);
+    final sources = stagedPublishSources(
+      publishSourcesFor(transfer),
+      _androidStagingRoot,
+    );
     if (sources.isEmpty) return;
     _pendingPublishes[sessionId] = _PendingReceivePublish(sessionId, sources);
     _publishNextAttemptAt = 0;
     _syncPublishState();
     _persistPublishState();
     unawaited(_pumpPublishes());
+  }
+
+  /// Re-read the shell's current receive destination and point Rust at it.
+  /// Picking a filesystem-backed folder on legacy Android (or granting storage
+  /// permission after startup) switches receiving from app-private staging to
+  /// the visible folder, so each file is written once instead of copied twice.
+  ///
+  /// With [ensureStorageAccess] the shell first asks for legacy storage access
+  /// (including after an earlier denial) so a newly picked folder can be
+  /// written directly instead of failing in the publish queue.
+  Future<void> refreshReceiveDestination({
+    bool ensureStorageAccess = false,
+  }) async {
+    if (!PlatformIntegration.isAndroid || _disposed) return;
+    try {
+      if (ensureStorageAccess) {
+        await PlatformIntegration.prepareReceiveDestination(force: true);
+        if (_disposed) return;
+      }
+      final paths = await PlatformIntegration.paths();
+      if (paths == null || _disposed) return;
+      if (paths.stagingDir.isNotEmpty) {
+        _androidStagingRoot = paths.stagingDir;
+      }
+      final next = paths.receiveDir;
+      if (next.isEmpty || next == _androidReceiveDir) return;
+      await NodeService.instance.updateSettings({'receive_dir': next});
+      _androidReceiveDir = next;
+      if (!_disposed) await _poll();
+    } catch (error) {
+      debugPrint('sparkdrop: refresh receive destination failed: $error');
+    }
   }
 
   /// Retry pending publishes immediately, e.g. after the user picks a folder
@@ -964,6 +1024,9 @@ class NodeController extends Notifier<NodeState> {
           _lastPublishError = null;
           _syncPublishState();
           _persistPublishState();
+          // Publishing may have just obtained legacy storage permission, so
+          // future receives can write straight to the visible folder.
+          unawaited(refreshReceiveDestination());
           continue;
         }
         // Only retry the roots the shell could not write. If it reported no

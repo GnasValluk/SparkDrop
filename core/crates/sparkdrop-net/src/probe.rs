@@ -390,6 +390,7 @@ mod tests {
         let options = Arc::new(InboundOptions {
             device_name: "probe-target".to_owned(),
             out_dir: dir.path().join("received"),
+            out_dir_provider: None,
             conflict: ConflictPolicy::Rename,
             max_bytes: crate::DEFAULT_MAX_BYTES,
             max_items: crate::DEFAULT_MAX_ITEMS,

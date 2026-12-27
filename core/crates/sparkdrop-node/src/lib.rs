@@ -74,6 +74,11 @@ pub struct NodeConfig {
     pub port: Option<u16>,
     #[serde(default)]
     pub receive_dir: Option<String>,
+    /// Ignore the persisted `receive_dir` setting and always use the folder
+    /// supplied by the shell. Android passes the currently reachable visible
+    /// path (or staging fallback) on every launch.
+    #[serde(default)]
+    pub force_receive_dir: bool,
     #[serde(default)]
     pub identity: Option<String>,
     #[serde(default)]
@@ -701,10 +706,12 @@ impl NodeService {
                 settings.device_name = value;
             }
         }
-        if let Some(value) = store.setting("receive_dir").ok().flatten() {
-            let path = PathBuf::from(value);
-            if !path.as_os_str().is_empty() {
-                settings.receive_dir = path;
+        if !config.force_receive_dir {
+            if let Some(value) = store.setting("receive_dir").ok().flatten() {
+                let path = PathBuf::from(value);
+                if !path.as_os_str().is_empty() {
+                    settings.receive_dir = path;
+                }
             }
         }
         if let Some(value) = store.setting("auto_accept").ok().flatten() {
@@ -3654,9 +3661,18 @@ async fn receive_loop(shared: Arc<Shared>, listener: TcpListener) {
         let shared = Arc::clone(&shared);
         Arc::new(move |fingerprint, message| handle_inbound_chat(&shared, fingerprint, message))
     };
+    let live_settings = Arc::clone(&shared);
+    let out_dir_provider: Arc<dyn Fn() -> PathBuf + Send + Sync> = Arc::new(move || {
+        live_settings
+            .settings
+            .lock()
+            .map(|settings| settings.receive_dir.clone())
+            .unwrap_or_else(|_| default_receive_dir())
+    });
     let options = Arc::new(InboundOptions {
         device_name: settings.device_name,
         out_dir: settings.receive_dir,
+        out_dir_provider: Some(out_dir_provider),
         conflict: settings.conflict,
         max_bytes: settings.max_bytes,
         max_items: DEFAULT_MAX_ITEMS,
@@ -5581,6 +5597,7 @@ mod tests {
         let options = Arc::new(InboundOptions {
             device_name: "probe-target".into(),
             out_dir,
+            out_dir_provider: None,
             conflict: ConflictPolicy::Rename,
             max_bytes: DEFAULT_MAX_BYTES,
             max_items: DEFAULT_MAX_ITEMS,
@@ -6117,6 +6134,7 @@ mod tests {
         let options = Arc::new(InboundOptions {
             device_name: "receiver".into(),
             out_dir: out_dir.clone(),
+            out_dir_provider: None,
             conflict: ConflictPolicy::Rename,
             max_bytes: DEFAULT_MAX_BYTES,
             max_items: DEFAULT_MAX_ITEMS,

@@ -13,12 +13,22 @@ class PlatformPaths {
     required this.cacheDir,
     required this.receiveDir,
     required this.downloadsDir,
+    this.stagingDir = '',
     this.deviceName = 'Android',
   });
 
   final String dataDir;
   final String cacheDir;
+
+  /// Folder Rust writes received files into. On legacy Android with storage
+  /// permission this is already the visible destination; otherwise it is app
+  /// private staging that is published afterwards.
   final String receiveDir;
+
+  /// App-private folder used before publishing, kept separate from
+  /// [receiveDir] so publishing only runs for files that really came from
+  /// staging and direct receives are never copied twice.
+  final String stagingDir;
   final String downloadsDir;
   final String deviceName;
 
@@ -30,6 +40,7 @@ class PlatformPaths {
     cacheDir: map['cacheDir'] as String? ?? '',
     receiveDir: map['receiveDir'] as String? ?? '',
     downloadsDir: map['downloadsDir'] as String? ?? '',
+    stagingDir: map['stagingDir'] as String? ?? '',
     deviceName: map['deviceName'] as String? ?? 'Android',
   );
 }
@@ -481,13 +492,18 @@ class PlatformIntegration {
     }
   }
 
-  /// Requests legacy storage access early on Android 7-9 when the default
-  /// public Downloads destination is active, so the first receive does not
-  /// trigger a permission prompt while the app is in the background.
-  static Future<void> prepareReceiveDestination() async {
+  /// Requests legacy storage access early on Android 7-9. Completes after the
+  /// system prompt is answered so callers can re-read [paths] and switch the
+  /// node to the direct visible receive folder when access was granted.
+  ///
+  /// Pass [force] after the user explicitly picks a receive folder or retries
+  /// a failed publish, so an earlier denial can be asked again.
+  static Future<void> prepareReceiveDestination({bool force = false}) async {
     if (!isAndroid) return;
     try {
-      await _channel.invokeMethod<void>('prepareReceiveDestination');
+      await _channel.invokeMethod<void>('prepareReceiveDestination', {
+        'force': force,
+      });
     } catch (error) {
       debugPrint('sparkdrop: prepare receive destination failed: $error');
     }

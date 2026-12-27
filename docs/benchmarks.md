@@ -156,6 +156,7 @@ LAN thật. Vì vậy các ô KPI LAN ở trên vẫn để trống thay vì suy
 
 | Ngày | Mốc | Thay đổi | Kết quả |
 |---|---|---|---|
+| 2026-12-27 | Unreleased | `ACK_BATCH=1`/10 ms, `CONNECT_BURST=32`, cache handle chunk, đọc/ghép chunk và batch một lần vào bộ đệm khung, journal flush một lần mỗi `record_many` | Soak release loopback 64 MiB × 4 luồng, 6 s: trước thay đổi (baseline `fe20b8d`) 1,14–1,21 GB ở 184–200 MB/s, RSS đỉnh 13,0–15,3 MiB; sau thay đổi 1,34–1,41 GB ở 223–232 MB/s, RSS đỉnh 13,1–13,8 MiB; digest từng vòng khớp. Chưa đo trên LAN/Android thật |
 | 2026-12-04 | 0.2.0 | Soak harness sau thay đổi route set/failover/`SpeedMeter` | Loopback release, 16 MiB × 4 luồng, 20,1 s: 268 vòng, 4,50 GB, 223,7 MB/s; RSS 13,2 → 17,3 MiB (+6,5 MiB); digest khớp |
 | 2026-12-17 | v6 | `START_STREAMS=4`, gộp ACK lô 2 mỗi 50 ms, nhận nhiều phiên song song qua một listener, gửi nhiều tệp nhiều đường | Soak release loopback, 16 MiB × 4 luồng, 12,01 s: 218 vòng, 3.657.433.088 byte, 304,5 MB/s; RSS đỉnh 14,3 MiB (+5,2 MiB); digest từng vòng khớp. Chưa đo LAN/Android 7 + hotspot 2,4 GHz trên phần cứng thật |
 | 2026-12-03 | M9 | B3 + pool ghi batch cố định 8 luồng; node giữ 256 file gần nhất | 100k × 4 KB một thư mục: 940 file/s (trần tạo file thô 1.210 file/s); 20k chia 8 thư mục: 1.556 file/s; digest + SHA-256 khớp |

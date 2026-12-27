@@ -35,7 +35,7 @@ use sparkdrop_proto::{
     ErrorCode, FileDone, Frame, FrameType, Hello, MAX_BATCH_BYTES, MAX_BATCH_FILES,
     MAX_MANIFEST_ITEMS, MAX_MANIFEST_PAGE, MAX_RESUME_PAGE, ManifestEntry, ManifestEntryKind,
     ManifestPage, Offer, PROTOCOL_VERSION, Platform, ResumeEntry, ResumeQuery, ResumeStatePage,
-    SessionDone, SessionResult, decode_batch, encode_batch,
+    SessionDone, SessionResult, decode_batch,
 };
 use tokio::{
     fs::File,
@@ -69,10 +69,12 @@ pub const MAX_STREAMS_DESKTOP: usize = 8;
 pub const MAX_STREAMS_MOBILE: usize = 4;
 
 const START_STREAMS: usize = 4;
-/// Flush an ACK batch once this many chunks are pending, even if the timer has
-/// not fired yet. Two chunks keeps the sender's 2 × chunk window full.
-const ACK_BATCH: usize = 2;
-const ACK_INTERVAL: Duration = Duration::from_millis(50);
+/// Flush an ACK as soon as a chunk/batch is written so the sender can refill
+/// its window while the receiver writes the next frame. Waiting for two
+/// chunks halved the effective pipeline and added the timer delay to every
+/// single-frame batch.
+const ACK_BATCH: usize = 1;
+const ACK_INTERVAL: Duration = Duration::from_millis(10);
 const DATA_HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const ACK_TIMEOUT: Duration = Duration::from_secs(60);
 /// Keep retrying a lost session for this long after the last byte of progress
@@ -97,9 +99,14 @@ const MANIFEST_WAIT: Duration = Duration::from_secs(60);
 const FREE_SPACE_RESERVE: u64 = 64 * 1024 * 1024;
 /// How long a peer may wait between HELLO and OFFER before it is dropped.
 const OFFER_WAIT_TIMEOUT: Duration = Duration::from_secs(30);
-/// Default number of control connections one address may open back to back.
-pub const CONNECT_BURST: u32 = 8;
-/// After the burst, one new control connection per address every this often.
+/// Default number of connections one address may open back to back. One
+/// transfer uses a control connection plus up to [`MAX_STREAMS_DESKTOP`] data
+/// connections, so the old burst of 8 silently dropped the ninth connection
+/// (for example a `fast_lan` send with 8 streams, or an adaptive pool growing
+/// past 7). The burst still bounds connection floods while leaving room for
+/// every stream of an active transfer and its reconnect attempt.
+pub const CONNECT_BURST: u32 = 32;
+/// After the burst, one new connection per address every this often.
 pub const CONNECT_INTERVAL: Duration = Duration::from_secs(2);
 /// Addresses tracked before idle buckets are pruned.
 const LIMITER_SLOTS: usize = 256;
@@ -1954,6 +1961,10 @@ async fn run_sender_worker(
     let _drain_guard = AbortTasks(vec![drain.abort_handle()]);
 
     let result = async {
+        // Keep the current chunk file open per worker: reopening the same
+        // multi-gigabyte file for every 4 MiB chunk adds a path lookup and a
+        // handle allocation to every frame.
+        let mut chunk_handle: Option<(u32, File)> = None;
         loop {
             if id >= target.load(Ordering::Relaxed) {
                 break;
@@ -1978,7 +1989,7 @@ async fn run_sender_worker(
             };
             match item {
                 WorkItem::Chunk(file) => {
-                    if send_chunk(&worker, &flow, &mut writer, &file).await? {
+                    if send_chunk(&worker, &flow, &mut writer, &file, &mut chunk_handle).await? {
                         worker.queue.push(WorkItem::Chunk(file)).await?;
                     }
                 }
@@ -2025,6 +2036,7 @@ async fn send_chunk<W>(
     flow: &Arc<Flow>,
     writer: &mut W,
     file: &Arc<ChunkFile>,
+    handle: &mut Option<(u32, File)>,
 ) -> Result<bool, NetError>
 where
     W: AsyncWrite + Unpin,
@@ -2045,26 +2057,33 @@ where
         let len = (end - start) as usize;
         flow.reserve(file.file_id, start, len as u32).await?;
 
-        let mut handle = File::open(&file.path)
-            .await
-            .map_err(|error| NetError::Local(error.to_string()))?;
-        let mut buffer = vec![0_u8; len];
-        handle
+        if handle.as_ref().is_none_or(|(id, _)| *id != file.file_id) {
+            let opened = File::open(&file.path)
+                .await
+                .map_err(|error| NetError::Local(error.to_string()))?;
+            *handle = Some((file.file_id, opened));
+        }
+        let Some((_, source)) = handle.as_mut() else {
+            return Err(NetError::Local("chunk file handle missing".into()));
+        };
+        // Read the chunk straight into its wire buffer: data followed by the
+        // 32-byte BLAKE3 hash. The previous implementation allocated a second
+        // buffer and copied every chunk before framing it.
+        let mut payload = vec![0_u8; len + HASH_LEN];
+        source
             .seek(SeekFrom::Start(start))
             .await
             .map_err(|error| NetError::Local(error.to_string()))?;
-        handle
-            .read_exact(&mut buffer)
+        source
+            .read_exact(&mut payload[..len])
             .await
             .map_err(|error| NetError::Local(error.to_string()))?;
-        let hash = chunk_hash(&buffer);
+        let hash = chunk_hash(&payload[..len]);
+        payload[len..].copy_from_slice(&hash);
         {
             let mut hashes = file.hashes.lock().expect("hash table lock");
             hashes[index as usize] = Some(hash);
         }
-        let mut payload = Vec::with_capacity(len + HASH_LEN);
-        payload.extend_from_slice(&buffer);
-        payload.extend_from_slice(&hash);
         let flags = if end == file.layout.file_size() {
             FLAG_LAST
         } else {
@@ -2097,17 +2116,19 @@ where
     if files.is_empty() {
         return Ok(());
     }
-    let (entries, data, digests) = tokio::task::spawn_blocking(move || read_batch_files(&files))
+    let (entries, payload, digests) = tokio::task::spawn_blocking(move || read_batch_files(&files))
         .await
         .map_err(|error| NetError::Protocol(format!("batch read task failed: {error}")))??;
     for entry in &entries {
         flow.reserve(entry.file_id, 0, entry.len).await?;
     }
-    let payload = encode_batch(&entries, &data)
-        .map_err(|error| NetError::Protocol(format!("batch encode failed: {error}")))?;
     if payload.len() > sparkdrop_proto::MAX_PAYLOAD_LEN {
         return Err(NetError::Protocol("batch exceeds the frame limit".into()));
     }
+    let total_bytes: u64 = entries
+        .iter()
+        .map(|entry| u64::from(entry.len))
+        .sum::<u64>();
     let frame = Frame::new(FrameType::Batch, 0, batch.id, 0, payload)?;
     write_frame(writer, &frame).await?;
     flow.wait_idle().await?;
@@ -2127,46 +2148,85 @@ where
         .send(ControlMessage::FilesDone { files: done })
         .await
         .map_err(|_| NetError::Protocol("control writer stopped".into()))?;
-    worker
-        .progress
-        .fetch_add(data.len() as u64, Ordering::Relaxed);
+    worker.progress.fetch_add(total_bytes, Ordering::Relaxed);
     Ok(())
 }
 
 /// File id, content hash and whether the file is empty.
 type BatchDigest = (u32, [u8; 32], bool);
 
+/// Header entries, the complete encoded `BATCH` payload and per-file digests.
 type BatchPayload = (Vec<BatchEntry>, Vec<u8>, Vec<BatchDigest>);
 
-/// Read and hash every file in one batch on the blocking pool. Doing the whole
-/// batch in a single task avoids one async file operation per small file.
+/// Read, hash and encode every file in one batch on the blocking pool. The
+/// files are read straight into their slots inside the final wire buffer, so
+/// a batch is read from disk exactly once and never copied between buffers.
 fn read_batch_files(files: &[BatchFileSource]) -> Result<BatchPayload, NetError> {
-    let mut entries = Vec::with_capacity(files.len());
-    let mut data = Vec::with_capacity(files.iter().map(|file| file.size as usize).sum());
-    let mut digests = Vec::with_capacity(files.len());
-    for file in files {
-        let bytes =
-            std::fs::read(&file.path).map_err(|error| NetError::Local(error.to_string()))?;
-        if bytes.len() as u64 != file.size {
+    use std::io::Read as _;
+
+    let count = files.len();
+    if count > sparkdrop_proto::MAX_BATCH_FILES {
+        return Err(NetError::Protocol("batch has too many files".to_string()));
+    }
+    let mut sizes = Vec::with_capacity(count);
+    let total_data = files.iter().try_fold(0_usize, |total, file| {
+        let size = usize::try_from(file.size)
+            .map_err(|_| NetError::Protocol("file too large for this platform".to_string()))?;
+        sizes.push(size);
+        total
+            .checked_add(size)
+            .ok_or_else(|| NetError::Protocol("batch size overflow".to_string()))
+    })?;
+    if total_data > MAX_BATCH_BYTES {
+        return Err(NetError::Protocol("batch exceeds the byte limit".into()));
+    }
+    let header_len = 4 + count * sparkdrop_proto::BATCH_ENTRY_LEN;
+    let frame_len = header_len
+        .checked_add(total_data)
+        .ok_or_else(|| NetError::Protocol("batch size overflow".to_string()))?;
+    let mut payload = vec![0_u8; frame_len];
+    payload[..4].copy_from_slice(&(count as u32).to_le_bytes());
+
+    let mut entries = Vec::with_capacity(count);
+    let mut digests = Vec::with_capacity(count);
+    let mut data_offset = header_len;
+    for (index, file) in files.iter().enumerate() {
+        let len = sizes[index];
+        let slot = &mut payload[data_offset..data_offset + len];
+        let mut handle =
+            std::fs::File::open(&file.path).map_err(|error| NetError::Local(error.to_string()))?;
+        handle
+            .read_exact(slot)
+            .map_err(|error| NetError::Local(error.to_string()))?;
+        let mut extra = [0_u8; 1];
+        if handle
+            .read(&mut extra)
+            .map_err(|error| NetError::Local(error.to_string()))?
+            != 0
+        {
             return Err(NetError::Protocol(format!(
                 "{} changed size while scanning",
                 file.path.display()
             )));
         }
-        let hash = if bytes.is_empty() {
+        let hash = if len == 0 {
             *blake3::hash(b"").as_bytes()
         } else {
-            chunk_hash(&bytes)
+            chunk_hash(slot)
         };
+        let base = 4 + index * sparkdrop_proto::BATCH_ENTRY_LEN;
+        payload[base..base + 4].copy_from_slice(&file.file_id.to_le_bytes());
+        payload[base + 4..base + 8].copy_from_slice(&(len as u32).to_le_bytes());
+        payload[base + 8..base + 8 + 32].copy_from_slice(&hash);
         entries.push(BatchEntry {
             file_id: file.file_id,
-            len: bytes.len() as u32,
+            len: len as u32,
             hash,
         });
-        digests.push((file.file_id, hash, bytes.is_empty()));
-        data.extend_from_slice(&bytes);
+        digests.push((file.file_id, hash, len == 0));
+        data_offset += len;
     }
-    Ok((entries, data, digests))
+    Ok((entries, payload, digests))
 }
 
 /// Per-connection in-flight window shared between a worker and its ACK reader.
@@ -2521,6 +2581,10 @@ pub type InboundOutcomeFn = Arc<dyn Fn(InboundOutcome) + Send + Sync>;
 pub struct InboundOptions {
     pub device_name: String,
     pub out_dir: PathBuf,
+    /// Optional live destination provider. When set, each new session resolves
+    /// its receive root from it, so changing `receive_dir` in settings takes
+    /// effect without restarting the listener.
+    pub out_dir_provider: Option<Arc<dyn Fn() -> PathBuf + Send + Sync>>,
     pub conflict: ConflictPolicy,
     pub max_bytes: u64,
     pub max_items: u64,
@@ -2535,6 +2599,7 @@ impl fmt::Debug for InboundOptions {
         f.debug_struct("InboundOptions")
             .field("device_name", &self.device_name)
             .field("out_dir", &self.out_dir)
+            .field("has_out_dir_provider", &self.out_dir_provider.is_some())
             .field("conflict", &self.conflict)
             .field("max_bytes", &self.max_bytes)
             .field("max_items", &self.max_items)
@@ -2733,8 +2798,12 @@ async fn run_inbound_offer(
     options: Arc<InboundOptions>,
     registry: Arc<InboundRegistry>,
 ) -> Result<(), NetError> {
-    std::fs::create_dir_all(&options.out_dir).map_err(NetError::Io)?;
-    let root = tokio::fs::canonicalize(&options.out_dir)
+    let out_dir = options
+        .out_dir_provider
+        .as_ref()
+        .map_or_else(|| options.out_dir.clone(), |provider| provider());
+    std::fs::create_dir_all(&out_dir).map_err(NetError::Io)?;
+    let root = tokio::fs::canonicalize(&out_dir)
         .await
         .map_err(NetError::Io)?;
     let free = available_space(&root).unwrap_or(u64::MAX);
@@ -5087,8 +5156,12 @@ async fn process_chunk(frame: Frame, state: &Arc<ReceiveState>) -> Result<ChunkA
     }
 
     if !meta.skip {
+        // The frame payload already owns the chunk bytes; drop the trailing
+        // hash instead of allocating and copying the whole chunk again.
+        let mut payload = frame.payload;
+        payload.truncate(split);
         state
-            .write_at(&meta, offset, data.to_vec())
+            .write_at(&meta, offset, payload)
             .await
             .map_err(manifest_error)?;
     }
